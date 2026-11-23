@@ -1,4 +1,5 @@
 import {
+  billLineName,
   type ApplicationChangeAction,
   type ApplicationStatus,
   AREA_TYPE_LABELS,
@@ -131,6 +132,11 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   INVOICE_CANCELLED: 'Скасовано розрахунок',
   INVOICE_RESTORED: 'Відновлено розрахунок',
   INVOICE_DELETED: 'Видалено розрахунок',
+  BILL_CREATED: 'Додано рахунок',
+  BILL_UPDATED: 'Змінено рахунок',
+  BILL_CANCELLED: 'Скасовано рахунок',
+  BILL_RESTORED: 'Відновлено рахунок',
+  BILL_DELETED: 'Видалено рахунок',
   ACCESS_DENIED: 'Відмовлено в доступі',
 };
 
@@ -234,6 +240,12 @@ export const INVOICE_WORK_GROUP_LABELS: Record<InvoiceWorkGroup, string> = {
   EARTHWORKS: 'Дозволи на земляні роботи',
 };
 
+/** Fields of the bill (2026-11-23); its lines come as «line:<key>» and «scan:<key>». */
+export const BILL_FIELD_LABELS: Record<string, string> = {
+  invoice: 'додаткова угода',
+  contract: 'договір',
+};
+
 /** Fields of responses and technical conditions, in the journal and the history. */
 export const DOCUMENT_FIELD_LABELS: Record<string, string> = {
   outgoingNumber: 'номер',
@@ -267,6 +279,8 @@ export const HISTORY_DOCUMENT_LABELS: Record<HistoryDocumentKind, string> = {
   PROJECT: 'Проєкт',
   ESTIMATE: 'Кошторис до проєкту',
   INVOICE: 'Розрахунок',
+  // «Рахунок до дод. угоди № 2»: the number is the agreement's (2026-11-23).
+  BILL: 'Рахунок до дод. угоди',
 };
 
 /** What was done to a document: added rather than registered. */
@@ -285,6 +299,7 @@ const FIELD_LABELS: Partial<Record<HistoryDocumentKind, Record<string, string>>>
   PROJECT: PROJECT_FIELD_LABELS,
   ESTIMATE: ESTIMATE_FIELD_LABELS,
   INVOICE: INVOICE_FIELD_LABELS,
+  BILL: BILL_FIELD_LABELS,
 };
 const DOCUMENT_SCAN_FIELDS = new Set([
   'scan',
@@ -299,6 +314,12 @@ const DOCUMENT_SCAN_FIELDS = new Set([
   'basis',
 ]);
 
+/** «line:EARTHWORKS:Дозвіл» → [«line», «EARTHWORKS:Дозвіл»]; no key without «:». */
+function splitOnce(field: string): [string, string | null] {
+  const at = field.indexOf(':');
+  return at < 0 ? [field, null] : [field.slice(0, at), field.slice(at + 1)];
+}
+
 /**
  * A changed field of a document in the history: «Номер: 125/01 → 126/01», «Скан: додано».
  * `departmentName`: a contract's department is stored by id.
@@ -309,9 +330,16 @@ export function describeDocumentChange(
   departmentName?: (id: string) => string,
 ) {
   const labels = FIELD_LABELS[kind] ?? DOCUMENT_FIELD_LABELS;
-  const name = labels[field] ?? field;
+  // A bill's line, by its key: «Врізання», «Скан: Врізання».
+  const [part, key] = kind === 'BILL' ? splitOnce(field) : [field, null];
+  const name =
+    key === null
+      ? (labels[field] ?? field)
+      : part === 'scan'
+        ? `скан: ${billLineName(key)}`
+        : billLineName(key);
   const label = name.charAt(0).toUpperCase() + name.slice(1);
-  if (DOCUMENT_SCAN_FIELDS.has(field) || (kind === 'CONTRACT' && field === 'document')) {
+  if (DOCUMENT_SCAN_FIELDS.has(part) || (kind === 'CONTRACT' && field === 'document')) {
     // Never a file name: only what happened to the scan.
     return {
       label,

@@ -1,13 +1,12 @@
 // The calculation straight on the tab, no frame (mock-up of 2026-11-22); the actions at the
 // bottom right of the tab.
 .document {
-  container-type: inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-2) var(--space-4) 0;
+  padding: var(--space-2) var(--space-2);
 }
 
 // A cancelled one: «Скасовано» above the data, the reason in red under it.
@@ -17,15 +16,12 @@
 
 .footer {
   margin-top: auto;
+  padding-top: var(--space-4);
 
-  // The file buttons at the start, the other actions at the end (not shared halfway).
+  // In the right column: the file buttons start under «Всього:», the other actions at the end
+  // (not shared halfway).
   > :first-child {
     margin-left: 0;
-  }
-
-  // Two columns: the buttons start under «Всього:», where the second column does (2026-11-23).
-  @container (min-width: 720px) {
-    padding-left: calc((100% - var(--space-6)) / 2.2 + var(--space-6));
   }
 }
 
@@ -37,13 +33,18 @@
   white-space: nowrap;
 }
 
-// Two columns where the card is wide (mock-up of 2026-11-22): the data, the works.
+// Two columns where the card is wide (mock-up of 2026-11-22): the data, the works; both as
+// tall as the tab, so the frame on the left ends level with the buttons (2026-11-23).
 .view {
   container-type: inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
 }
 
 .columns {
   display: grid;
+  flex: 1;
   gap: var(--space-4);
 
   @container (min-width: 720px) {
@@ -72,6 +73,11 @@
   background: var(--color-surface-muted);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
 }
 
 .sections > section:first-child > .groupTitle {

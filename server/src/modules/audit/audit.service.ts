@@ -24,7 +24,8 @@ type AuditEntry = {
     | 'Contract'
     | 'Project'
     | 'Estimate'
-    | 'Invoice';
+    | 'Invoice'
+    | 'Bill';
   entityId?: Types.ObjectId | string;
   /** Never put passwords, tokens or personal data of customers here. */
   details?: Record<string, unknown>;

@@ -1,0 +1,129 @@
+// The bill straight on the tab, laid out as the calculation (2026-11-23).
+.document {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-2);
+}
+
+.cancelled .badge {
+  align-self: flex-start;
+}
+
+.footer {
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+
+// «1 з 2» before ‹ ›.
+.position {
+  align-self: center;
+  margin-right: var(--space-1);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+// Two columns where the card is wide: the data, the lines.
+.view {
+  container-type: inline-size;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.columns {
+  display: grid;
+  flex: 1;
+  gap: var(--space-4);
+
+  @container (min-width: 720px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: var(--space-6);
+  }
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.lineTitle {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+
+  // The name: at most 390px, longer names wrap (as in the calculation).
+  > :first-child {
+    max-width: 390px;
+    overflow-wrap: anywhere;
+  }
+
+  > :last-child {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+.gone {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+// What was billed and paid; the scan's buttons at the end.
+.lineFoot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.scanActions {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.details {
+  margin: 0;
+  padding-left: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.totals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding-top: var(--space-3);
+  border-top: 2px solid var(--color-border);
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+.grandTotal {
+  font-size: var(--text-md);
+  font-weight: 700;
+}

@@ -52,6 +52,7 @@ function openCard(
     mock.get(`*/api/v1/applications/${app.id}/contracts`, () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}/projects`, () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}/invoices`, () => HttpResponse.json([])),
+    mock.get(`*/api/v1/applications/${app.id}/bills`, () => HttpResponse.json([])),
     mock.get('*/api/v1/engineers', () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}/processing`, () =>
       HttpResponse.json(makeProcessing()),
@@ -265,6 +266,7 @@ describe('ApplicationPage', () => {
       'Договір',
       'Проєкт',
       'Розрахунок',
+      'Рахунок',
     ]);
     expect(choices[2]).toBeEnabled();
     for (const choice of choices.slice(0, 2)) {

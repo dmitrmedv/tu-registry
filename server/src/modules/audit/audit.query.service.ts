@@ -83,6 +83,8 @@ export async function listAuditLogs(query: AuditListQueryData): Promise<Paginate
               (regNumbers.get(entityId) ?? detailString(row.details, 'regNumber'))
             : entityType === 'Department'
               ? (departments.get(entityId)?.name ?? detailString(row.details, 'name'))
+              : entityType === 'Bill'
+                ? `${detailString(row.details, 'agreement') ?? ''} до заяви ${detailString(row.details, 'regNumber') ?? ''}`
               : entityType === 'Invoice'
                 ? `${detailString(row.details, 'invoiceNumber') ?? INVOICE_NO_NUMBER} до заяви ${detailString(row.details, 'regNumber') ?? ''}`
                 : entityType === 'Estimate'

@@ -55,6 +55,7 @@ export const HISTORY_DOCUMENT_KINDS = [
   'PROJECT',
   'ESTIMATE',
   'INVOICE',
+  'BILL',
 ] as const;
 export type HistoryDocumentKind = (typeof HISTORY_DOCUMENT_KINDS)[number];
 
@@ -142,6 +143,11 @@ export const AUDIT_ACTIONS = [
   'INVOICE_CANCELLED',
   'INVOICE_RESTORED',
   'INVOICE_DELETED',
+  'BILL_CREATED',
+  'BILL_UPDATED',
+  'BILL_CANCELLED',
+  'BILL_RESTORED',
+  'BILL_DELETED',
   'ACCESS_DENIED',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

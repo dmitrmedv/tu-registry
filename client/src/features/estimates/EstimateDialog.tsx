@@ -4,7 +4,7 @@ import { type FocusEvent, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { ScanPanel, useScanChange } from '@/features/applications';
 import { documentStyles } from '@/features/documents';
-import { tidyAmount } from '@/features/tuPayments';
+import { tidyAmount } from '@/shared/lib/format';
 import { notifySuccess } from '@/shared/lib/notify';
 import { downloadFile, openPdf } from '@/shared/lib/pdf';
 import { Button, Dialog, TextField } from '@/shared/ui';

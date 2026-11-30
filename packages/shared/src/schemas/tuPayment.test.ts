@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatHryvnias, fromKopecks, saveTuPaymentSchema, toKopecks } from './tuPayment';
+import { saveTuPaymentSchema } from './tuPayment';
 
 const invoice = { invoiceNumber: ' 125/Б ', invoiceDate: '2026-11-02', amount: '1 234,56' };
 
@@ -88,14 +88,5 @@ describe('saveTuPaymentSchema', () => {
   it('requires the number, date and sum, and nothing else', () => {
     expect(Object.keys(errorsOf({}))).toEqual(['invoiceNumber', 'invoiceDate', 'amount']);
     expect(saveTuPaymentSchema.safeParse({ ...invoice, department: 'ODESA' }).success).toBe(false);
-  });
-});
-
-describe('money', () => {
-  it('stores kopecks exactly and shows hryvnias', () => {
-    expect(toKopecks(0.1 + 0.2)).toBe(30);
-    expect(toKopecks(1234.56)).toBe(123456);
-    expect(fromKopecks(123456)).toBe(1234.56);
-    expect(formatHryvnias(1234.5).replace(/\s/g, ' ')).toBe('1 234,50 грн');
   });
 });

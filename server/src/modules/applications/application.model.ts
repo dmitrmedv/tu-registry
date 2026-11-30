@@ -47,6 +47,8 @@ const processingSchema = new Schema(
     engineerName: String,
     engineerIds: { type: [Schema.Types.ObjectId], default: [] },
     documentNumbers: { type: [String], default: [] },
+    // Customers and addresses of the valid TU and the contracts not cancelled (2026-11-27).
+    documentTexts: { type: [String], default: [] },
   },
   { _id: false },
 );
@@ -72,6 +74,12 @@ const applicationSchema = new Schema(
     // Normalized by the shared phone helper before saving.
     phone: { type: String, required: true, match: /^\+380\d{9}$/ },
     email: { type: String, trim: true, lowercase: true, maxlength: 254 },
+    // The other phones and emails (2026-11-26), validated by the shared schema.
+    extraPhones: { type: [{ type: String, match: /^\+380\d{9}$/ }], default: [] },
+    extraEmails: {
+      type: [{ type: String, trim: true, lowercase: true, maxlength: 254 }],
+      default: [],
+    },
     // Required for new records; older ones got it from their address via `npm run db:migrate`
     // where the address started with it ("м. Київ, ...") and stay without it otherwise.
     settlement: { type: String, trim: true, maxlength: SETTLEMENT_MAX },

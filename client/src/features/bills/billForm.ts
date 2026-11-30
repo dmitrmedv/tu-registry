@@ -1,6 +1,8 @@
 import {
+  BILL_STANDARD,
   type BillDto,
   type BillLineSum,
+  type BillScanKind,
   billLineSums,
   type ContractDto,
   type CreateBillData,
@@ -8,7 +10,7 @@ import {
   type InvoiceDto,
 } from '@tu-registry/shared';
 import type { FieldPath, UseFormSetError } from 'react-hook-form';
-import { formatAmountInput } from '@/features/tuPayments';
+import { formatAmountInput } from '@/shared/lib/format';
 import { toApiError } from '@/shared/api/apiError';
 import { formatCalendarDate } from '@/shared/lib/format';
 import { notifyError } from '@/shared/lib/notify';
@@ -34,13 +36,33 @@ const emptyLine = (key: string): FormLine => ({
   paidDate: '',
 });
 
-/** The lines of a calculation, as the server counts them (2026-11-23). */
-export const lineSumsOf = (invoice: InvoiceDto | undefined): BillLineSum[] =>
-  invoice ? billLineSums(invoice.works) : [];
+/** A standard connection's contract: its bill goes to it alone, one line (2026-11-29). */
+export const isStandard = (contract: ContractDto | undefined) =>
+  contract?.connectionType === 'STANDARD';
 
-/** «до дод. угоди № 2»: the bill as named in titles and messages. */
-export const billTitle = (bill: Pick<BillDto, 'agreementNumber'>) =>
-  `до дод. угоди № ${bill.agreementNumber ?? '—'}`;
+/**
+ * The lines with their sums, as the server counts them: of the calculation (2026-11-23) — or,
+ * for a standard contract, its cost as the one line (none while the cost is not set).
+ */
+export function lineSumsOf(
+  invoice: InvoiceDto | undefined,
+  contract?: ContractDto | undefined,
+): BillLineSum[] {
+  if (isStandard(contract)) {
+    return contract!.connectionCost === null
+      ? []
+      : [{ key: BILL_STANDARD, amount: contract!.connectionCost }];
+  }
+  return invoice ? billLineSums(invoice.works) : [];
+}
+
+/** «до дод. угоди № 2» or «до договору № 6441»: the bill as named in titles and messages. */
+export const billTitle = (
+  bill: Pick<BillDto, 'agreementNumber' | 'invoiceId' | 'contractNumber'>,
+) =>
+  bill.invoiceId === null
+    ? `до договору № ${bill.contractNumber ?? '—'}`
+    : `до дод. угоди № ${bill.agreementNumber ?? '—'}`;
 
 /** «№ 2 від 20.11.2026»: an additional agreement in the list. */
 export const agreementLabel = (invoice: InvoiceDto) =>
@@ -82,11 +104,11 @@ const lineOf = (line: BillDto['lines'][number]): FormLine => ({
 });
 
 /**
- * The form's lines for a calculation: its lines, then the bill's lines no longer in it (their
- * data kept); what was typed stays with its line when another agreement is chosen.
+ * The form's lines for the chosen sources: their lines, then the bill's lines no longer in them
+ * (their data kept); what was typed stays with its line when another agreement is chosen.
  */
 export function formLines(
-  invoice: InvoiceDto | undefined,
+  sums: BillLineSum[],
   typed: TypedLine[] | undefined,
   bill?: BillDto,
 ): TypedLine[] {
@@ -94,7 +116,7 @@ export function formLines(
     ...(bill?.lines ?? []).map((line) => [line.key, lineOf(line)] as const),
     ...(typed ?? []).map((line) => [line.key, line] as const),
   ]);
-  const keys = lineSumsOf(invoice).map((sum) => sum.key);
+  const keys = sums.map((sum) => sum.key);
   const stored = (bill?.lines ?? []).map((line) => line.key).filter((key) => !keys.includes(key));
   return [...keys, ...stored].map((key) => byKey.get(key) ?? emptyLine(key));
 }
@@ -102,12 +124,14 @@ export function formLines(
 export function formDefaults(
   bill: BillDto | undefined,
   invoice: InvoiceDto | undefined,
-  contractId: string,
+  contract: ContractDto | undefined,
 ): FormInput {
+  const standard = isStandard(contract);
   return {
-    invoiceId: bill?.invoiceId ?? invoice?.id ?? '',
-    contractId: bill?.contractId ?? contractId,
-    lines: formLines(invoice, [], bill),
+    // A standard contract's bill has no agreement.
+    invoiceId: standard ? '' : (bill?.invoiceId ?? invoice?.id ?? ''),
+    contractId: bill?.contractId ?? contract?.id ?? '',
+    lines: formLines(lineSumsOf(standard ? undefined : invoice, contract), [], bill),
   };
 }
 
@@ -123,3 +147,9 @@ export function showServerError(error: unknown, setError: UseFormSetError<FormIn
   }
   if (fields.length === 0) notifyError(apiError.message);
 }
+
+/** «скан рахунку», «скан квитанції»: how each of a line's scans is named (2026-11-25). */
+export const SCAN_KIND_LABELS: Record<BillScanKind, string> = {
+  scan: 'скан рахунку',
+  receipt: 'скан квитанції',
+};

@@ -1,4 +1,5 @@
 import type {
+  AgreementKind,
   AreaType,
   ConnectionPoint,
   ConnectionType,
@@ -41,6 +42,10 @@ export const PROCESSING_STAGE_LABELS: Record<ProcessingStage, string> = {
   IN_PROGRESS: 'На опрацюванні',
   RESPONDED: 'Відповідь надана',
   TU_PREPARED: 'ТУ підготовлені',
+  CONTRACT_SIGNED: 'Договір укладено',
+  PROJECT_APPROVED: 'Проєкт узгоджено',
+  BILL_ISSUED: 'Рахунок виставлено',
+  PAID: 'Сплачено',
 };
 
 /** The registry's «Стан»: an annulled application shows as annulled, whatever its stage. */
@@ -81,3 +86,9 @@ const ukrainian = new Intl.Collator('uk');
 export function codesByLabel<Code extends string>(labels: Record<Code, string>): Code[] {
   return (Object.keys(labels) as Code[]).sort((a, b) => ukrainian.compare(labels[a], labels[b]));
 }
+
+/** The additional agreement's kind (2026-11-29). */
+export const AGREEMENT_KIND_LABELS: Record<AgreementKind, string> = {
+  REGULAR: 'Звичайна',
+  TRIPARTITE: 'Тристороння',
+};

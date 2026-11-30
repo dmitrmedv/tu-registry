@@ -2,8 +2,9 @@ import {
   type ApplicationDto,
   type BillDto,
   type BillLineDto,
-  BILL_VAT_PERCENT,
   formatHryvnias,
+  fromKopecks,
+  toKopecks,
 } from '@tu-registry/shared';
 import clsx from 'clsx';
 import { type ReactNode, useState } from 'react';
@@ -12,24 +13,22 @@ import { useCurrentUser } from '@/features/auth';
 import {
   CancelDocumentDialog,
   CancellationNote,
-  DocumentFrame,
   documentStyles as styles,
 } from '@/features/documents';
 import { toApiError } from '@/shared/api/apiError';
-import { formatCalendarDate, formatDateTime } from '@/shared/lib/format';
+import { formatCalendarDate } from '@/shared/lib/format';
 import { notifyError, notifySuccess } from '@/shared/lib/notify';
 import {
   Badge,
   CardFooter,
   ConfirmDialog,
-  DataList,
-  DataRow,
   IconButton,
   LoadFailed,
   Spinner,
+  Table,
 } from '@/shared/ui';
 import { BillDialog } from './BillDialog';
-import { LineScan } from './LineScan';
+import { ScanCell } from './LineScan';
 import { billTitle } from './billForm';
 import tabStyles from './BillTab.module.scss';
 import { useBills, useCancelBill, useDeleteBill, useRestoreBill } from './queries';
@@ -41,89 +40,120 @@ type DialogState =
   | { kind: 'cancel'; bill: BillDto }
   | { kind: 'delete'; bill: BillDto };
 
-/** «Рахунок № 12 від 20.11.2026 · Оплачено 1 200,12 грн 23.11.2026»: what was entered. */
-function lineDetails(line: BillLineDto) {
-  const bill = [
-    line.billNumber && `№ ${line.billNumber}`,
-    line.billDate && `від ${formatCalendarDate(line.billDate)}`,
-  ].filter(Boolean);
-  const paid = [
-    line.paidAmount !== null && formatHryvnias(line.paidAmount),
-    line.paidDate && formatCalendarDate(line.paidDate),
-  ].filter(Boolean);
-  return [
-    bill.length > 0 ? `Рахунок ${bill.join(' ')}` : 'Рахунок не виставлено',
-    paid.length > 0 ? `оплачено ${paid.join(' ')}` : 'не оплачено',
-  ].join(' · ');
+/** «№ 1111 від 23.11.26»: the bill's number and date, short. */
+function billText(line: BillLineDto) {
+  const date = line.billDate && formatCalendarDate(line.billDate).replace(/\.\d{2}(\d{2})$/, '.$1');
+  if (line.billNumber && date) return `№ ${line.billNumber} від ${date}`;
+  if (line.billNumber) return `№ ${line.billNumber}`;
+  return date ? `від ${date}` : 'скан';
+}
+
+/** What a line's payment amounts to: nothing, part of its sum with VAT, all of it. */
+function paymentStatus(line: BillLineDto) {
+  if (line.paidAmount === null || line.paidAmount === 0) {
+    return <Badge>Не сплачено</Badge>;
+  }
+  if (line.amount !== null && toKopecks(line.paidAmount) < toKopecks(line.amount)) {
+    return <Badge tone="info">Частково</Badge>;
+  }
+  return <Badge tone="success">Сплачено</Badge>;
 }
 
 /**
- * One bill, as the calculation (2026-11-23): on the left «Загальна інформація» — the agreement,
- * the contract, when it was entered, the cancellation; on the right its lines with their sums and
- * what was billed and paid, the totals with the VAT, the buttons at the bottom.
+ * One bill as a table (2026-11-25): a row per work — the bill's number and date, the sum with VAT,
+ * what was paid and when, the payment's status, the scan; the totals with paid and left below.
  */
 function BillView({
   app,
   bill,
-  editable,
   footer,
 }: {
   app: ApplicationDto;
   bill: BillDto;
-  /** The line scans may change. */
-  editable: boolean;
   footer: ReactNode;
 }) {
+  const paid = bill.lines.reduce((sum, line) => sum + toKopecks(line.paidAmount ?? 0), 0);
+  const left = toKopecks(bill.totals.total) - paid;
   return (
     <div className={tabStyles.view}>
-      <div className={tabStyles.columns}>
-        <DocumentFrame title="Загальна інформація">
-          <DataList labels="fixed">
-            <DataRow label="Додаткова угода">
-              {bill.agreementNumber === null ? '—' : `№ ${bill.agreementNumber}`}
-            </DataRow>
-            <DataRow label="Договір">
-              {bill.contractNumber
-                ? `№ ${bill.contractNumber} від ${formatCalendarDate(bill.contractDate!)}`
-                : '—'}
-            </DataRow>
-            <DataRow label="Внесено">{formatDateTime(bill.createdAt)}</DataRow>
-          </DataList>
-          {bill.cancellation && <CancellationNote cancellation={bill.cancellation} />}
-        </DocumentFrame>
-        <div className={tabStyles.lines}>
-          {bill.lines.length === 0 && <p className={styles.muted}>У розрахунку немає робіт.</p>}
-          {bill.lines.map((line) => (
-            <section key={line.key} aria-label={line.name} className={tabStyles.line}>
-              <h4 className={tabStyles.lineTitle}>
-                <span>{line.name}</span>
-                <span className={clsx(line.amount === null && tabStyles.gone)}>
-                  {line.amount === null ? 'немає в розрахунку' : formatHryvnias(line.amount)}
-                </span>
-              </h4>
-              <div className={tabStyles.lineFoot}>
-                <p className={tabStyles.details}>{lineDetails(line)}</p>
-                <LineScan app={app} bill={bill} line={line} editable={editable} />
-              </div>
-            </section>
-          ))}
-          <dl className={tabStyles.totals}>
-            <div>
-              <dt>Всього без ПДВ:</dt>
-              <dd>{formatHryvnias(bill.totals.net)}</dd>
-            </div>
-            <div>
-              <dt>ПДВ {BILL_VAT_PERCENT}%:</dt>
-              <dd>{formatHryvnias(bill.totals.vat)}</dd>
-            </div>
-            <div className={tabStyles.grandTotal}>
-              <dt>Разом:</dt>
-              <dd>{formatHryvnias(bill.totals.total)}</dd>
-            </div>
-          </dl>
-          {footer}
+      <h3 className={tabStyles.summary}>
+        {bill.invoiceId === null
+          ? `Стандартне приєднання, договір № ${bill.contractNumber ?? '—'}`
+          : `Додаткова угода ${bill.agreementNumber === null ? '—' : `№ ${bill.agreementNumber}`}`}
+      </h3>
+      {/* A tripartite agreement's bill goes to its payer (2026-11-29). */}
+      {bill.payer && <p className={tabStyles.payer}>Платник: {bill.payer}</p>}
+      {bill.cancellation && <CancellationNote cancellation={bill.cancellation} />}
+      {bill.lines.length === 0 ? (
+        <p className={styles.muted}>У розрахунку немає робіт.</p>
+      ) : (
+        <Table caption={`Роботи рахунку ${billTitle(bill)}`}>
+          <thead>
+            <tr>
+              <th>Робота</th>
+              <th>Рахунок</th>
+              <th className={tabStyles.num}>Сума з ПДВ</th>
+              <th className={tabStyles.num}>Сплачено</th>
+              <th>Дата оплати</th>
+              <th>Статус</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bill.lines.map((line) => (
+              <tr key={line.key} aria-label={line.name}>
+                <td className={tabStyles.work}>
+                  {line.name}
+                  {line.amount === null && (
+                    <span className={tabStyles.sub}>немає в розрахунку</span>
+                  )}
+                </td>
+                <td>
+                  {line.billNumber || line.billDate || line.scan ? (
+                    <ScanCell app={app} bill={bill} line={line} kind="scan">
+                      {billText(line)}
+                    </ScanCell>
+                  ) : (
+                    <span className={tabStyles.muted}>не виставлено</span>
+                  )}
+                </td>
+                <td className={tabStyles.num}>
+                  {line.amount === null ? '—' : formatHryvnias(line.amount)}
+                </td>
+                <td className={tabStyles.num}>
+                  {line.paidAmount === null && !line.receipt ? (
+                    '—'
+                  ) : (
+                    <ScanCell app={app} bill={bill} line={line} kind="receipt">
+                      {line.paidAmount === null ? '—' : formatHryvnias(line.paidAmount)}
+                    </ScanCell>
+                  )}
+                </td>
+                {/* Plain text (2026-11-26): the sum paid opens the receipt. */}
+                <td>{line.paidDate ? formatCalendarDate(line.paidDate) : '—'}</td>
+                <td>{paymentStatus(line)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+      <dl className={tabStyles.totals}>
+        <div className={tabStyles.grandTotal}>
+          <dt>Загальна вартість:</dt>
+          <dd>{formatHryvnias(bill.totals.total)}</dd>
         </div>
-      </div>
+        <div className={tabStyles.paid}>
+          <dt>Сплачено:</dt>
+          <dd>{formatHryvnias(fromKopecks(paid))}</dd>
+        </div>
+        {/* Paid exactly: no remainder line (2026-11-27). */}
+        {left !== 0 && (
+          <div className={left > 0 ? tabStyles.left : undefined}>
+            <dt>{left < 0 ? 'Переплата:' : 'Залишок:'}</dt>
+            <dd>{formatHryvnias(fromKopecks(Math.abs(left)))}</dd>
+          </div>
+        )}
+      </dl>
+      {footer}
     </div>
   );
 }
@@ -172,7 +202,6 @@ export function BillTab({ app }: { app: ApplicationDto }) {
           <BillView
             app={app}
             bill={shown}
-            editable={manage && !shown.cancellation}
             footer={
               <div className={clsx(styles.frameFooter, tabStyles.footer)}>
                 <div className={styles.frameFooterEnd}>
@@ -251,7 +280,12 @@ export function BillTab({ app }: { app: ApplicationDto }) {
       {(dialog.kind === 'create' || dialog.kind === 'edit') && (
         <BillDialog
           app={app}
-          bill={dialog.kind === 'edit' ? dialog.bill : undefined}
+          // The bill as it is now: a scan changed in the dialog bumps its version.
+          bill={
+            dialog.kind === 'edit'
+              ? (bills.find((bill) => bill.id === dialog.bill.id) ?? dialog.bill)
+              : undefined
+          }
           onClose={close}
           onSaved={(saved) => {
             notifySuccess(

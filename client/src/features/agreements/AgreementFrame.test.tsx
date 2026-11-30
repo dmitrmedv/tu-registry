@@ -1,0 +1,243 @@
+import { type AgreementDto, EMPTY_SIGNER, type InvoiceDto } from '@tu-registry/shared';
+import { screen, waitFor, within } from '@testing-library/react';
+import { http as mock, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+import { makeApplication, makeContract, makeProcessing } from '@/test/fixtures';
+import { renderApp } from '@/test/renderApp';
+import { departmentsList, makeUser, server, signedInAs } from '@/test/server';
+
+const owner = makeUser({ id: 'owner000000000000000001', role: 'USER' });
+const APP = makeApplication();
+const BASE = `*/api/v1/applications/${APP.id}`;
+const person = { id: owner.id, fullName: 'Олена Коваль' };
+
+const invoice = (id: string, agreementNumber: number | null, total: number): InvoiceDto => ({
+  id,
+  applicationId: APP.id,
+  projectId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+  invoiceNumber: null,
+  agreementNumber,
+  invoiceDate: '2026-03-25',
+  comment: null,
+  works: [{ group: 'CONSTRUCTION', name: 'Будівельно-монтажні роботи', amount: total }],
+  totals: { CONSTRUCTION: total, TIE_IN: 0, WORK_PLAN: 0, EARTHWORKS: 0, total },
+  workingDays: 3,
+  overdueBy: 0,
+  basis: null,
+  cancellation: null,
+  createdBy: person,
+  createdAt: '2026-03-25T10:00:00.000Z',
+  version: 1,
+});
+
+const CALCULATION = invoice('111111111111111111111111', null, 554533.23);
+const CONTRACT = makeContract({
+  id: 'cccccccccccccccccccccc02',
+  contractNumber: '5476',
+  contractDate: '2026-03-24',
+});
+
+const saved: AgreementDto = {
+  id: 'dddddddddddddddddddddddd',
+  applicationId: APP.id,
+  contractId: CONTRACT.id,
+  invoiceId: CALCULATION.id,
+  kind: 'REGULAR',
+  agreementNumber: 1,
+  agreementDate: '2026-03-25',
+  amount: 554533.23,
+  term: null,
+  customerParty: null,
+  customerDetails: null,
+  payer: null,
+  payerParty: null,
+  payerDetails: null,
+  signer: EMPTY_SIGNER,
+  cancellation: null,
+  createdBy: person,
+  createdAt: '2026-03-25T10:00:00.000Z',
+  version: 1,
+};
+
+const stubCard = (created: unknown[], agreements: AgreementDto[] = []) =>
+  server.use(
+    signedInAs(owner),
+    mock.get(BASE, () => HttpResponse.json(APP)),
+    mock.get(`${BASE}/processing`, () => HttpResponse.json(makeProcessing())),
+    mock.get(`${BASE}/history`, () => HttpResponse.json([])),
+    mock.get(`${BASE}/responses`, () => HttpResponse.json([])),
+    mock.get(`${BASE}/technical-conditions`, () => HttpResponse.json([])),
+    mock.get(`${BASE}/contracts`, () => HttpResponse.json([CONTRACT])),
+    mock.get(`${BASE}/projects`, () => HttpResponse.json([])),
+    mock.get(`${BASE}/estimates`, () => HttpResponse.json([])),
+    mock.get(`${BASE}/invoices`, () => HttpResponse.json([CALCULATION])),
+    mock.get(`${BASE}/bills`, () => HttpResponse.json([])),
+    mock.get(`${BASE}/agreements`, () => HttpResponse.json(agreements)),
+    mock.post(`${BASE}/agreements`, async ({ request }) => {
+      created.push(await request.json());
+      return HttpResponse.json(saved, { status: 201 });
+    }),
+  );
+
+/** A new agreement's kind is chosen first (2026-11-29). */
+const chooseKind = async (user: { click: (element: Element) => Promise<void> }, kind: RegExp) => {
+  const choice = await screen.findByRole('group', { name: 'Вид додаткової угоди' });
+  await user.click(within(choice).getByRole('button', { name: kind }));
+};
+
+describe('additional agreement in the contract tab (2026-11-27)', () => {
+  it('starts as № 1 with the calculation’s date and total, the term empty', async () => {
+    const created: unknown[] = [];
+    stubCard(created);
+    const { user } = renderApp(`/applications/${APP.id}?tab=contract`);
+
+    await user.click(await screen.findByRole('button', { name: 'Додати додаткову угоду' }));
+    await chooseKind(user, /^Звичайна/);
+    const dialog = await screen.findByRole('dialog', { name: 'Нова додаткова угода' });
+    const form = within(dialog);
+    expect(form.getByLabelText('Розрахунок')).toHaveValue(CALCULATION.id);
+    expect(form.getByLabelText('№ додаткової угоди')).toHaveValue('1');
+    expect(form.getByLabelText('Дата додаткової угоди')).toHaveValue('2026-03-25');
+    expect((form.getByLabelText('Вартість приєднання, грн') as HTMLInputElement).value).toMatch(
+      /^554\s533,23$/,
+    );
+    expect(form.getByLabelText('Строк приєднання (до)')).toHaveValue('');
+
+    await user.click(form.getByRole('button', { name: 'Додати' }));
+    await waitFor(() =>
+      expect(created).toEqual([
+        {
+          kind: 'REGULAR',
+          contractId: CONTRACT.id,
+          invoiceId: CALCULATION.id,
+          agreementNumber: 1,
+          agreementDate: '2026-03-25',
+          amount: 554533.23,
+          term: null,
+          customerParty: null,
+          customerDetails: null,
+          payer: null,
+          payerParty: null,
+          payerDetails: null,
+          signer: EMPTY_SIGNER,
+        },
+      ]),
+    );
+  });
+
+  it('signs for the operator as the contract’s department says; changed here for this one only', async () => {
+    const created: { signer?: unknown }[] = [];
+    const signer = {
+      person: 'технічного директора Ладиги Максима Валентиновича',
+      basis: 'довіреності №188 від «25» грудня 2025р.',
+      position: 'Технічний директор\nАТ «Одесагаз»',
+      name: 'М.В. Ладига',
+      city: 'м. Одеса',
+    };
+    stubCard(created);
+    server.use(
+      mock.get('*/api/v1/departments', () =>
+        HttpResponse.json(departmentsList({ [CONTRACT.department]: { signer } })),
+      ),
+    );
+    const { user } = renderApp(`/applications/${APP.id}?tab=contract`);
+    await user.click(await screen.findByRole('button', { name: 'Додати додаткову угоду' }));
+    await chooseKind(user, /^Звичайна/);
+    const form = within(await screen.findByRole('dialog', { name: 'Нова додаткова угода' }));
+    expect(form.getByRole('group', { name: 'Підписант виконавця' })).toBeVisible();
+    expect(form.getByLabelText('Що діє на підставі')).toHaveValue(signer.basis);
+    await user.clear(form.getByLabelText('Що діє на підставі'));
+    await user.type(form.getByLabelText('Що діє на підставі'), 'наказу № 5');
+    await user.click(form.getByRole('button', { name: 'Додати' }));
+    await waitFor(() => expect(created[0]?.signer).toEqual({ ...signer, basis: 'наказу № 5' }));
+  });
+
+  it('states a later queue’s whole construction cost so far (2026-11-29)', async () => {
+    const second = { ...saved, id: 'dddddddddddddddddddddd02', agreementNumber: 2, amount: 100.5 };
+    stubCard([], [saved, second]);
+    const { user } = renderApp(`/applications/${APP.id}?tab=contract`);
+    const frame = await screen.findByRole('region', { name: 'Додаткова угода № 2' });
+    expect(
+      within(frame).getByText('Загальна вартість будівництва').parentElement,
+    ).toHaveTextContent(/554\s633,73\sгрн/);
+
+    await user.click(within(frame).getByRole('button', { name: 'Додати додаткову угоду' }));
+    await chooseKind(user, /^Звичайна/);
+    const dialog = await screen.findByRole('dialog', { name: 'Нова додаткова угода' });
+    const amount = within(dialog).getByLabelText('Вартість приєднання, грн');
+    await user.clear(amount);
+    await user.type(amount, '1000');
+    expect(
+      within(dialog).getByText('Загальна вартість будівництва').parentElement,
+    ).toHaveTextContent(/555\s633,73\sгрн/);
+    // № 1 is the first queue: no whole to state.
+    const number = within(dialog).getByLabelText('№ додаткової угоди');
+    await user.clear(number);
+    await user.type(number, '1');
+    expect(within(dialog).queryByText('Загальна вартість будівництва')).toBeNull();
+  });
+
+  it('is chosen tripartite before its form: the payer is asked, the number is the next (2026-11-29)', async () => {
+    const created: Record<string, unknown>[] = [];
+    const rows: AgreementDto[] = [saved];
+    stubCard(created as unknown[]);
+    server.use(
+      mock.get(`${BASE}/agreements`, () => HttpResponse.json(rows)),
+      mock.post(`${BASE}/agreements`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        created.push(body);
+        rows.push({
+          ...saved,
+          id: 'dddddddddddddddddddddd03',
+          kind: 'TRIPARTITE',
+          agreementNumber: 2,
+          payer: String(body.payer),
+        });
+        return HttpResponse.json(rows.at(-1), { status: 201 });
+      }),
+    );
+    const { user } = renderApp(`/applications/${APP.id}?tab=contract`);
+    const frame = await screen.findByRole('region', { name: 'Додаткова угода № 1' });
+
+    await user.click(within(frame).getByRole('button', { name: 'Додати додаткову угоду' }));
+    await chooseKind(user, /^Тристороння/);
+    const dialog = await screen.findByRole('dialog', { name: 'Нова тристороння додаткова угода' });
+    const form = within(dialog);
+    // On the ordinary one's calculation, numbered after it.
+    expect(form.getByLabelText('Розрахунок')).toHaveValue(CALCULATION.id);
+    expect(form.getByLabelText('№ додаткової угоди')).toHaveValue('2');
+    expect(form.queryByText('Загальна вартість будівництва')).toBeNull();
+    await user.type(form.getByLabelText(/^Платник/, { selector: 'input' }), 'ТОВ «Платник»');
+    await user.click(form.getByRole('button', { name: 'Додати' }));
+
+    await waitFor(() =>
+      expect(created).toEqual([
+        expect.objectContaining({
+          kind: 'TRIPARTITE',
+          agreementNumber: 2,
+          payer: 'ТОВ «Платник»',
+          payerParty: null,
+          payerDetails: null,
+        }),
+      ]),
+    );
+    const shown = await screen.findByRole('region', { name: 'Додаткова угода № 2' });
+    expect(within(shown).getByText('Платник').parentElement).toHaveTextContent('ТОВ «Платник»');
+    // Its Word template is to come.
+    expect(within(shown).queryByRole('button', { name: 'Сформувати документ Word' })).toBeNull();
+  });
+
+  it('numbers the next one after the contract’s valid agreements', async () => {
+    stubCard([], [{ ...saved, agreementNumber: 3 }]);
+    const { user } = renderApp(`/applications/${APP.id}?tab=contract`);
+    const frame = await screen.findByRole('region', { name: 'Додаткова угода № 3' });
+    expect(frame).toHaveTextContent(/№ 3 від 25\.03\.2026/);
+    expect(frame).toHaveTextContent(/554\s533,23\sгрн/);
+    expect(within(frame).getByText('Строк приєднання').parentElement).toHaveTextContent('—');
+
+    await user.click(within(frame).getByRole('button', { name: 'Додати додаткову угоду' }));
+    await chooseKind(user, /^Звичайна/);
+    const dialog = await screen.findByRole('dialog', { name: 'Нова додаткова угода' });
+    expect(within(dialog).getByLabelText('№ додаткової угоди')).toHaveValue('4');
+  });
+});

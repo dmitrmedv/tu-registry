@@ -1,4 +1,5 @@
 import {
+  BILL_SCAN_KINDS,
   cancelDocumentSchema,
   createBillSchema,
   deleteDocumentQuerySchema,
@@ -20,6 +21,7 @@ const paramsSchema = idParamsSchema.extend({
 });
 const lineParamsSchema = paramsSchema.extend({
   key: z.string().min(1, 'Невідомий рядок рахунку').max(400, 'Невідомий рядок рахунку'),
+  kind: z.enum(BILL_SCAN_KINDS, { error: 'Невідомий вид скану' }),
 });
 
 export const list: RequestHandler = async (req, res) => {
@@ -75,6 +77,7 @@ export const uploadScan: RequestHandler = async (req, res) => {
       params.id,
       params.bid,
       params.key,
+      params.kind,
       req.file,
       req.user!,
       requestContext(req),
@@ -85,11 +88,22 @@ export const uploadScan: RequestHandler = async (req, res) => {
 export const removeScan: RequestHandler = async (req, res) => {
   const { params } = parseRequest(req, { params: lineParamsSchema });
   res.json(
-    await scans.removeBillScan(params.id, params.bid, params.key, req.user!, requestContext(req)),
+    await scans.removeBillScan(
+      params.id,
+      params.bid,
+      params.key,
+      params.kind,
+      req.user!,
+      requestContext(req),
+    ),
   );
 };
 
 export const downloadScan: RequestHandler = async (req, res, next) => {
   const { params } = parseRequest(req, { params: lineParamsSchema });
-  sendScanFile(res, next, await scans.billScan(params.id, params.bid, params.key, req.user!));
+  sendScanFile(
+    res,
+    next,
+    await scans.billScan(params.id, params.bid, params.key, params.kind, req.user!),
+  );
 };

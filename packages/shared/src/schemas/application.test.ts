@@ -26,7 +26,40 @@ describe('createApplicationSchema', () => {
       customer: 'ТОВ «Приклад»',
       phone: '+380671234567',
       email: 'info@example.ua',
+      extraPhones: [],
+      extraEmails: [],
     });
+  });
+
+  it('takes other phones and emails, normalized, empty rows dropped (2026-11-26)', () => {
+    const data = createApplicationSchema.parse({
+      ...valid,
+      extraPhones: ['050 111 22 33', '  ', '(044) 555-66-77'],
+      extraEmails: ['', ' Second@Example.UA '],
+    });
+    expect(data.extraPhones).toEqual(['+380501112233', '+380445556677']);
+    expect(data.extraEmails).toEqual(['second@example.ua']);
+  });
+
+  it('refuses a bad, repeated or sixth additional contact', () => {
+    const issues = (body: Record<string, unknown>) =>
+      createApplicationSchema
+        .safeParse({ ...valid, ...body })
+        .error?.issues.map((issue) => [issue.path.join('.'), issue.message]);
+    expect(issues({ extraPhones: ['123'] })).toEqual([
+      ['extraPhones.0', 'Невірний формат номеру телефону'],
+    ]);
+    expect(issues({ extraPhones: ['067 123 45 67'] })).toEqual([
+      ['extraPhones.0', 'Цей телефон уже вказано'],
+    ]);
+    expect(issues({ extraEmails: ['a@b.ua', 'A@B.ua'] })).toEqual([
+      ['extraEmails.1', 'Цей email уже вказано'],
+    ]);
+    expect(issues({ extraEmails: ['nope'] })).toEqual([['extraEmails.0', 'Невірний email']]);
+    const six = Array.from({ length: 6 }, (_, i) => `05011122${String(i).padStart(2, '0')}`);
+    expect(issues({ extraPhones: six })).toEqual([
+      ['extraPhones', 'Додаткових телефонів — не більше 5'],
+    ]);
   });
 
   it('treats an empty or missing email as absent', () => {
@@ -44,13 +77,21 @@ describe('createApplicationSchema', () => {
     expect(createApplicationSchema.safeParse(withoutRepresentative).success).toBe(true);
   });
 
-  it.each(['customer', 'phone', 'settlement', 'objectAddress', 'objectType', 'objectCategory'])(
+  it.each(['customer', 'phone', 'objectAddress', 'objectType', 'objectCategory'])(
     'requires %s',
     (field) => {
       const result = createApplicationSchema.safeParse({ ...valid, [field]: '' });
       expect(result.success).toBe(false);
     },
   );
+
+  it('no longer asks for the settlement (2026-11-28)', () => {
+    const { settlement: _settlement, ...withoutSettlement } = valid;
+    expect(createApplicationSchema.safeParse(withoutSettlement).success).toBe(true);
+    expect(createApplicationSchema.safeParse({ ...valid, settlement: '' }).data?.settlement).toBe(
+      undefined,
+    );
+  });
 
   it('rejects invalid email and phone', () => {
     expect(createApplicationSchema.safeParse({ ...valid, email: 'not-an-email' }).success).toBe(

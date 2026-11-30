@@ -1,4 +1,4 @@
-import { INITIAL_DEPARTMENTS, type UserDto } from '@tu-registry/shared';
+import { EMPTY_SIGNER, INITIAL_DEPARTMENTS, type UserDto } from '@tu-registry/shared';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
@@ -23,6 +23,7 @@ export function departmentsList(overrides: Record<string, Record<string, unknown
   return INITIAL_DEPARTMENTS.map((department) => ({
     ...department,
     archived: false,
+    signer: EMPTY_SIGNER,
     usersCount: 0,
     applicationsCount: 0,
     ...overrides[department.id],

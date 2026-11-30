@@ -24,12 +24,16 @@ export async function assertWorkingDate(field: string, isoDate: string) {
   if (!isWorkingDate(isoDate, exception?.kind)) throw fieldError(field, dayOffMessage(isoDate));
 }
 
-/** Documents are dated between the registration and today (Kyiv), on a working day. */
+/**
+ * Documents are dated between the registration and today (Kyiv), on a working day unless
+ * `anyDay` — a customer's payment may be made on a day off (2026-11-26).
+ */
 export async function assertDocumentDate(
   app: ApplicationDocument,
   field: string,
   isoDate: string,
   label: string,
+  { anyDay = false }: { anyDay?: boolean } = {},
 ) {
   const regDate = toIsoDate(app.regDate);
   if (isoDate < regDate) {
@@ -39,7 +43,7 @@ export async function assertDocumentDate(
     );
   }
   if (isoDate > kyivToday().iso) throw fieldError(field, `${label} не може бути в майбутньому`);
-  await assertWorkingDate(field, isoDate);
+  if (!anyDay) await assertWorkingDate(field, isoDate);
 }
 
 /**

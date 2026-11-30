@@ -41,12 +41,19 @@ const textField = (label: string, max: number) =>
     .min(1, `Вкажіть: ${label}`)
     .max(max, `${label}: не більше ${max} символів`);
 
-/** m³/h with up to three decimals; the form sends "2,5", an API client 2.5. */
+/** A blank field (an empty text, the «Не вказано» choice) is no value. */
+const blankToNull = (value: unknown) =>
+  typeof value === 'string' && value.trim() === '' ? null : value;
+
+/**
+ * m³/h with up to three decimals; the form sends "2,5", an API client 2.5. Null — not given
+ * (only for a reconstruction, see `requireConnectionDetails`).
+ */
 const gasFlowField = z.preprocess(
   (value) =>
     typeof value === 'string' && value.trim() !== ''
       ? Number(value.trim().replace(',', '.'))
-      : value,
+      : blankToNull(value),
   z
     .number('Вкажіть витрати газу числом')
     .positive('Витрати газу мають бути більшими за нуль')
@@ -54,8 +61,56 @@ const gasFlowField = z.preprocess(
     .refine(
       (value) => Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-6,
       'Не більше трьох знаків після коми',
-    ),
+    )
+    .nullish(),
 );
+
+/** The connection type for which gas flow, pressure and point may stay empty (2026-11-26). */
+export const RECONSTRUCTION_CONNECTION_TYPE = 'RECONSTRUCTION' satisfies ConnectionType;
+
+/** Gas flow, pressure and point a set of conditions of `connectionType` must have. */
+export const connectionDetailsRequired = (connectionType: ConnectionType | null | undefined) =>
+  connectionType !== RECONSTRUCTION_CONNECTION_TYPE;
+
+const CONNECTION_DETAILS = [
+  ['gasFlow', 'Вкажіть витрати газу'],
+  ['gasPressure', 'Оберіть тиск газу'],
+  ['connectionPoint', 'Оберіть точку приєднання'],
+] as const;
+
+type ConnectionDetails = {
+  connectionType?: ConnectionType | null;
+  gasFlow?: number | null;
+  gasPressure?: GasPressure | null;
+  connectionPoint?: ConnectionPoint | null;
+};
+
+/** The details missing for the connection type: [field, message] (none for a reconstruction). */
+export function missingConnectionDetails(data: ConnectionDetails) {
+  // No type yet: asked for, as for most types.
+  if (!connectionDetailsRequired(data.connectionType)) return [];
+  return CONNECTION_DETAILS.filter(([field]) => data[field] === null || data[field] === undefined);
+}
+
+/**
+ * Gas flow, pressure and point: required, except for a reconstruction. Checked even when other
+ * fields are wrong (`when`), so the form shows every message at once.
+ */
+function requireConnectionDetails<T extends z.ZodType<ConnectionDetails>>(schema: T): T {
+  let checked = schema;
+  for (const [field, message] of CONNECTION_DETAILS) {
+    checked = checked.refine(
+      (data) => !missingConnectionDetails(data).some(([missing]) => missing === field),
+      {
+        path: [field],
+        message,
+        // Whatever else is wrong, as long as there is an object to look at.
+        when: ({ value }) => typeof value === 'object' && value !== null,
+      },
+    );
+  }
+  return checked;
+}
 
 const fields = {
   tuNumber: tuNumberField,
@@ -63,19 +118,28 @@ const fields = {
   engineer: engineerField,
   gasFlow: gasFlowField,
   connectionType: z.enum(CONNECTION_TYPES, 'Оберіть тип приєднання'),
-  gasPressure: z.enum(GAS_PRESSURES, 'Оберіть тиск газу'),
-  connectionPoint: z.enum(CONNECTION_POINTS, 'Оберіть точку приєднання'),
+  gasPressure: z.preprocess(blankToNull, z.enum(GAS_PRESSURES, 'Оберіть тиск газу').nullish()),
+  connectionPoint: z.preprocess(
+    blankToNull,
+    z.enum(CONNECTION_POINTS, 'Оберіть точку приєднання').nullish(),
+  ),
   // As written in the conditions; may differ from the application's (stage 19).
   customer: textField('замовник за ТУ', TU_CUSTOMER_MAX),
   address: textField('адреса за ТУ', TU_ADDRESS_MAX),
 };
 
 /** Without the customer or the address the server takes the application's (older clients). */
-export const createTechnicalConditionsSchema = z
-  .object(fields)
-  .partial({ customer: true, address: true })
-  .strict();
+export const createTechnicalConditionsSchema = requireConnectionDetails(
+  z.object(fields).partial({ customer: true, address: true }).strict(),
+);
 
+/** The form: always with the customer and the address, filled in from the application. */
+export const technicalConditionsFormSchema = requireConnectionDetails(z.object(fields).strict());
+
+/**
+ * Only what changes: whether gas flow, pressure and point may be empty depends on the stored
+ * connection type too, so the server checks it on the whole set.
+ */
 export const updateTechnicalConditionsSchema = z
   .object({ version: versionField, ...fields })
   .partial({
@@ -108,10 +172,11 @@ export type TechnicalConditionsDto = {
   tuNumber: string;
   preparedDate: string;
   engineer: Person;
-  gasFlow: number;
+  /** Null — not given (a reconstruction, 2026-11-26); so are the pressure and the point. */
+  gasFlow: number | null;
   connectionType: ConnectionType;
-  gasPressure: GasPressure;
-  connectionPoint: ConnectionPoint;
+  gasPressure: GasPressure | null;
+  connectionPoint: ConnectionPoint | null;
   customer: string;
   address: string;
   /** Working days from the registration date (not counted) to the preparation date. */

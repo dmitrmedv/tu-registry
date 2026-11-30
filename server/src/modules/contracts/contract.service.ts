@@ -1,15 +1,20 @@
 import {
   type AuditAction,
   type CancelDocumentInput,
+  type ConnectionType,
   type ContractDraftDto,
   formatContractNumber,
+  formatHryvnias,
+  fromKopecks,
   parseContractNumber,
   type SaveContractData,
+  toKopecks,
 } from '@tu-registry/shared';
 import mongoose, { type ClientSession } from 'mongoose';
 import { ApiError } from '../../utils/ApiError';
 import { clock } from '../../utils/clock';
 import { inTransaction, isDuplicateKey } from '../../utils/db';
+import { Agreement } from '../agreements/agreement.model';
 import { recomputeProcessing } from '../processing/processing.summary';
 import { fromIsoDate, toIsoDate } from '../../utils/kyivDate';
 import type { Actor } from '../applications/application.access';
@@ -17,7 +22,7 @@ import type { ApplicationDocument } from '../applications/application.dto';
 import { loadApplication, loadEditableApplication } from '../applications/application.edit.service';
 import { type FieldChange, recordDocumentChange } from '../applications/applicationChange.service';
 import { type RequestContext, recordAudit } from '../audit/audit.service';
-import { assertUsableDepartment, departmentCode } from '../departments/department.service';
+import { assertUsableDepartment } from '../departments/department.service';
 import { assertDocumentDate, regNumberOf } from '../documents/document.rules';
 import { deleteStoredFile } from '../scans/scan.storage';
 import type { TechnicalConditionsRecord } from '../technicalConditions/technicalConditions.service';
@@ -139,12 +144,12 @@ async function nextSequence(department: string) {
   return (last?.sequence ?? 0) + 1;
 }
 
-/** The place of the number in the department's sequence, when it is written our way. */
-async function sequenceOf(contractNumber: string, department: string) {
-  const parsed = parseContractNumber(contractNumber);
-  return parsed && parsed.departmentCode === (await departmentCode(department))
-    ? parsed.sequence
-    : null;
+/**
+ * The place of the number in the sequence of its contract's department, when it is written our
+ * way («125», «126-Р»; without the department code since 2026-11-26).
+ */
+function sequenceOf(contractNumber: string) {
+  return parseContractNumber(contractNumber)?.sequence ?? null;
 }
 
 /** Every contract of a visible application, cancelled ones too, in the order made. */
@@ -175,11 +180,7 @@ export async function contractDraft(
     connectionType: tu.connectionType,
     contractNumber: another
       ? null
-      : formatContractNumber(
-          await nextSequence(chosen),
-          await departmentCode(chosen),
-          tu.connectionType === 'RECONSTRUCTION',
-        ),
+      : formatContractNumber(await nextSequence(chosen), tu.connectionType === 'RECONSTRUCTION'),
     contractDate: another ? null : toIsoDate(tu.preparedDate),
     department: chosen,
     customer: tu.customer,
@@ -194,9 +195,19 @@ async function assertDates(app: ApplicationDocument, input: SaveContractData) {
   }
 }
 
-const valuesOf = async (input: SaveContractData) => ({
+/** «2 750,00 грн» in the journals; null when there is none. */
+const costText = (kopecks?: number | null) =>
+  typeof kopecks === 'number' ? formatHryvnias(fromKopecks(kopecks)) : null;
+
+/** The cost a contract keeps: a standard connection's only (2026-11-29). */
+const costOf = (input: SaveContractData, connectionType: ConnectionType) =>
+  connectionType === 'STANDARD' && input.connectionCost !== null
+    ? toKopecks(input.connectionCost)
+    : null;
+
+const valuesOf = async (input: SaveContractData, connectionType: ConnectionType) => ({
   contractNumber: input.contractNumber,
-  sequence: await sequenceOf(input.contractNumber, input.department),
+  sequence: sequenceOf(input.contractNumber),
   contractDate: fromIsoDate(input.contractDate),
   department: input.department,
   customer: input.customer,
@@ -204,6 +215,7 @@ const valuesOf = async (input: SaveContractData) => ({
   signedDate: input.signedDate ? fromIsoDate(input.signedDate) : null,
   representative: input.representative,
   comment: input.comment,
+  connectionCostKopecks: costOf(input, connectionType),
 });
 
 /** Adds a contract after the valid technical conditions (`version` is ignored). */
@@ -221,7 +233,7 @@ export async function createContract(
   let created;
   try {
     created = await Contract.create({
-      ...(await valuesOf(input)),
+      ...(await valuesOf(input, tu.connectionType)),
       applicationId: app._id,
       technicalConditionsId: tu._id,
       connectionType: tu.connectionType,
@@ -261,16 +273,21 @@ export async function updateContract(
     signedDate: contract.signedDate ? toIsoDate(contract.signedDate) : null,
     representative: contract.representative,
     comment: contract.comment,
+    connectionCost: costText(contract.connectionCostKopecks),
   };
+  const next = { ...input, connectionCost: costText(costOf(input, contract.connectionType)) };
   const changes = (Object.keys(shown) as (keyof typeof shown)[])
-    .filter((field) => shown[field] !== input[field])
-    .map((field) => ({ field, from: shown[field], to: input[field] }));
+    .filter((field) => shown[field] !== next[field])
+    .map((field) => ({ field, from: shown[field], to: next[field] }));
   if (changes.length === 0) return contractDto(app, id);
 
   try {
     const { matchedCount } = await Contract.updateOne(
       { _id: contract._id, version: contract.version },
-      { $set: { ...(await valuesOf(input)), updatedBy: actor.id }, $inc: { version: 1 } },
+      {
+        $set: { ...(await valuesOf(input, contract.connectionType)), updatedBy: actor.id },
+        $inc: { version: 1 },
+      },
     );
     if (matchedCount === 0) throw contractConflict();
   } catch (error) {
@@ -285,7 +302,16 @@ export async function updateContract(
     context,
     { changes },
   );
-  if (input.contractNumber !== contract.contractNumber) await recomputeProcessing(app._id);
+  // Its number, customer and address are searched (2026-11-22, 2026-11-27).
+  if (
+    input.contractNumber !== contract.contractNumber ||
+    input.customer !== contract.customer ||
+    input.address !== contract.address ||
+    // A standard connection's bill is paid against the cost (2026-11-29).
+    changes.some((change) => change.field === 'connectionCost')
+  ) {
+    await recomputeProcessing(app._id);
+  }
   return contractDto(app, id);
 }
 
@@ -331,6 +357,8 @@ export async function deleteContract(
     const { deletedCount } = await Contract.deleteOne({ _id: contract._id, version }, { session });
     if (deletedCount === 0) throw contractConflict();
     await auditContract('CONTRACT_DELETED', actor, app, contract, context, {}, session);
+    // Its additional agreements go with it (2026-11-27).
+    await Agreement.deleteMany({ contractId: contract._id }, { session });
     await recomputeProcessing(app._id, session);
   });
   // After the commit: a failed deletion must not lose the files of a contract still in place.

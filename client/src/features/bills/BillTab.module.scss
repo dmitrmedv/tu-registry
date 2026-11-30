@@ -1,4 +1,4 @@
-// The bill straight on the tab, laid out as the calculation (2026-11-23).
+// The bill straight on the tab: a table of its works (2026-11-25).
 .document {
   display: flex;
   flex: 1;
@@ -25,69 +25,84 @@
   white-space: nowrap;
 }
 
-// Two columns where the card is wide: the data, the lines.
+// The agreement, the contract, the entry; the table of works; the totals; the buttons.
 .view {
-  container-type: inline-size;
   display: flex;
   flex: 1;
-  flex-direction: column;
-}
-
-.columns {
-  display: grid;
-  flex: 1;
-  gap: var(--space-4);
-
-  @container (min-width: 720px) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-    gap: var(--space-6);
-  }
-}
-
-.lines {
-  display: flex;
   flex-direction: column;
   gap: var(--space-3);
-}
+  min-width: 0;
 
-.line {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.lineTitle {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: 600;
-
-  // The name: at most 390px, longer names wrap (as in the calculation).
-  > :first-child {
-    max-width: 390px;
-    overflow-wrap: anywhere;
-  }
-
-  > :last-child {
+  // Sums to the right, as in a ledger; above the table's own left alignment.
+  .num {
     font-variant-numeric: tabular-nums;
+    text-align: right;
     white-space: nowrap;
   }
 }
 
-.gone {
-  color: var(--color-text-muted);
-  font-weight: 400;
+.summary {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
 }
 
-// What was billed and paid; the scan's buttons at the end.
-.lineFoot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+.work {
+  min-width: 12rem;
+  overflow-wrap: anywhere;
+}
+
+// The bill's date under its number, «немає в розрахунку» under the work.
+.sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+// A tripartite agreement's payer, under the heading (2026-11-29).
+.payer {
+  margin: 0;
+  font-weight: 600;
+}
+
+// A cell that opens its scan (2026-11-26): bold, #759ae0, no underline or icon; without a scan it is
+// plain text.
+.scanCell {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #759ae0;
+  font: inherit;
+  font-weight: 700;
+  text-align: inherit;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+// A line's scan in the edit dialog: its name, then open, add or replace, remove.
+.lineScan {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
+}
+
+.lineScanName {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .scanActions {
@@ -95,19 +110,14 @@
   gap: var(--space-1);
 }
 
-.details {
-  margin: 0;
-  padding-left: var(--space-3);
-  color: var(--color-text-muted);
-}
-
+// Under the sums' column, at most 360px wide.
 .totals {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin: var(--space-2) 0 0;
-  padding-top: var(--space-3);
-  border-top: 2px solid var(--color-border);
+  width: 100%;
+  max-width: 360px;
+  margin: 0 0 0 auto;
 
   > div {
     display: flex;
@@ -126,4 +136,17 @@
 .grandTotal {
   font-size: var(--text-md);
   font-weight: 700;
+}
+
+.paid {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--color-border);
+
+  dd {
+    color: var(--color-success);
+  }
+}
+
+.left dd {
+  color: var(--color-danger);
 }

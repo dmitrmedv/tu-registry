@@ -18,6 +18,8 @@ const input = {
   customer: 'ТОВ «Приклад»',
   customerRepresentative: 'Петренко Іван',
   phone: '+380671234567',
+  extraPhones: [],
+  extraEmails: [],
   settlement: 'м. Київ',
   areaType: 'URBAN' as const,
   gasificationType: 'NEW' as const,

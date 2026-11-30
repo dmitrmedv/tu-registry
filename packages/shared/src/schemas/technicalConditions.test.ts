@@ -35,7 +35,7 @@ describe('technical conditions schemas', () => {
     ['0,0001', 'Не більше трьох знаків після коми'],
     ['100001', 'Витрати газу: не більше 100 000 м³/год'],
     ['багато', 'Вкажіть витрати газу числом'],
-    ['', 'Вкажіть витрати газу числом'],
+    ['', 'Вкажіть витрати газу'],
   ])('refuses the gas flow %j', (gasFlow, message) => {
     const result = createTechnicalConditionsSchema.safeParse({ ...valid, gasFlow });
     expect(result.error?.issues[0]?.message.replace(/\u00a0/g, ' ')).toBe(message);
@@ -52,6 +52,32 @@ describe('technical conditions schemas', () => {
     expect(createTechnicalConditionsSchema.safeParse({ ...valid, ...override }).success).toBe(
       false,
     );
+  });
+
+  it('needs no gas flow, pressure or point for a reconstruction; requires them otherwise', () => {
+    const blank = { ...valid, gasFlow: '', gasPressure: '', connectionPoint: '' };
+    expect(
+      createTechnicalConditionsSchema.parse({ ...blank, connectionType: 'RECONSTRUCTION' }),
+    ).toMatchObject({ gasFlow: null, gasPressure: null, connectionPoint: null });
+    // An API client may leave them out.
+    const withoutDetails = Object.fromEntries(
+      Object.entries(valid).filter(
+        ([field]) => !['gasFlow', 'gasPressure', 'connectionPoint'].includes(field),
+      ),
+    );
+    expect(
+      createTechnicalConditionsSchema.parse({
+        ...withoutDetails,
+        connectionType: 'RECONSTRUCTION',
+      }),
+    ).not.toHaveProperty('gasFlow');
+
+    const refused = createTechnicalConditionsSchema.safeParse(blank);
+    expect(refused.error?.issues.map((issue) => [issue.path[0], issue.message])).toEqual([
+      ['gasFlow', 'Вкажіть витрати газу'],
+      ['gasPressure', 'Оберіть тиск газу'],
+      ['connectionPoint', 'Оберіть точку приєднання'],
+    ]);
   });
 
   it('edits any field with the version seen', () => {

@@ -68,6 +68,18 @@ describe('the calculation as a file (2026-11-22, 2026-11-23)', () => {
     ]);
   });
 
+  it('leaves out the work plan (ПВР) when it comes to 0 (2026-11-26)', () => {
+    const withoutWorkPlan = {
+      ...invoice,
+      works: invoice.works.filter((work) => work.group !== 'WORK_PLAN'),
+      totals: { ...invoice.totals, WORK_PLAN: 0, total: 2350445.71 },
+    } as InvoiceDto;
+    const labels = (doc: ReturnType<typeof invoiceDocument>) =>
+      doc.sections.map((section) => section.label);
+    expect(labels(invoiceDocument(invoice, app, undefined))).toContain('ПВР');
+    expect(labels(invoiceDocument(withoutWorkPlan, app, undefined))).not.toContain('ПВР');
+  });
+
   it('writes the Excel sheet: details, sections, works and the total', async () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(await invoiceWorkbookBuffer(doc));

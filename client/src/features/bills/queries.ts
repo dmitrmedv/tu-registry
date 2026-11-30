@@ -1,4 +1,10 @@
-import type { CancelDocumentInput, CreateBillInput, UpdateBillInput } from '@tu-registry/shared';
+import type {
+  BillDto,
+  BillScanKind,
+  CancelDocumentInput,
+  CreateBillInput,
+  UpdateBillInput,
+} from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { billsApi as api } from './api';
 
@@ -41,14 +47,36 @@ export const useRestoreBill = (applicationId: string) =>
     api.restore(applicationId, id, version),
   );
 
+type ScanTarget = { id: string; key: string; kind: BillScanKind };
+
+/**
+ * A scan bumps the bill's version: the changed bill goes into the list at once, so the edit form
+ * open meanwhile saves with the new version.
+ */
+function useBillScanMutation<TVariables>(
+  applicationId: string,
+  fn: (v: TVariables) => Promise<BillDto>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (saved) => {
+      queryClient.setQueryData<BillDto[]>(billsKeys.list(applicationId), (bills) =>
+        bills?.map((bill) => (bill.id === saved.id ? saved : bill)),
+      );
+      return queryClient.invalidateQueries({ queryKey: ['applications'] });
+    },
+  });
+}
+
 export const useUploadBillScan = (applicationId: string) =>
-  useBillMutation(({ id, key, file }: { id: string; key: string; file: File }) =>
-    api.uploadScan(applicationId, id, key, file),
+  useBillScanMutation(applicationId, ({ id, key, kind, file }: ScanTarget & { file: File }) =>
+    api.uploadScan(applicationId, id, key, kind, file),
   );
 
 export const useRemoveBillScan = (applicationId: string) =>
-  useBillMutation(({ id, key }: { id: string; key: string }) =>
-    api.removeScan(applicationId, id, key),
+  useBillScanMutation(applicationId, ({ id, key, kind }: ScanTarget) =>
+    api.removeScan(applicationId, id, key, kind),
   );
 
 export const useDeleteBill = (applicationId: string) =>

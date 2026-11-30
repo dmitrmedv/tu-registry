@@ -51,7 +51,14 @@ describe('departments API', () => {
     it('gives everyone names and codes by code; admins also the counts', async () => {
       const forUser = (await request(app).get(DEPARTMENTS).set(reni.auth)).body;
       expect(forUser).toHaveLength(14);
-      expect(forUser[7]).toEqual({ id: 'ODESA', name: 'Одеське', code: 8, archived: false });
+      expect(forUser[7]).toEqual({
+        id: 'ODESA',
+        name: 'Одеське',
+        code: 8,
+        archived: false,
+        // The signer of its additional agreements: none until set (2026-11-27).
+        signer: { person: null, basis: null, position: null, name: null, city: null },
+      });
 
       await registerApplication(app, reni);
       const forAdmin = (await request(app).get(DEPARTMENTS).set(admin.auth)).body as {

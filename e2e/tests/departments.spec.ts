@@ -34,13 +34,12 @@ test('a user sees and numbers only their department; the admin sees all', async 
   await reniPage.goto('/applications/new');
   await reniPage.getByLabel('Замовник', { exact: true }).fill(reniCustomer);
   await reniPage.getByLabel('Телефон').fill('067 123 45 67');
-  await reniPage.getByLabel('Населений пункт').fill('м. Рені');
-  await reniPage.getByLabel('Адреса обʼєкта').fill('вул. Дунайська, 1');
+  await reniPage.getByLabel('Адреса', { exact: true }).fill('м. Рені, вул. Дунайська, 1');
   await reniPage.getByRole('radio', { name: 'Нова газифікація' }).check();
   await reniPage.getByRole('radio', { name: 'Міська' }).check();
   await reniPage.getByRole('radio', { name: 'Побутовий', exact: true }).check();
-  await reniPage.getByRole('radio', { name: 'Квартира' }).check();
-  await reniPage.getByRole('button', { name: 'Зареєструвати заяву' }).click();
+  await reniPage.getByLabel('Категорія обʼєкта').selectOption({ label: 'Квартира' });
+  await reniPage.getByRole('button', { name: 'Внести заяву' }).click();
   await expect(reniPage.getByText('Заяву зареєстровано:')).toContainText(/\d+т\/\d{2}-11 /);
 
   // The user's registry: their department only, no department filter.
@@ -68,17 +67,16 @@ test('an admin registers an application into a chosen department', async ({ page
   await page.goto('/applications/new');
 
   await page.getByLabel('Управління', { exact: true }).selectOption({ label: 'Ренійське' });
-  await expect(page.getByText(/^\d+т\/\d{2}-11$/)).toBeVisible(); // the next-number hint
+  await expect(page.getByText(/за номером \d+т\/\d{2}-11 від/)).toBeVisible(); // the next number
   const customer = uniqueName('ТОВ Рені від адміністратора');
   await page.getByLabel('Замовник', { exact: true }).fill(customer);
   await page.getByLabel('Телефон').fill('067 123 45 67');
-  await page.getByLabel('Населений пункт').fill('м. Рені');
-  await page.getByLabel('Адреса обʼєкта').fill('вул. Дунайська, 2');
+  await page.getByLabel('Адреса', { exact: true }).fill('м. Рені, вул. Дунайська, 2');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
   await page.getByRole('radio', { name: 'Побутовий', exact: true }).check();
-  await page.getByRole('radio', { name: 'Квартира' }).check();
-  await page.getByRole('button', { name: 'Зареєструвати заяву' }).click();
+  await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Квартира' });
+  await page.getByRole('button', { name: 'Внести заяву' }).click();
 
   await expect(page.getByText('Заяву зареєстровано:')).toContainText(/\d+т\/\d{2}-11 /);
 });
@@ -104,13 +102,12 @@ test('an admin adds a department, registers into it, re-codes and archives it', 
   await page.getByLabel('Управління').selectOption({ label: name });
   await page.getByLabel('Замовник', { exact: true }).fill(uniqueName('ТОВ Нове управління'));
   await page.getByLabel('Телефон').fill('067 123 45 67');
-  await page.getByLabel('Населений пункт').fill('м. Одеса');
-  await page.getByLabel('Адреса обʼєкта').fill('вул. Нова, 1');
+  await page.getByLabel('Адреса', { exact: true }).fill('м. Одеса, вул. Нова, 1');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
   await page.getByRole('radio', { name: 'Побутовий', exact: true }).check();
-  await page.getByRole('radio', { name: 'Квартира' }).check();
-  await page.getByRole('button', { name: 'Зареєструвати заяву' }).click();
+  await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Квартира' });
+  await page.getByRole('button', { name: 'Внести заяву' }).click();
   await expect(page.getByText('Заяву зареєстровано:')).toContainText(`1т/26-${code} `);
 
   // Re-code it: the registry shows the new number at once.

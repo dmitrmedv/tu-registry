@@ -44,7 +44,7 @@ export const phoneField = z
     if (!normalized) {
       ctx.addIssue({
         code: 'custom',
-        message: 'Невірний номер телефону. Приклад: 067 123 45 67',
+        message: 'Невірний формат номеру телефону',
       });
       return z.NEVER;
     }
@@ -61,6 +61,60 @@ export const emailField = z
   .transform((value) => (value === '' ? undefined : value))
   .optional();
 
+/**
+ * Several phones and emails (2026-11-26): the main ones stay as they were (the phone required),
+ * the others are kept in their own lists, up to this many each.
+ */
+export const EXTRA_CONTACTS_MAX = 5;
+
+/** The form sends an empty input for a row just added: it is not a contact. */
+const withoutBlanks = (values: string[]) => values.filter((value) => value.trim() !== '');
+const contactList = z.array(z.string('Вкажіть контакт текстом'), 'Вкажіть список контактів');
+
+export const extraPhonesField = contactList
+  .transform(withoutBlanks)
+  .pipe(
+    z
+      .array(phoneField)
+      .max(EXTRA_CONTACTS_MAX, `Додаткових телефонів — не більше ${EXTRA_CONTACTS_MAX}`),
+  );
+
+export const extraEmailsField = contactList
+  .transform(withoutBlanks)
+  .pipe(
+    z
+      .array(
+        z
+          .string()
+          .trim()
+          .toLowerCase()
+          .max(254, 'Email: не більше 254 символів')
+          .pipe(z.email('Невірний email')),
+      )
+      .max(EXTRA_CONTACTS_MAX, `Додаткових email — не більше ${EXTRA_CONTACTS_MAX}`),
+  );
+
+type ContactsInput = {
+  phone?: string;
+  extraPhones?: string[];
+  email?: string | null;
+  extraEmails?: string[];
+};
+
+/** The same phone or email twice: marked on the repeated additional one. */
+export const requireDistinctContacts = (data: ContactsInput, ctx: z.RefinementCtx) => {
+  for (const [main, extra, field, message] of [
+    [data.phone, data.extraPhones, 'extraPhones', 'Цей телефон уже вказано'],
+    [data.email, data.extraEmails, 'extraEmails', 'Цей email уже вказано'],
+  ] as const) {
+    const seen = new Set(main ? [main] : []);
+    extra?.forEach((value, index) => {
+      if (seen.has(value)) ctx.addIssue({ code: 'custom', path: [field, index], message });
+      seen.add(value);
+    });
+  }
+};
+
 export const OBJECT_CATEGORY_OTHER_MAX = 200;
 export const SETTLEMENT_MAX = 100;
 export const COMMENT_MAX = 2000;
@@ -75,8 +129,13 @@ const applicationFields = z.object({
   customerRepresentative: optionalText('Представник замовника', 300),
   phone: phoneField,
   email: emailField,
-  settlement: requiredText('Населений пункт', SETTLEMENT_MAX),
-  objectAddress: requiredText('Адреса обʼєкта', 500),
+  extraPhones: extraPhonesField.default([]),
+  extraEmails: extraEmailsField.default([]),
+  // No longer asked for (2026-11-28): the address carries the settlement. Older records keep
+  // theirs; an API client may still send one.
+  settlement: optionalText('Населений пункт', SETTLEMENT_MAX),
+  // The form's label (2026-11-28): «Адреса: обовʼязкове поле».
+  objectAddress: requiredText('Адреса', 500),
   areaType: z.enum(AREA_TYPES, { error: 'Оберіть місцевість' }),
   gasificationType: z.enum(GASIFICATION_TYPES, {
     error: 'Оберіть: нова газифікація чи реконструкція',
@@ -100,7 +159,10 @@ const requireOtherWording = (data: CategoryInput, ctx: z.RefinementCtx) => {
   }
 };
 
-export const createApplicationSchema = applicationFields.strict().superRefine(requireOtherWording);
+export const createApplicationSchema = applicationFields.strict().superRefine((data, ctx) => {
+  requireOtherWording(data, ctx);
+  requireDistinctContacts(data, ctx);
+});
 
 export type CreateApplicationInput = z.input<typeof createApplicationSchema>;
 export type CreateApplicationData = z.output<typeof createApplicationSchema>;
@@ -153,6 +215,7 @@ export function manualApplicationSchema(
     .strict()
     .superRefine((data, ctx) => {
       if (!allowOtherWithoutWording) requireOtherWording(data, ctx);
+      requireDistinctContacts(data, ctx);
     });
 }
 
@@ -190,6 +253,9 @@ export type ApplicationDto = {
   customerRepresentative: string | null;
   phone: string;
   email: string | null;
+  /** The other phones and emails (2026-11-26); empty when there are none. */
+  extraPhones: string[];
+  extraEmails: string[];
   /** Null only for records from before the field whose address could not be split. */
   settlement: string | null;
   objectAddress: string;
@@ -259,7 +325,11 @@ export function updateApplicationSchema(today: string) {
       customerRepresentative: clearableText('Представник замовника', 300).optional(),
       phone: phoneField.optional(),
       email: clearableEmail.optional(),
-      settlement: applicationFields.shape.settlement.optional(),
+      // The whole list; [] clears it. Repeats of the main one are checked by the server.
+      extraPhones: extraPhonesField.optional(),
+      extraEmails: extraEmailsField.optional(),
+      // "" clears it: the edit form merges an old settlement into the address.
+      settlement: clearableText('Населений пункт', SETTLEMENT_MAX).optional(),
       objectAddress: applicationFields.shape.objectAddress.optional(),
       areaType: applicationFields.shape.areaType.optional(),
       gasificationType: applicationFields.shape.gasificationType.optional(),
@@ -285,6 +355,7 @@ export function updateApplicationSchema(today: string) {
     )
     .superRefine((data, ctx) => {
       if (data.objectCategoryOther !== undefined) requireOtherWording(data, ctx);
+      requireDistinctContacts(data, ctx);
     });
 }
 

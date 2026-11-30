@@ -16,6 +16,8 @@ type Props = {
   /** PDF by default; a contract's Word document is DOCX. */
   fileType?: DropzoneFileType;
   className?: string;
+  /** See `ScanDropzone`. */
+  wordy?: boolean;
 };
 
 /**
@@ -30,6 +32,7 @@ export function ScanPanel({
   disabled = false,
   fileType,
   className,
+  wordy,
 }: Props) {
   const { change, choose, keep, progress } = scanChange;
   const busy = disabled || progress !== null;
@@ -56,6 +59,7 @@ export function ScanPanel({
         removal={scan && change.kind === 'remove' ? { onUndo: keep } : undefined}
         disabled={busy}
         fileType={fileType}
+        wordy={wordy}
       >
         {progress !== null && (
           <p role="status" className={styles.limits}>

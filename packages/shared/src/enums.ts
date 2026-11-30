@@ -56,6 +56,7 @@ export const HISTORY_DOCUMENT_KINDS = [
   'ESTIMATE',
   'INVOICE',
   'BILL',
+  'AGREEMENT',
 ] as const;
 export type HistoryDocumentKind = (typeof HISTORY_DOCUMENT_KINDS)[number];
 
@@ -63,7 +64,20 @@ export type HistoryDocumentKind = (typeof HISTORY_DOCUMENT_KINDS)[number];
  * Where the processing of an application stands (stage 17.5), derived from its documents.
  * Annulment is the application's own `status`, shown instead of this. New stages go here.
  */
-export const PROCESSING_STAGES = ['REGISTERED', 'IN_PROGRESS', 'RESPONDED', 'TU_PREPARED'] as const;
+/**
+ * After the TU (2026-11-26): the contract, the project, the bill and its payment — each stage
+ * the furthest document in force reached.
+ */
+export const PROCESSING_STAGES = [
+  'REGISTERED',
+  'IN_PROGRESS',
+  'RESPONDED',
+  'TU_PREPARED',
+  'CONTRACT_SIGNED',
+  'PROJECT_APPROVED',
+  'BILL_ISSUED',
+  'PAID',
+] as const;
 export type ProcessingStage = (typeof PROCESSING_STAGES)[number];
 
 /** Technical conditions (stage 17.4): how the object is connected. */
@@ -74,6 +88,13 @@ export const CONNECTION_TYPES = [
   'RECONSTRUCTION',
 ] as const;
 export type ConnectionType = (typeof CONNECTION_TYPES)[number];
+
+/**
+ * The additional agreement's kind, chosen before it is made (2026-11-29): an ordinary one, or a
+ * tripartite one, when the customer has a third party pay for the connection.
+ */
+export const AGREEMENT_KINDS = ['REGULAR', 'TRIPARTITE'] as const;
+export type AgreementKind = (typeof AGREEMENT_KINDS)[number];
 
 export const GAS_PRESSURES = ['LOW', 'MEDIUM', 'HIGH'] as const;
 export type GasPressure = (typeof GAS_PRESSURES)[number];
@@ -148,6 +169,10 @@ export const AUDIT_ACTIONS = [
   'BILL_CANCELLED',
   'BILL_RESTORED',
   'BILL_DELETED',
+  'AGREEMENT_CREATED',
+  'AGREEMENT_UPDATED',
+  'AGREEMENT_CANCELLED',
+  'AGREEMENT_DELETED',
   'ACCESS_DENIED',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

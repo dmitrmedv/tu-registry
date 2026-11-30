@@ -87,6 +87,15 @@
   }
 }
 
+// The line's scans, saved at once (2026-11-25).
+.scans {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--color-border);
+}
+
 .totals {
   display: flex;
   flex-direction: column;

@@ -1,9 +1,9 @@
 import {
   type ApplicationDto,
-  createTechnicalConditionsSchema,
   fullAddress,
   kyivCalendarDate,
   type TechnicalConditionsDto,
+  technicalConditionsFormSchema,
 } from '@tu-registry/shared';
 import type { FieldPath, UseFormSetError } from 'react-hook-form';
 import type { z } from 'zod';
@@ -12,10 +12,7 @@ import { notifyError } from '@/shared/lib/notify';
 
 // The API takes the application's customer and address when they are missing; the form always
 // sends them, filled in from the application.
-export const formSchema = createTechnicalConditionsSchema.required({
-  customer: true,
-  address: true,
-});
+export const formSchema = technicalConditionsFormSchema;
 export type FormInput = z.input<typeof formSchema>;
 export type FormData = z.output<typeof formSchema>;
 type ServerErrorDetails = { fieldErrors?: Record<string, string[] | undefined> };
@@ -29,10 +26,11 @@ export function formDefaults(app: ApplicationDto, tu?: TechnicalConditionsDto): 
     address: tu?.address ?? fullAddress(app.settlement, app.objectAddress),
     engineer: tu?.engineer.id ?? '',
     // As people write it: "2,5".
-    gasFlow: tu ? String(tu.gasFlow).replace('.', ',') : '',
+    gasFlow: tu?.gasFlow ? String(tu.gasFlow).replace('.', ',') : '',
     connectionType: tu?.connectionType,
-    gasPressure: tu?.gasPressure,
-    connectionPoint: tu?.connectionPoint,
+    // «Не вказано» ('') for a reconstruction saved without them.
+    gasPressure: tu ? (tu.gasPressure ?? '') : undefined,
+    connectionPoint: tu ? (tu.connectionPoint ?? '') : undefined,
   };
 }
 

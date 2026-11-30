@@ -13,6 +13,7 @@ import {
   useUserOptions,
 } from '@/features/registry';
 import styles from '@/features/registry/registry.module.scss';
+import { useHeightVariable } from '@/shared/hooks/useHeightVariable';
 import { Button, LinkButton, LoadFailed, Pagination, SelectField, Spinner } from '@/shared/ui';
 import pageStyles from '../page.module.scss';
 
@@ -26,6 +27,8 @@ export function RegistryPage() {
   const users = useUserOptions();
   const columns = useRegistryColumns(user.id, isAdmin);
   const meta = list.data?.meta;
+  // The table's box fits under the filters (see `.tableScroll`).
+  const barRef = useHeightVariable<HTMLDivElement>('--registry-bar-height');
 
   // Another page starts from its first row, not where the previous one was scrolled to.
   const changePage = (patch: { page?: number; limit?: number }) => {
@@ -48,7 +51,7 @@ export function RegistryPage() {
       </div>
 
       {/* Filters and the result bar (count, pages, page size) stay on screen while scrolling. */}
-      <div className={styles.stickyBar}>
+      <div ref={barRef} className={styles.stickyBar}>
         <RegistryFilters
           showDepartment={isAdmin}
           params={params}
@@ -127,6 +130,8 @@ export function RegistryPage() {
             aria-busy={list.isFetching}
           >
             <RegistryTable
+              // A new box per page: it starts from the first row (the table scrolls in it).
+              key={`${params.page}:${params.limit}`}
               columns={columns.visible}
               showNumber={columns.numberShown}
               rows={list.data.data}

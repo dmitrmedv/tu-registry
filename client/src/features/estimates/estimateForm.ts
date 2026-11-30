@@ -1,7 +1,7 @@
 import { createEstimateSchema, type EstimateDto } from '@tu-registry/shared';
 import type { FieldPath, UseFormSetError } from 'react-hook-form';
 import type { z } from 'zod';
-import { formatAmountInput } from '@/features/tuPayments';
+import { formatAmountInput } from '@/shared/lib/format';
 import { toApiError } from '@/shared/api/apiError';
 import { notifyError } from '@/shared/lib/notify';
 

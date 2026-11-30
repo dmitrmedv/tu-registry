@@ -2,8 +2,11 @@ import {
   type CreateDepartmentInput,
   type Department as DepartmentId,
   type DepartmentAdminDto,
+  type AgreementSigner,
   type DepartmentDto,
+  EMPTY_SIGNER,
   INITIAL_DEPARTMENTS,
+  SIGNER_FIELDS,
   type UpdateDepartmentInput,
 } from '@tu-registry/shared';
 import mongoose, { Types } from 'mongoose';
@@ -17,13 +20,26 @@ import { User } from '../users/user.model';
 import { Department } from './department.model';
 
 type Actor = { id: string };
-type DepartmentDoc = { _id: string; name: string; code: number; archived?: boolean | null };
+type DepartmentDoc = {
+  _id: string;
+  name: string;
+  code: number;
+  archived?: boolean | null;
+  signer?: Partial<AgreementSigner> | null;
+};
+
+/** Every field present, null when not set. */
+export const signerOf = (signer?: Partial<AgreementSigner> | null): AgreementSigner =>
+  Object.fromEntries(
+    SIGNER_FIELDS.map((field) => [field, signer?.[field] ?? EMPTY_SIGNER[field]]),
+  ) as AgreementSigner;
 
 const toDto = (department: DepartmentDoc): DepartmentDto => ({
   id: department._id,
   name: department.name,
   code: department.code,
   archived: Boolean(department.archived),
+  signer: signerOf(department.signer),
 });
 
 const departmentNotFound = () => ApiError.notFound('Управління не знайдено');
@@ -116,10 +132,15 @@ export async function createDepartment(
   actor: Actor,
   context: RequestContext,
 ) {
-  const { name, code } = input as { name: string; code: number };
+  const { name, code, signer } = input as { name: string; code: number; signer?: AgreementSigner };
   let created;
   try {
-    created = await Department.create({ _id: new Types.ObjectId().toHexString(), name, code });
+    created = await Department.create({
+      _id: new Types.ObjectId().toHexString(),
+      name,
+      code,
+      ...(signer && { signer }),
+    });
   } catch (error) {
     if (isDuplicateKey(error)) throw duplicate(error);
     throw error;
@@ -146,13 +167,22 @@ export async function updateDepartment(
 ) {
   const department = await Department.findById(id);
   if (!department) throw departmentNotFound();
-  const next = input as { name?: string; code?: number };
-  const changes = (['name', 'code'] as const)
+  const next = input as { name?: string; code?: number; signer?: AgreementSigner };
+  const changes: { field: string; from: unknown; to: unknown }[] = (['name', 'code'] as const)
     .filter((field) => next[field] !== undefined && next[field] !== department[field])
     .map((field) => ({ field, from: department[field], to: next[field] }));
+  // The signer by its fields: «signer.basis» — the power of attorney changed (2026-11-27).
+  const signer = signerOf(department.toObject().signer);
+  if (next.signer) {
+    for (const field of SIGNER_FIELDS) {
+      if (next.signer[field] !== signer[field]) {
+        changes.push({ field: `signer.${field}`, from: signer[field], to: next.signer[field] });
+      }
+    }
+  }
   if (changes.length === 0) return toDto(department.toObject());
 
-  department.set(Object.fromEntries(changes.map((change) => [change.field, change.to])));
+  for (const change of changes) department.set(change.field, change.to);
   try {
     await department.save();
   } catch (error) {

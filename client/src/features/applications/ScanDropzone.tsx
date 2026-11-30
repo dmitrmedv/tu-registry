@@ -22,6 +22,11 @@ type Props = {
   fileType?: DropzoneFileType;
   /** Under the zone: the upload progress, errors. */
   children?: ReactNode;
+  /**
+   * The application forms (mock-up of 2026-11-28): the title says whether a scan is there, the
+   * zone has no «Скан не додано.» line, and removing is a button with words, «Видалити скан».
+   */
+  wordy?: boolean;
 };
 
 /**
@@ -40,6 +45,7 @@ export function ScanDropzone({
   disabled = false,
   fileType = 'pdf',
   children,
+  wordy = false,
 }: Props) {
   const texts = FILE_TYPES[fileType];
   const inputRef = useRef<HTMLInputElement>(null);
@@ -68,12 +74,16 @@ export function ScanDropzone({
   if (added) {
     contents = (
       <>
-        <p className={styles.added}>
+        <p className={wordy ? 'visually-hidden' : styles.added}>
           <Icon name="check" />
           {texts.added}
         </p>
         <div className={styles.actions}>
-          {file ? (
+          {file && wordy ? (
+            <Button data-action="remove" disabled={disabled} onClick={() => onChange(null)}>
+              {texts.remove}
+            </Button>
+          ) : file ? (
             <IconButton
               icon="close"
               label="Прибрати файл"
@@ -90,13 +100,19 @@ export function ScanDropzone({
                   disabled={disabled}
                   onClick={pick}
                 />
-                <IconButton
-                  icon="trash"
-                  label={texts.remove}
-                  tone="danger"
-                  disabled={disabled}
-                  onClick={current.onRemove}
-                />
+                {wordy ? (
+                  <Button data-action="remove" disabled={disabled} onClick={current.onRemove}>
+                    {texts.remove}
+                  </Button>
+                ) : (
+                  <IconButton
+                    icon="trash"
+                    label={texts.remove}
+                    tone="danger"
+                    disabled={disabled}
+                    onClick={current.onRemove}
+                  />
+                )}
               </>
             )
           )}
@@ -109,7 +125,7 @@ export function ScanDropzone({
         {removal ? (
           <p className={styles.removal}>{texts.removal}</p>
         ) : (
-          <p className={styles.limits}>{texts.none}</p>
+          !wordy && <p className={styles.limits}>{texts.none}</p>
         )}
         <p className={styles.prompt}>Перетягніть {texts.name} сюди або</p>
         <Button size="sm" disabled={disabled} onClick={pick}>

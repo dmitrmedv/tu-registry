@@ -136,6 +136,19 @@ describe('invoices', () => {
     expect(inTime.body).toMatchObject({ workingDays: 10, overdueBy: 0 });
     const late = await create({ invoiceNumber: '6442/2', invoiceDate: '2026-11-23' });
     expect(late.body).toMatchObject({ workingDays: 12, overdueBy: 2 });
+    // A later queue's agreement has no term (2026-11-29): none counted, none overdue.
+    const queue = await create({
+      invoiceNumber: '6442/3',
+      agreementNumber: 2,
+      invoiceDate: '2026-11-23',
+    });
+    expect(queue.body).toMatchObject({ workingDays: null, overdueBy: 0 });
+    const timeline = await request(app)
+      .get(`${APPLICATIONS}/${applicationId}/processing`)
+      .set(owner.auth);
+    expect(
+      timeline.body.events.find((event: { number: string }) => event.number === '6442/3'),
+    ).toMatchObject({ type: 'INVOICE', norm: null, overdueBy: 0 });
 
     expect((await create({ invoiceDate: '2026-11-05' })).body.error.details.fieldErrors).toEqual({
       invoiceDate: [expect.stringMatching(/^Дата розрахунку не може бути раніше дати узгодження/)],

@@ -16,11 +16,12 @@ billRouter.post('/:bid/cancel', controller.cancel);
 billRouter.post('/:bid/restore', requireRole('ADMIN'), controller.restore);
 billRouter.delete('/:bid', requireRole('ADMIN'), controller.remove);
 // Access is checked before the file is read, so a refusal costs no upload. Scans are PDF.
+// `kind`: «scan» — the bill's, «receipt» — the payment receipt's (2026-11-25).
 billRouter.put(
-  '/:bid/lines/:key/scan',
+  '/:bid/lines/:key/:kind',
   controller.checkScanEditable,
   uploadScan,
   controller.uploadScan,
 );
-billRouter.get('/:bid/lines/:key/scan', controller.downloadScan);
-billRouter.delete('/:bid/lines/:key/scan', controller.removeScan);
+billRouter.get('/:bid/lines/:key/:kind', controller.downloadScan);
+billRouter.delete('/:bid/lines/:key/:kind', controller.removeScan);

@@ -110,6 +110,47 @@ describe('application card, editing, annulment and history', () => {
       expect(await AuditLog.countDocuments({ action: /REG_/ })).toBe(0);
     });
 
+    it('keeps other phones and emails, records them, refuses a repeat (2026-11-26)', async () => {
+      const created = await register(owner);
+      expect(created).toMatchObject({ extraPhones: [], extraEmails: [] });
+
+      const res = await patch(owner, created.id, {
+        extraPhones: ['050 111 22 33'],
+        extraEmails: ['second@example.ua'],
+        version: 1,
+      });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        extraPhones: ['+380501112233'],
+        extraEmails: ['second@example.ua'],
+        version: 2,
+      });
+      const change = await ApplicationChange.findOne({ action: 'UPDATED' }).lean();
+      expect(change?.changes).toEqual([
+        { field: 'extraPhones', oldValue: [], newValue: ['+380501112233'] },
+        { field: 'extraEmails', oldValue: [], newValue: ['second@example.ua'] },
+      ]);
+
+      // The same list again changes nothing; a main phone equal to an additional one is refused.
+      const same = await patch(owner, created.id, {
+        extraPhones: ['+380501112233'],
+        customer: 'ТОВ «Інша»',
+        version: 2,
+      });
+      expect(same.status).toBe(200);
+      expect(
+        (await ApplicationChange.find({ action: 'UPDATED' }).sort({ _id: -1 }).lean())[0]?.changes,
+      ).toEqual([{ field: 'customer', oldValue: 'ТОВ «Приклад»', newValue: 'ТОВ «Інша»' }]);
+      const repeated = await patch(owner, created.id, { phone: '050 111 22 33', version: 3 });
+      expect(repeated.status).toBe(400);
+      expect(repeated.body.error.details.fieldErrors).toEqual({
+        'extraPhones.0': ['Цей телефон уже вказано'],
+      });
+
+      const cleared = await patch(owner, created.id, { extraPhones: [], version: 3 });
+      expect(cleared.body.extraPhones).toEqual([]);
+    });
+
     it('keeps a personal account / contract number for a reconstruction only', async () => {
       const created = await register(owner);
 

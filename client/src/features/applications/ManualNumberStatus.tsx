@@ -40,10 +40,8 @@ export function ManualNumberStatus({ regDate, regSeq, next, department, excludeI
   );
   const check = useManualNumberCheck(checked);
 
-  if (!year) {
-    return <p className={styles.muted}>Рік номера визначається за датою реєстрації.</p>;
-  }
-  if (!regNumber) return null;
+  // No hint before the date is there (asked 2026-11-28): the number shows once it can be built.
+  if (!year || !regNumber) return null;
 
   const isCurrent = check.data?.regNumber === regNumber;
   const ahead = next && year === next.regYear && seq.data! >= next.regSeq;

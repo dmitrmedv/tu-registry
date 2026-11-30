@@ -104,7 +104,42 @@ describe('bills', () => {
     vi.restoreAllMocks();
   });
 
-  it('takes its lines and sums from the calculation, 20% VAT on top', async () => {
+  it('moves the stage: project, bill issued, paid; back when cancelled (2026-11-26)', async () => {
+    const stage = async () =>
+      (await request(app).get(appUrl('')).set(owner.auth)).body.stage as string;
+    expect(await stage()).toBe('PROJECT_APPROVED');
+
+    const { id, version } = (await create()).body;
+    expect(await stage()).toBe('BILL_ISSUED');
+
+    const paid = (amounts: number[], v: number) =>
+      request(app)
+        .patch(url(`/${id}`))
+        .set(owner.auth)
+        .send({
+          invoiceId,
+          contractId,
+          version: v,
+          lines: ['CONSTRUCTION', 'TIE_IN', GEODESY, PERMIT].map((key, index) => ({
+            key,
+            paidAmount: amounts[index],
+            paidDate: '2026-11-20',
+          })),
+        });
+    // One line short by a kopeck: not paid yet.
+    expect((await paid([1000, 250.49, 30, 20], version)).status).toBe(200);
+    expect(await stage()).toBe('BILL_ISSUED');
+    expect((await paid([1000, 250.5, 30, 25], version + 1)).status).toBe(200);
+    expect(await stage()).toBe('PAID');
+
+    await request(app)
+      .post(url(`/${id}/cancel`))
+      .set(owner.auth)
+      .send({ reason: 'Помилка', version: version + 2 });
+    expect(await stage()).toBe('PROJECT_APPROVED');
+  });
+
+  it('takes its lines and sums from the calculation; the 20% VAT is in them', async () => {
     const res = await create();
 
     expect(res.status).toBe(201);
@@ -114,8 +149,8 @@ describe('bills', () => {
       contractId,
       contractNumber: '1-8',
       contractDate: '2026-11-16',
-      // 1 000 + (200 + 50,50) + 30 + 20 = 1 300,50; VAT 260,10.
-      totals: { net: 1300.5, vat: 260.1, total: 1560.6 },
+      // 1 000 + (200 + 50,50) + 30 + 20 = 1 300,50, the VAT in it 216,75.
+      totals: { net: 1083.75, vat: 216.75, total: 1300.5 },
     });
     expect(
       res.body.lines.map((line: { key: string; name: string; amount: number }) => [
@@ -134,6 +169,7 @@ describe('bills', () => {
       paidAmount: null,
       paidDate: null,
       scan: null,
+      receipt: null,
     });
     expect((await request(app).get(url()).set(elsewhere.auth)).status).toBe(404);
     expect((await request(app).get(url()).set(owner.auth)).body).toHaveLength(1);
@@ -223,6 +259,15 @@ describe('bills', () => {
       'UNKNOWN_BILL_LINE',
     );
     expect((await patch([], version)).body.error.code).toBe('VERSION_CONFLICT');
+    // The customer may pay on a day off (2026-11-26); the bill itself is dated on a working day.
+    const dayOff = await patch(
+      [{ key: 'TIE_IN', billDate: '2026-11-20', paidAmount: 10, paidDate: '2026-11-21' }],
+      version + 1,
+    );
+    expect(dayOff.status).toBe(200);
+    expect(dayOff.body.lines.find((line: { key: string }) => line.key === 'TIE_IN').paidDate).toBe(
+      '2026-11-21',
+    );
   });
 
   it('follows the calculation; a work dropped from it keeps its data, without a sum', async () => {
@@ -246,7 +291,7 @@ describe('bills', () => {
 
     const bill = (await request(app).get(url()).set(owner.auth)).body[0];
 
-    expect(bill.totals).toEqual({ net: 2280.5, vat: 456.1, total: 2736.6 });
+    expect(bill.totals).toEqual({ net: 1900.42, vat: 380.08, total: 2280.5 });
     expect(bill.lines.at(-1)).toMatchObject({ key: PERMIT, amount: null, billNumber: '7' });
   });
 
@@ -263,7 +308,7 @@ describe('bills', () => {
     expect(moved.body).toMatchObject({
       agreementNumber: 2,
       contractNumber: '2-8',
-      totals: { net: 1200, vat: 240, total: 1440 },
+      totals: { net: 1000, vat: 200, total: 1200 },
     });
     const change = (await AuditLog.findOne({ action: 'BILL_UPDATED' }).lean())!;
     expect(change.details).toMatchObject({
@@ -325,6 +370,113 @@ describe('bills', () => {
     expect(deleted.status).toBe(204);
     expect(existsSync(scanPath(fileId))).toBe(false);
     expect(await AuditLog.exists({ action: 'BILL_DELETED' })).toBeTruthy();
+  });
+
+  it('keeps the payment receipt apart from the bill scan; an unknown kind is refused', async () => {
+    const { id } = (await create()).body;
+    const lineUrl = (kind: string) => url(`/${id}/lines/CONSTRUCTION/${kind}`);
+    const put = (kind: string, name: string) =>
+      request(app)
+        .put(lineUrl(kind))
+        .set(owner.auth)
+        .attach('scan', pdf(name), { filename: `${name}.pdf`, contentType: 'application/pdf' });
+
+    await put('scan', 'Рахунок');
+    const both = await put('receipt', 'Квитанція');
+    expect(both.status).toBe(200);
+    expect(both.body.lines[0].scan).toMatchObject({ name: 'Рахунок.pdf' });
+    expect(both.body.lines[0].receipt).toMatchObject({ name: 'Квитанція.pdf' });
+    expect((await request(app).get(lineUrl('receipt')).set(owner.auth)).body.toString()).toContain(
+      'Квитанція',
+    );
+    expect((await put('photo', 'Фото')).status).toBe(400);
+
+    const removed = await request(app).delete(lineUrl('receipt')).set(owner.auth);
+    expect(removed.body.lines[0].receipt).toBeNull();
+    expect(removed.body.lines[0].scan).toMatchObject({ name: 'Рахунок.pdf' });
+    expect(
+      await ApplicationChange.exists({ 'changes.field': 'receipt:CONSTRUCTION' }),
+    ).toBeTruthy();
+  });
+
+  it('bills a standard connection by its contract alone: one line, the cost (2026-11-29)', async () => {
+    // Another application, with standard TU: no project, calculation or agreement.
+    // Registered on 02.11.2026 too.
+    vi.mocked(clock.now).mockReturnValueOnce(new Date('2026-11-02T09:00:00Z'));
+    applicationId = (await registerApplication(app, owner)).id;
+    await request(app)
+      .post(appUrl('/technical-conditions'))
+      .set(owner.auth)
+      .send({
+        tuNumber: '0033/ТУ',
+        preparedDate: '2026-11-05',
+        engineer: String((await Engineer.findOne().lean())!._id),
+        gasFlow: 3.2,
+        connectionType: 'STANDARD',
+        gasPressure: 'LOW',
+        connectionPoint: 'UNDERGROUND',
+      });
+    const standardId = await addContract('2-8');
+    const stage = async () =>
+      (await request(app).get(appUrl('')).set(owner.auth)).body.stage as string;
+
+    // Not until the contract has its cost.
+    const early = await create({ invoiceId: null, contractId: standardId });
+    expect(early.status).toBe(409);
+    expect(early.body.error.code).toBe('NO_CONNECTION_COST');
+    const contract = (await request(app).get(appUrl('/contracts')).set(owner.auth)).body[0];
+    const saved = await request(app)
+      .patch(appUrl(`/contracts/${standardId}`))
+      .set(owner.auth)
+      .send({
+        contractNumber: contract.contractNumber,
+        contractDate: contract.contractDate,
+        department: contract.department,
+        customer: contract.customer,
+        address: contract.address,
+        connectionCost: '18 450,60',
+        version: contract.version,
+      });
+    expect(saved.body.connectionCost).toBe(18450.6);
+
+    // An agreement is no part of it.
+    const withAgreement = await create({ invoiceId, contractId: standardId });
+    expect(withAgreement.status).toBe(400);
+    expect(withAgreement.body.error.details.fieldErrors.invoiceId).toBeDefined();
+
+    const created = await create({ invoiceId: null, contractId: standardId });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      invoiceId: null,
+      agreementNumber: null,
+      contractNumber: '2-8',
+      lines: [{ key: 'STANDARD', name: 'Стандартне приєднання', amount: 18450.6 }],
+      totals: { total: 18450.6, vat: 3075.1, net: 15375.5 },
+    });
+    expect(await stage()).toBe('BILL_ISSUED');
+    // One bill per standard contract.
+    expect((await create({ invoiceId: null, contractId: standardId })).body.error.code).toBe(
+      'DOCUMENT_TAKEN',
+    );
+
+    const paid = await request(app)
+      .patch(url(`/${created.body.id}`))
+      .set(owner.auth)
+      .send({
+        invoiceId: null,
+        contractId: standardId,
+        version: created.body.version,
+        lines: [{ key: 'STANDARD', paidAmount: 18450.6, paidDate: '2026-11-20' }],
+      });
+    expect(paid.status).toBe(200);
+    expect(await stage()).toBe('PAID');
+    expect(
+      (await ApplicationChange.findOne({ 'document.kind': 'BILL', action: 'UPDATED' }).lean())!
+        .document,
+    ).toMatchObject({ number: 'договору № 2-8' });
+    expect(await AuditLog.findOne({ action: 'BILL_CREATED' }).lean()).toMatchObject({
+      details: { agreement: 'договір № 2-8' },
+    });
   });
 
   it('goes with its application', async () => {

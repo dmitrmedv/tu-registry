@@ -7,7 +7,7 @@ import type {
   TechnicalConditionsDto,
   UpdateTechnicalConditionsData,
 } from '@tu-registry/shared';
-import { fullAddress } from '@tu-registry/shared';
+import { fullAddress, missingConnectionDetails } from '@tu-registry/shared';
 import { ApiError } from '../../utils/ApiError';
 import { isDuplicateKey } from '../../utils/db';
 import { fromIsoDate, toIsoDate } from '../../utils/kyivDate';
@@ -127,6 +127,9 @@ export async function createTechnicalConditions(
         [
           {
             ...input,
+            gasFlow: input.gasFlow ?? null,
+            gasPressure: input.gasPressure ?? null,
+            connectionPoint: input.connectionPoint ?? null,
             customer: input.customer ?? app.customer,
             address: input.address ?? fullAddress(app.settlement ?? null, app.objectAddress),
             applicationId: app._id,
@@ -158,6 +161,19 @@ const PLAIN_FIELDS = [
   'gasPressure',
   'connectionPoint',
 ] as const;
+
+/**
+ * Gas flow, pressure and point of the set as it will be: required, except for a reconstruction
+ * (2026-11-26). A change of the type alone may need them, so the whole set is checked.
+ */
+function assertConnectionDetails(set: Parameters<typeof missingConnectionDetails>[0]) {
+  const missing = missingConnectionDetails(set);
+  if (missing.length === 0) return;
+  throw new ApiError(400, 'VALIDATION_ERROR', missing[0]![1], {
+    formErrors: [],
+    fieldErrors: Object.fromEntries(missing.map(([field, message]) => [field, [message]])),
+  });
+}
 
 export async function updateTechnicalConditions(
   applicationId: string,
@@ -192,6 +208,7 @@ export async function updateTechnicalConditions(
     $set.engineerName = engineer.fullName;
   }
   if (changes.length === 0) return technicalConditionsDto(app, id);
+  assertConnectionDetails({ ...current, ...$set });
 
   await changeDocuments(app, (session) =>
     updateSeen(TECHNICAL_CONDITIONS, current, { $set, $inc: { version: 1 } }, session),

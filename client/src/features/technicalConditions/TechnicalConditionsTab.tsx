@@ -58,9 +58,11 @@ function TechnicalConditionsView({ tu }: { tu: TechnicalConditionsDto }) {
       <DataRow label="Технічні умови">{titleOf(tu)}</DataRow>
       <DataRow label="Замовник за ТУ">{tu.customer}</DataRow>
       <DataRow label="Адреса за ТУ">{tu.address}</DataRow>
-      <DataRow label="Тиск">{GAS_PRESSURE_LABELS[tu.gasPressure]}</DataRow>
-      <DataRow label="Точка приєднання">{CONNECTION_POINT_LABELS[tu.connectionPoint]}</DataRow>
-      <DataRow label="Витрати газу">{gasFlowText(tu.gasFlow)}</DataRow>
+      <DataRow label="Тиск">{tu.gasPressure ? GAS_PRESSURE_LABELS[tu.gasPressure] : '—'}</DataRow>
+      <DataRow label="Точка приєднання">
+        {tu.connectionPoint ? CONNECTION_POINT_LABELS[tu.connectionPoint] : '—'}
+      </DataRow>
+      <DataRow label="Витрати газу">{tu.gasFlow === null ? '—' : gasFlowText(tu.gasFlow)}</DataRow>
       <DataRow label="Виконавець">
         <span title={tu.engineer.fullName}>{shortName(tu.engineer.fullName)}</span>
       </DataRow>
@@ -200,7 +202,13 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
               onOpenScan={(scan) => openScanOf(shown, scan.id, scan.name)}
             />
           </DocumentFrame>
-          <TuPaymentFrame app={app} tu={shown} />
+          {/*
+            A standard connection's cost covers its TU: no payment for them (2026-11-29); one
+            entered before is still shown.
+          */}
+          {(shown.connectionType !== 'STANDARD' || shown.payment) && (
+            <TuPaymentFrame app={app} tu={shown} />
+          )}
         </div>
       ) : (
         <>

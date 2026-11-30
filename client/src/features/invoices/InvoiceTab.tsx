@@ -70,15 +70,18 @@ function InvoiceView({
             <DataRow label="Додаткова угода">
               {invoice.agreementNumber === null ? '—' : `№ ${invoice.agreementNumber}`}
             </DataRow>
-            <DataRow label="Від узгодження проєкту">
-              {invoice.workingDays} роб. дн.
-              {invoice.overdueBy > 0 && (
-                <>
-                  {' '}
-                  <Badge tone="danger">прострочено на {invoice.overdueBy} роб. дн.</Badge>
-                </>
-              )}
-            </DataRow>
+            {/* The term is agreement № 1's only (2026-11-29). */}
+            {invoice.workingDays !== null && (
+              <DataRow label="Від узгодження проєкту">
+                {invoice.workingDays} роб. дн.
+                {invoice.overdueBy > 0 && (
+                  <>
+                    {' '}
+                    <Badge tone="danger">прострочено на {invoice.overdueBy} роб. дн.</Badge>
+                  </>
+                )}
+              </DataRow>
+            )}
             <DataRow label="Внесено">{formatDateTime(invoice.createdAt)}</DataRow>
           </DataList>
           {invoice.comment && (

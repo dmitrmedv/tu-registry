@@ -15,6 +15,8 @@ const lineSchema = new Schema(
     paidAmountKopecks: { type: Number, default: null, min: 1 },
     paidDate: { type: Date, default: null },
     scan: { type: scanRecordSchema, default: undefined },
+    // The payment receipt's scan (2026-11-25).
+    receipt: { type: scanRecordSchema, default: undefined },
   },
   { _id: false },
 );
@@ -26,8 +28,11 @@ const lineSchema = new Schema(
 const billSchema = new Schema(
   {
     applicationId: { type: Schema.Types.ObjectId, ref: 'Application', required: true },
-    invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', required: true },
+    // None for a standard connection's bill (2026-11-29): it goes to the contract alone.
+    invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', default: undefined },
     contractId: { type: Schema.Types.ObjectId, ref: 'Contract', required: true },
+    // A standard connection's bill: its one line is the contract's cost.
+    standard: { type: Boolean, default: undefined },
     lines: {
       type: [lineSchema],
       default: [],
@@ -44,9 +49,23 @@ const billSchema = new Schema(
 );
 
 billSchema.index({ applicationId: 1, createdAt: 1 });
+// One valid bill per agreement; the standard ones, without an agreement, are left out.
 billSchema.index(
   { invoiceId: 1 },
-  { unique: true, partialFilterExpression: { active: true }, name: 'one_active_per_invoice' },
+  {
+    unique: true,
+    partialFilterExpression: { active: true, invoiceId: { $exists: true } },
+    name: 'one_active_per_agreement',
+  },
+);
+// One valid bill per standard contract (2026-11-29).
+billSchema.index(
+  { contractId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { active: true, standard: true },
+    name: 'one_active_standard_per_contract',
+  },
 );
 
 export type BillData = InferSchemaType<typeof billSchema>;

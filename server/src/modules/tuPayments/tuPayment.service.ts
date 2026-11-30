@@ -27,6 +27,12 @@ import { paymentFiles, type TuPaymentRecord } from './tuPayment.dto';
 import { TuPayment } from './tuPayment.model';
 
 const ALREADY_ENTERED = 'Рахунок до цих технічних умов уже внесено. Оновіть сторінку.';
+/**
+ * A standard connection's cost covers its TU (2026-11-29): no payment for them is entered. One
+ * entered before stays and may be changed.
+ */
+const STANDARD_HAS_NO_PAYMENT =
+  'Для стандартного приєднання оплата за ТУ не вноситься: її вартість входить у вартість приєднання за договором.';
 export const paymentConflict = () =>
   new ApiError(
     409,
@@ -168,6 +174,9 @@ export async function saveTuPayment(
 
   if (input.version === undefined) {
     if (current) throw new ApiError(409, 'PAYMENT_EXISTS', ALREADY_ENTERED);
+    if (tu.connectionType === 'STANDARD') {
+      throw new ApiError(409, 'STANDARD_CONNECTION', STANDARD_HAS_NO_PAYMENT);
+    }
     let created;
     try {
       created = await TuPayment.create({

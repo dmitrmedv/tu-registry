@@ -8,6 +8,7 @@ import { Estimate } from '../estimates/estimate.model';
 import { estimateFiles } from '../estimates/estimate.service';
 import { Invoice } from '../invoices/invoice.model';
 import { Bill } from '../bills/bill.model';
+import { Agreement } from '../agreements/agreement.model';
 import { billFiles, type BillRecord } from '../bills/bill.service';
 import { invoiceFiles } from '../invoices/invoice.service';
 import { Project } from '../projects/project.model';
@@ -70,6 +71,7 @@ export async function deleteApplication(
     await Estimate.deleteMany({ applicationId: current._id }, { session });
     await Invoice.deleteMany({ applicationId: current._id }, { session });
     await Bill.deleteMany({ applicationId: current._id }, { session });
+    await Agreement.deleteMany({ applicationId: current._id }, { session });
     await recordAudit(
       {
         action: 'APPLICATION_DELETED',

@@ -26,6 +26,8 @@ export function toApplicationDto(
     accountNumber: app.accountNumber ?? null,
     phone: app.phone,
     email: app.email ?? null,
+    extraPhones: [...(app.extraPhones ?? [])],
+    extraEmails: [...(app.extraEmails ?? [])],
     settlement: app.settlement ?? null,
     objectAddress: app.objectAddress,
     areaType: app.areaType ?? null,

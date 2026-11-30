@@ -1,14 +1,15 @@
 import { z } from 'zod';
 import type { ScanDto } from '../scan';
 import type { InvoiceWorkGroup } from './invoice';
-import { amountField, fromKopecks, toKopecks } from './tuPayment';
+import { amountField, fromKopecks, toKopecks } from '../money';
 
 /**
  * «Рахунок» (agreed 2026-11-23): the bills to the customer under one additional agreement (a
  * «Розрахунок») and a contract, one valid bill per agreement. Its lines and their sums come
  * from the calculation as it stands (never stored): construction and assembly, the tie-in with
  * the work plan, and each earthworks permit on its own; 20% VAT on top. Each line has its own
- * bill number and date, the payment actually received and its date, and a scan (PDF).
+ * bill number and date, the payment actually received and its date, the bill's scan and the
+ * payment receipt's scan (PDF).
  */
 export const BILL_NUMBER_MAX = 50;
 export const BILL_LINES_MAX = 100;
@@ -16,8 +17,17 @@ export const BILL_LINES_MAX = 100;
 export const BILL_VAT_PERCENT = 20;
 
 export const BILL_CONSTRUCTION = 'CONSTRUCTION';
+/**
+ * The one line of a standard connection's bill (2026-11-29): the contract's cost. Such a bill
+ * goes to the contract alone — a standard connection has no calculation or agreement.
+ */
+export const BILL_STANDARD = 'STANDARD';
 export const BILL_TIE_IN = 'TIE_IN';
 /** The key of an earthworks line: the prefix and the work's name. */
+/** A line's two scans (2026-11-25): the bill's («scan») and the payment receipt's. */
+export const BILL_SCAN_KINDS = ['scan', 'receipt'] as const;
+export type BillScanKind = (typeof BILL_SCAN_KINDS)[number];
+
 export const BILL_EARTHWORKS_PREFIX = 'EARTHWORKS:';
 const BILL_KEY_MAX = BILL_EARTHWORKS_PREFIX.length + 300;
 
@@ -25,6 +35,7 @@ const BILL_KEY_MAX = BILL_EARTHWORKS_PREFIX.length + 300;
 export function billLineName(key: string) {
   if (key === BILL_CONSTRUCTION) return 'Будівельно-монтажні роботи';
   if (key === BILL_TIE_IN) return 'Врізання';
+  if (key === BILL_STANDARD) return 'Стандартне приєднання';
   return key.startsWith(BILL_EARTHWORKS_PREFIX) ? key.slice(BILL_EARTHWORKS_PREFIX.length) : key;
 }
 
@@ -59,11 +70,14 @@ export function billLineSums(
 
 export type BillTotals = { net: number; vat: number; total: number };
 
-/** «Всього без ПДВ», «ПДВ 20%» (rounded to the kopeck) and «Разом». */
+/**
+ * «Всього без ПДВ», «ПДВ 20%» and «Разом». The calculation's sums include the VAT (2026-11-25):
+ * «Разом» is their sum, the VAT is taken out of it (20/120, rounded to the kopeck).
+ */
 export function billTotals(lines: { amount: number }[]): BillTotals {
-  const net = lines.reduce((sum, line) => sum + toKopecks(line.amount), 0);
-  const vat = Math.round((net * BILL_VAT_PERCENT) / 100);
-  return { net: fromKopecks(net), vat: fromKopecks(vat), total: fromKopecks(net + vat) };
+  const total = lines.reduce((sum, line) => sum + toKopecks(line.amount), 0);
+  const vat = Math.round((total * BILL_VAT_PERCENT) / (100 + BILL_VAT_PERCENT));
+  return { net: fromKopecks(total - vat), vat: fromKopecks(vat), total: fromKopecks(total) };
 }
 
 const blankToNull = (value: unknown) =>
@@ -103,8 +117,8 @@ export const billLineSchema = z
   });
 
 const fields = {
-  /** The additional agreement: a valid «Розрахунок» of the application. */
-  invoiceId: objectId('Оберіть додаткову угоду'),
+  /** The additional agreement: a valid «Розрахунок»; none for a standard contract. */
+  invoiceId: z.preprocess(blankToNull, objectId('Оберіть додаткову угоду').nullable()).default(null),
   contractId: objectId('Оберіть договір'),
   lines: z
     .array(billLineSchema)
@@ -138,15 +152,24 @@ export type BillLineDto = {
   billDate: string | null;
   paidAmount: number | null;
   paidDate: string | null;
+  /** The bill's scan. */
   scan: ScanDto | null;
+  /** The payment receipt's scan (2026-11-25). */
+  receipt: ScanDto | null;
 };
 
 export type BillDto = {
   id: string;
   applicationId: string;
-  invoiceId: string;
+  /** Null for a standard connection's bill: it goes to the contract alone. */
+  invoiceId: string | null;
   /** The calculation's agreement number; null when it has none or is gone. */
   agreementNumber: number | null;
+  /**
+   * Who the bill goes to instead of the customer: the payer of a valid tripartite agreement on
+   * the calculation (2026-11-29); none otherwise.
+   */
+  payer: string | null;
   contractId: string;
   contractNumber: string | null;
   contractDate: string | null;

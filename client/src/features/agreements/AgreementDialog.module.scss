@@ -1,0 +1,75 @@
+// The additional agreement's form (2026-11-27): one column, the paired fields side by side
+// where they fit.
+.form {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+
+  @container (min-width: 32rem) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.signer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  > legend {
+    margin-bottom: var(--space-2);
+    padding: 0;
+    font-weight: 700;
+  }
+}
+
+// A later queue's whole construction cost (2026-11-29): read-only, under the agreement's own.
+.total {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin: 0;
+  font-weight: 700;
+
+  > span:last-child {
+    white-space: nowrap;
+  }
+}
+
+// The kind of a new agreement, chosen before its form (2026-11-29).
+.kinds {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.kind {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--color-primary);
+  }
+
+  > span {
+    color: var(--color-text-muted);
+  }
+}

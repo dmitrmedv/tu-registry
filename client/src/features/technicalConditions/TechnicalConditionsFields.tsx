@@ -1,6 +1,7 @@
 import {
   CONNECTION_POINTS,
   CONNECTION_TYPES,
+  connectionDetailsRequired,
   type Department,
   GAS_PRESSURES,
   kyivCalendarDate,
@@ -98,19 +99,29 @@ export function CustomerFields() {
   );
 }
 
+/** For a reconstruction gas flow, pressure and point may stay empty (2026-11-26). */
+const OPTIONAL_HINT = 'Для реконструкції — необовʼязково';
+const NOT_GIVEN = { value: '', label: 'Не вказано' };
+
 /** Gas flow, connection type, pressure and connection point. */
 export function ConnectionFields() {
   const {
     register,
+    watch,
     formState: { errors },
   } = useFormContext<FormInput>();
+  const type = watch('connectionType');
+  const optional = !!type && !connectionDetailsRequired(type);
+  // «Не вказано» clears a choice that may stay empty.
+  const choices = <Code extends string>(codes: readonly Code[], labels: Record<Code, string>) =>
+    optional ? [NOT_GIVEN, ...options(codes, labels)] : options(codes, labels);
   return (
     <>
       <TextField
         label="Витрати газу, м³/год"
         inputMode="decimal"
         autoComplete="off"
-        hint="Наприклад 2,5; до трьох знаків після коми"
+        hint={`Наприклад 2,5; до трьох знаків після коми${optional ? `. ${OPTIONAL_HINT}` : ''}`}
         error={errors.gasFlow?.message}
         {...register('gasFlow')}
       />
@@ -122,13 +133,15 @@ export function ConnectionFields() {
       />
       <ChoiceField
         legend="Тиск газу"
-        options={options(GAS_PRESSURES, GAS_PRESSURE_LABELS)}
+        options={choices(GAS_PRESSURES, GAS_PRESSURE_LABELS)}
+        hint={optional ? OPTIONAL_HINT : undefined}
         error={errors.gasPressure?.message}
         {...register('gasPressure')}
       />
       <ChoiceField
         legend="Точка приєднання"
-        options={options(CONNECTION_POINTS, CONNECTION_POINT_LABELS)}
+        options={choices(CONNECTION_POINTS, CONNECTION_POINT_LABELS)}
+        hint={optional ? OPTIONAL_HINT : undefined}
         error={errors.connectionPoint?.message}
         {...register('connectionPoint')}
       />

@@ -179,6 +179,45 @@ describe('technical conditions in the application card', () => {
     );
   });
 
+  it('takes a reconstruction without gas flow, pressure or point; shows them as «—»', async () => {
+    const saved = makeTechnicalConditions({
+      connectionType: 'RECONSTRUCTION',
+      gasFlow: null,
+      gasPressure: null,
+      connectionPoint: null,
+    });
+    const { user, current } = openCard([]);
+    const posted: Record<string, unknown>[] = [];
+    server.use(
+      mock.post(TU, async ({ request }) => {
+        posted.push((await request.json()) as Record<string, unknown>);
+        current.rows = [saved];
+        return HttpResponse.json(saved, { status: 201 });
+      }),
+    );
+    await addModule(user, 'Технічні умови');
+    const dialog = screen.getByRole('dialog', { name: 'Нові технічні умови' });
+    await user.type(within(dialog).getByLabelText('Реєстраційний номер ТУ'), '0032/ТУ');
+    await user.selectOptions(
+      await within(dialog).findByLabelText('Інженер, який розробив ТУ'),
+      'Бойко Андрій',
+    );
+    await user.click(within(dialog).getByRole('radio', { name: 'Реконструкція' }));
+    expect(within(dialog).getAllByText('Для реконструкції — необовʼязково')).toHaveLength(2);
+    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+
+    expect(await screen.findByText('Технічні умови № 0032/ТУ додано')).toBeVisible();
+    expect(posted[0]).toMatchObject({
+      connectionType: 'RECONSTRUCTION',
+      gasFlow: null,
+      gasPressure: null,
+      connectionPoint: null,
+    });
+    const set = await validSet();
+    expect(set).toHaveTextContent('Тиск—');
+    expect(set).toHaveTextContent('Витрати газу—');
+  });
+
   it('edits on its own page only what changed, then returns to the tab', async () => {
     const patched: unknown[] = [];
     const { user, router } = openCard([makeTechnicalConditions()]);
@@ -268,6 +307,7 @@ describe('technical conditions in the application card', () => {
 
   it('lets an admin delete a set for good, with its payment; a user may not', async () => {
     const valid = makeTechnicalConditions({
+      connectionType: 'NON_STANDARD',
       payment: {
         id: 'pay00000000000000000001',
         invoiceNumber: '125/Б',

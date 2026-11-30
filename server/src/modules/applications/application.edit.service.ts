@@ -25,6 +25,8 @@ const CONTENT_FIELDS = [
   'customerRepresentative',
   'phone',
   'email',
+  'extraPhones',
+  'extraEmails',
   'settlement',
   'objectAddress',
   'areaType',
@@ -121,6 +123,37 @@ function withCategoryWording(input: UpdateApplicationData, current: ApplicationD
 }
 
 /**
+ * No phone or email twice (2026-11-26): checked on what the application will hold, as only the
+ * changed fields come — a new main phone may repeat an additional one kept as it was.
+ */
+function assertDistinctContacts(input: UpdateApplicationData, current: ApplicationDocument) {
+  const fieldErrors: Record<string, string[]> = {};
+  for (const [main, extra, field, message] of [
+    [
+      input.phone ?? current.phone,
+      input.extraPhones ?? current.extraPhones ?? [],
+      'extraPhones',
+      'Цей телефон уже вказано',
+    ],
+    [
+      input.email !== undefined ? input.email : (current.email ?? null),
+      input.extraEmails ?? current.extraEmails ?? [],
+      'extraEmails',
+      'Цей email уже вказано',
+    ],
+  ] as const) {
+    const seen = new Set(main ? [main] : []);
+    [...extra].forEach((value, index) => {
+      if (seen.has(value)) fieldErrors[`${field}.${index}`] = [message];
+      seen.add(value);
+    });
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Некоректні дані', { formErrors: [], fieldErrors });
+  }
+}
+
+/**
  * A personal account / contract number belongs to a reconstruction only (agreed 2026-11-18):
  * new gasification clears it. Records from before the choice keep theirs until it is made.
  */
@@ -170,6 +203,7 @@ export async function updateApplication(
   }
   if (input.version !== current.version) throw versionConflict();
 
+  assertDistinctContacts(input, current);
   const content = withAccountNumber(withCategoryWording(input, current), current);
   const set: Record<string, unknown> = {};
   const unset: Record<string, 1> = {};
@@ -177,10 +211,14 @@ export async function updateApplication(
 
   for (const field of CONTENT_FIELDS) {
     const next = content[field];
-    const previous = current[field] ?? null;
-    if (next === undefined || next === previous) continue;
+    const stored = current[field] ?? null;
+    // The lists of contacts compare by what they hold (a stored list is a Mongoose array).
+    const previous = Array.isArray(stored) ? [...stored] : stored;
+    if (next === undefined || JSON.stringify(next) === JSON.stringify(previous)) continue;
     changes.push({ field, oldValue: previous, newValue: next });
-    if (next === null) unset[field] = 1;
+    // A cleared settlement stays as null: the splitting migration takes a missing one for a
+    // record from before the field (2026-11-28).
+    if (next === null && field !== 'settlement') unset[field] = 1;
     else set[field] = next;
   }
 

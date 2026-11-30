@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MONTH_PATTERN } from '../dates';
+import { AMOUNT_MAX, amountField } from '../money';
 import type { ScanDto } from '../scan';
 
 /**
@@ -9,8 +10,8 @@ import type { ScanDto } from '../scan';
  * Filled over time in one form.
  */
 export const TU_INVOICE_NUMBER_MAX = 50;
-/** Hryvnias; far above any real invoice, a guard against typos. */
-export const TU_PAYMENT_AMOUNT_MAX = 100_000_000;
+/** Hryvnias; far above any real invoice, a guard against typos (the shared limit). */
+export const TU_PAYMENT_AMOUNT_MAX = AMOUNT_MAX;
 
 /**
  * The files of a payment, as they appear in the API path: PDF scans of the invoice (since
@@ -34,22 +35,6 @@ const optionalDate = z.preprocess(emptyToNull, z.iso.date('Вкажіть кор
 const optionalMonth = z.preprocess(
   emptyToNull,
   z.string().regex(MONTH_PATTERN, 'Вкажіть місяць і рік').nullable(),
-);
-
-/** Hryvnias with up to two decimals; the form sends "1 234,56", an API client 1234.56. */
-export const amountField = z.preprocess(
-  (value) =>
-    typeof value === 'string' && value.trim() !== ''
-      ? Number(value.replace(/\s/g, '').replace(',', '.'))
-      : value,
-  z
-    .number('Вкажіть суму числом')
-    .positive('Сума має бути більшою за нуль')
-    .max(TU_PAYMENT_AMOUNT_MAX, 'Перевірте суму: вона завелика')
-    .refine(
-      (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
-      'Не більше двох знаків після коми',
-    ),
 );
 
 /**
@@ -129,14 +114,6 @@ export const saveTuPaymentSchema = z
 
 export type SaveTuPaymentInput = z.input<typeof saveTuPaymentSchema>;
 export type SaveTuPaymentData = z.output<typeof saveTuPaymentSchema>;
-
-/** Stored in kopecks: whole numbers add up exactly. */
-export const toKopecks = (hryvnias: number) => Math.round(hryvnias * 100);
-export const fromKopecks = (kopecks: number) => kopecks / 100;
-
-/** 1234.5 → «1 234,50 грн». */
-export const formatHryvnias = (amount: number) =>
-  `${amount.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`;
 
 type Person = { id: string; fullName: string };
 

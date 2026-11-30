@@ -6,6 +6,13 @@ export const RESPONSE_DEADLINE_DAYS = 5;
 export const TU_DEADLINE_DAYS = 10;
 /** The invoice for the connection: from the project's approval date (agreed 2026-11-21). */
 export const INVOICE_DEADLINE_DAYS = 10;
+/**
+ * Only the first additional agreement's invoice has that term; the later queues' ones are made
+ * when their works are counted (agreed 2026-11-29). An invoice without the number is one of
+ * before the field (2026-11-22): it keeps its term.
+ */
+export const invoiceTermApplies = (agreementNumber: number | null) =>
+  agreementNumber === null || agreementNumber === 1;
 
 export const CALENDAR_DESCRIPTION_MAX = 200;
 

@@ -27,6 +27,8 @@ const created: ApplicationDto = {
   customerRepresentative: 'Петренко Іван',
   phone: '+380671234567',
   email: null,
+  extraPhones: [],
+  extraEmails: [],
   settlement: 'м. Київ',
   objectAddress: 'вул. Прикладна, 1',
   areaType: 'URBAN',
@@ -65,42 +67,41 @@ function openPage(user = employee) {
 
 async function fillRequiredFields(user: ReturnType<typeof openPage>['user']) {
   await user.type(screen.getByLabelText('Замовник'), 'ТОВ «Приклад»');
-  await user.type(screen.getByLabelText('Представник замовника (необовʼязково)'), 'Петренко Іван');
+  await user.type(screen.getByLabelText('Представник замовника'), 'Петренко Іван');
   await user.type(screen.getByLabelText('Телефон'), '(067) 123-45-67');
-  await user.type(screen.getByLabelText('Населений пункт'), 'м. Київ');
-  await user.type(screen.getByLabelText('Адреса обʼєкта'), 'вул. Прикладна, 1');
+  await user.type(screen.getByLabelText('Адреса'), 'м. Київ, вул. Прикладна, 1');
   await user.click(screen.getByRole('radio', { name: 'Побутовий' }));
   await user.click(screen.getByRole('radio', { name: 'Нова газифікація' }));
   await user.click(screen.getByRole('radio', { name: 'Міська' }));
-  await user.click(screen.getByRole('radio', { name: 'Житловий будинок' }));
+  await user.selectOptions(screen.getByLabelText('Категорія обʼєкта'), 'Житловий будинок');
 }
 
 describe('NewApplicationPage', () => {
   it('shows today and the expected number as a non-binding hint', async () => {
     openPage();
 
-    expect(await screen.findByText('12.03.2026')).toBeInTheDocument();
-    expect(screen.getByText('15т/26-8')).toBeInTheDocument();
-    expect(screen.getByText('Номер (орієнтовно)')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Заяву буде зареєстровано за номером 15т/26-8 від 12.03.26'),
+    ).toBeInTheDocument();
   });
 
   it('validates required fields and the phone before sending', async () => {
     const { user } = openPage();
 
-    await user.click(await screen.findByRole('button', { name: 'Зареєструвати заяву' }));
+    await user.click(await screen.findByRole('button', { name: 'Внести заяву' }));
 
     expect(await screen.findByText('Замовник: обовʼязкове поле')).toBeInTheDocument();
     expect(screen.getByText('Телефон: обовʼязкове поле')).toBeInTheDocument();
     expect(screen.getByText('Оберіть тип обʼєкта')).toBeInTheDocument();
     expect(screen.getByText('Оберіть категорію обʼєкта')).toBeInTheDocument();
-    expect(screen.getByText('Населений пункт: обовʼязкове поле')).toBeInTheDocument();
+    expect(screen.getByText('Адреса: обовʼязкове поле')).toBeInTheDocument();
 
     expect(screen.getByText('Оберіть місцевість')).toBeInTheDocument();
     expect(screen.queryByLabelText(/Кад\. №/)).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Телефон'), '12345');
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
-    expect(await screen.findByText(/Невірний номер телефону/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
+    expect(await screen.findByText(/Невірний формат номеру телефону/)).toBeInTheDocument();
   });
 
   it('registers the application and shows the number assigned by the server', async () => {
@@ -113,9 +114,15 @@ describe('NewApplicationPage', () => {
       }),
     );
 
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
     await fillRequiredFields(user);
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
+    // Other phones and emails (2026-11-26): an empty added row is not sent.
+    await user.click(screen.getByRole('button', { name: /Додати телефон/ }));
+    await user.type(screen.getByLabelText('Телефон 2'), '050 111 22 33');
+    await user.click(screen.getByRole('button', { name: /Додати телефон/ }));
+    await user.click(screen.getByRole('button', { name: /Додати email/ }));
+    await user.type(screen.getByLabelText('Email 2'), 'Second@Example.ua');
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
 
     // The registry opens with a notification (agreed 2026-11-18).
     expect(
@@ -127,13 +134,27 @@ describe('NewApplicationPage', () => {
       customer: 'ТОВ «Приклад»',
       customerRepresentative: 'Петренко Іван',
       phone: '+380671234567',
-      settlement: 'м. Київ',
-      objectAddress: 'вул. Прикладна, 1',
+      extraPhones: ['+380501112233'],
+      extraEmails: ['second@example.ua'],
+      objectAddress: 'м. Київ, вул. Прикладна, 1',
       areaType: 'URBAN',
       gasificationType: 'NEW',
       objectType: 'DOMESTIC',
       objectCategory: 'RESIDENTIAL_HOUSE',
     });
+  });
+
+  it('removes an added phone and marks a repeated one (2026-11-26)', async () => {
+    const { user } = openPage();
+    await screen.findByText(/15т\/26-8/);
+    await fillRequiredFields(user);
+    await user.click(screen.getByRole('button', { name: /Додати телефон/ }));
+    await user.type(screen.getByLabelText('Телефон 2'), '067 123 45 67');
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
+    expect(await screen.findByText('Цей телефон уже вказано')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Видалити телефон 2' }));
+    expect(screen.queryByLabelText('Телефон 2')).not.toBeInTheDocument();
   });
 
   it('leaves for the registry on «Скасувати», dropping what was typed', async () => {
@@ -156,7 +177,7 @@ describe('NewApplicationPage', () => {
       }),
     );
 
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
     await fillRequiredFields(user);
     // New gasification (chosen above): no account to enter.
     expect(screen.queryByLabelText('Особовий рахунок')).not.toBeInTheDocument();
@@ -165,7 +186,7 @@ describe('NewApplicationPage', () => {
     await user.click(screen.getByRole('radio', { name: 'Непобутовий' }));
     // The same value, now read as a contract number.
     expect(screen.getByLabelText('№ договору')).toHaveValue('0412345678');
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
 
     await screen.findByText(/Заяву зареєстровано/);
     expect(sentBody).toMatchObject({
@@ -183,9 +204,9 @@ describe('NewApplicationPage', () => {
       ),
     );
 
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
     await fillRequiredFields(user);
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Внутрішня помилка сервера');
     expect(screen.getByLabelText('Замовник')).toHaveValue('ТОВ «Приклад»');
@@ -204,18 +225,19 @@ describe('NewApplicationPage — object category and comment', () => {
     return sent;
   }
 
-  it('offers the categories as buttons and asks for wording only for "other"', async () => {
+  it('offers the categories as a list and asks for wording only for "other"', async () => {
     const { user } = openPage();
     const sent = captureCreate();
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
     await fillRequiredFields(user);
 
-    const categories = screen.getByRole('group', { name: 'Категорія обʼєкта' });
+    const categories = screen.getByLabelText('Категорія обʼєкта');
     expect(
       within(categories)
-        .getAllByRole('radio')
-        .map((radio) => radio.closest('label')!.textContent),
+        .getAllByRole('option')
+        .map((option) => option.textContent),
     ).toEqual([
+      'Оберіть категорію',
       'Земельна ділянка',
       'Житловий будинок',
       'Квартира',
@@ -225,14 +247,17 @@ describe('NewApplicationPage — object category and comment', () => {
     ]);
     expect(screen.queryByLabelText('Уточніть категорію')).not.toBeInTheDocument();
 
-    await user.click(within(categories).getByRole('radio', { name: 'Інше' }));
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
+    await user.selectOptions(categories, 'Інше');
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
     expect(await screen.findByText('Уточніть категорію обʼєкта')).toBeInTheDocument();
     expect(sent).toHaveLength(0);
 
     await user.type(screen.getByLabelText('Уточніть категорію'), 'Котельня');
-    await user.type(screen.getByLabelText('Коментар (необовʼязково)'), 'Документи неповні');
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
+    // The comment is folded until opened (mock-up of 2026-11-28).
+    expect(screen.queryByLabelText('Коментар')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Коментар' }));
+    await user.type(screen.getByLabelText('Коментар'), 'Документи неповні');
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
 
     await screen.findByText(/Заяву зареєстровано/);
     expect(sent[0]).toMatchObject({
@@ -244,17 +269,17 @@ describe('NewApplicationPage — object category and comment', () => {
 
   it('moves the choice with arrow keys', async () => {
     const { user } = openPage();
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
 
-    await user.click(screen.getByRole('radio', { name: 'Квартира' }));
+    await user.click(screen.getByRole('radio', { name: 'Побутовий' }));
     await user.keyboard('{ArrowRight}');
 
-    expect(screen.getByRole('radio', { name: 'Нежитлове приміщення' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Непобутовий' })).toBeChecked();
   });
 });
 
 describe('NewApplicationPage — manual registration', () => {
-  const switchName = 'Ручне встановлення дати та номера реєстрації';
+  const manualButton = 'Ручне встановлення дати';
 
   /** The check endpoint answers "free" unless a test says otherwise. */
   const numberCheck = (available = true, takenOn: string | null = null) =>
@@ -270,7 +295,7 @@ describe('NewApplicationPage — manual registration', () => {
   async function openManual() {
     const result = openPage(registrar);
     server.use(numberCheck());
-    await result.user.click(await screen.findByRole('switch', { name: switchName }));
+    await result.user.click(await screen.findByRole('button', { name: manualButton }));
     return result;
   }
 
@@ -281,8 +306,8 @@ describe('NewApplicationPage — manual registration', () => {
   it('is not offered to regular users', async () => {
     openPage(employee);
 
-    await screen.findByText('15т/26-8');
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    await screen.findByText(/15т\/26-8/);
+    expect(screen.queryByRole('button', { name: manualButton })).not.toBeInTheDocument();
   });
 
   it('replaces the automatic preview with a date and a sequence number field', async () => {
@@ -290,8 +315,7 @@ describe('NewApplicationPage — manual registration', () => {
 
     expect(screen.getByLabelText('Дата реєстрації')).toHaveAttribute('max', kyivCalendarDate());
     expect(screen.getByLabelText('Порядковий номер')).toBeInTheDocument();
-    expect(screen.getByText('Рік номера визначається за датою реєстрації.')).toBeInTheDocument();
-    expect(screen.queryByText('Номер (орієнтовно)')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Заяву буде зареєстровано/)).not.toBeInTheDocument();
   });
 
   it('builds the full number from the digits and the date, and says whether it is free', async () => {
@@ -435,10 +459,10 @@ describe('NewApplicationPage — unsaved draft', () => {
       mock.post('*/api/v1/applications', () => HttpResponse.json(created, { status: 201 })),
     );
 
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
     await fillRequiredFields(user);
     expect(localStorage.getItem(draftKey(employee.id))).not.toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
 
     await screen.findByText(/Заяву зареєстровано/);
     expect(localStorage.getItem(draftKey(employee.id))).toBeNull();
@@ -479,7 +503,7 @@ describe('NewApplicationPage — unsaved draft', () => {
 
     expect(await screen.findByLabelText('Замовник')).toHaveValue('ТОВ «Архів»');
     expect(screen.queryByLabelText('Порядковий номер')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Зареєструвати заяву' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Внести заяву' })).toBeInTheDocument();
   });
 });
 
@@ -516,14 +540,14 @@ describe('NewApplicationPage — department', () => {
 
     const department = await screen.findByLabelText('Управління');
     expect(department).toHaveValue('ODESA'); // the admin's own by default
-    expect(await screen.findByText('3т/26-8')).toBeInTheDocument();
+    expect(await screen.findByText(/3т\/26-8/)).toBeInTheDocument();
 
     await user.selectOptions(department, 'Ренійське');
-    expect(await screen.findByText('3т/26-11')).toBeInTheDocument();
+    expect(await screen.findByText(/3т\/26-11/)).toBeInTheDocument();
     expect(hints).toContain('RENI');
 
     await fillRequiredFields(user);
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
     await screen.findByText(/Заяву зареєстровано/);
     expect(sent[0]).toMatchObject({ department: 'RENI' });
   });
@@ -538,10 +562,10 @@ describe('NewApplicationPage — department', () => {
       }),
     );
 
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
     expect(screen.queryByLabelText('Управління')).not.toBeInTheDocument();
     await fillRequiredFields(user);
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
     await screen.findByText(/Заяву зареєстровано/);
     expect(sentBody).not.toHaveProperty('department');
   });
@@ -559,24 +583,24 @@ describe('NewApplicationPage — scan of the documents', () => {
 
   it('takes a PDF from the button or by dropping it, and lets it go again', async () => {
     const { user } = openPage();
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
 
-    const zone = screen.getByRole('region', { name: 'Скан пакета документів' });
+    // The block's title says whether a scan is chosen (mock-up of 2026-11-28).
+    const empty = () => screen.getByRole('region', { name: 'Додати скан заяви' });
+    const added = () => screen.getByRole('region', { name: 'Скан додано' });
     await user.upload(screen.getByLabelText('PDF-файл скану'), makePdf('перший.pdf'));
-    expect(within(zone).getByText('Скан додано')).toBeVisible();
-    expect(within(zone).queryByText('перший.pdf')).toBeNull();
-    await user.click(within(zone).getByRole('button', { name: 'Прибрати файл' }));
-    expect(within(zone).getByText('Скан не додано.')).toBeVisible();
+    expect(within(added()).queryByText('перший.pdf')).toBeNull();
+    await user.click(within(added()).getByRole('button', { name: 'Видалити скан' }));
+    expect(within(empty()).getByText('Перетягніть PDF сюди або')).toBeVisible();
 
     drop(makePdf('другий.pdf'));
-    expect(within(zone).getByText('Скан додано')).toBeVisible();
-    await user.click(within(zone).getByRole('button', { name: 'Прибрати файл' }));
-    expect(within(zone).getByRole('button', { name: 'Обрати файл' })).toBeVisible();
+    await user.click(within(added()).getByRole('button', { name: 'Видалити скан' }));
+    expect(within(empty()).getByRole('button', { name: 'Обрати файл' })).toBeVisible();
   });
 
   it('refuses other files and files over 50 MB, saying why', async () => {
     openPage();
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
 
     drop(new File(['hello'], 'notes.docx', { type: 'application/msword' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Оберіть PDF-файл');
@@ -597,11 +621,11 @@ describe('NewApplicationPage — scan of the documents', () => {
         return HttpResponse.json({ ...created, scan: scanned });
       }),
     );
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
 
     await user.upload(screen.getByLabelText('PDF-файл скану'), makePdf());
     await fillRequiredFields(user);
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
 
     expect(
       await screen.findByText('Заяву зареєстровано: 15т/26-8 від 12.03.2026. Скан додано.'),
@@ -617,11 +641,11 @@ describe('NewApplicationPage — scan of the documents', () => {
         apiError(413, 'SCAN_TOO_LARGE', 'Скан більший за 50 МБ'),
       ),
     );
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
 
     await user.upload(screen.getByLabelText('PDF-файл скану'), makePdf());
     await fillRequiredFields(user);
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
 
     expect(await screen.findByText(/Заяву зареєстровано/)).toBeInTheDocument();
     expect(screen.getByText(/Скан не завантажено: Скан більший за 50 МБ/)).toBeInTheDocument();
@@ -641,10 +665,10 @@ describe('NewApplicationPage — scan of the documents', () => {
         return HttpResponse.json(created);
       }),
     );
-    await screen.findByText('15т/26-8');
+    await screen.findByText(/15т\/26-8/);
 
     await fillRequiredFields(user);
-    await user.click(screen.getByRole('button', { name: 'Зареєструвати заяву' }));
+    await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
 
     await screen.findByText(/Заяву зареєстровано/);
     expect(scanRequests).not.toHaveBeenCalled();

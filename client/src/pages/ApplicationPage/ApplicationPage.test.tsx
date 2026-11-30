@@ -1,10 +1,11 @@
-import type { ApplicationDto } from '@tu-registry/shared';
+import type { ApplicationDto, ContractDto } from '@tu-registry/shared';
 import { screen, within } from '@testing-library/react';
 import { http as mock, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import {
   makeApplication,
   makeChange,
+  makeContract,
   makeProcessing,
   makeResponse,
   makeTechnicalConditions,
@@ -37,7 +38,11 @@ let historyRequests = 0;
 function openCard(
   user = owner,
   app: ApplicationDto = makeApplication(),
-  { search = '', withDocuments = false } = {},
+  {
+    search = '',
+    withDocuments = false,
+    contracts = [] as ContractDto[],
+  }: { search?: string; withDocuments?: boolean; contracts?: ContractDto[] } = {},
 ) {
   historyRequests = 0;
   server.use(
@@ -49,7 +54,7 @@ function openCard(
     mock.get(`*/api/v1/applications/${app.id}/technical-conditions`, () =>
       HttpResponse.json(withDocuments ? [makeTechnicalConditions()] : []),
     ),
-    mock.get(`*/api/v1/applications/${app.id}/contracts`, () => HttpResponse.json([])),
+    mock.get(`*/api/v1/applications/${app.id}/contracts`, () => HttpResponse.json(contracts)),
     mock.get(`*/api/v1/applications/${app.id}/projects`, () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}/invoices`, () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}/bills`, () => HttpResponse.json([])),
@@ -77,6 +82,30 @@ function openCard(
 }
 
 describe('ApplicationPage', () => {
+  it('names the latest contract in force above the connection (2026-11-26)', async () => {
+    openCard(owner, makeApplication(), {
+      withDocuments: true,
+      contracts: [
+        makeContract({ id: 'ct1', contractNumber: '5994', contractDate: '2025-11-10' }),
+        makeContract({
+          id: 'ct2',
+          contractNumber: '6001',
+          contractDate: '2025-12-01',
+          cancellation: {
+            reason: 'Помилка',
+            at: '2025-12-02T09:00:00.000Z',
+            by: { id: 'owner000000000000000001', fullName: 'Олена Коваль' },
+          },
+        }),
+      ],
+    });
+    const contract = await screen.findByText('Договір № 5994 від 10.11.2025');
+    // Above the valid TU's connection, in the same block.
+    const connection = await screen.findByText('Стандартне приєднання');
+    expect(contract.nextElementSibling).toBe(connection);
+    expect(screen.queryByText(/Договір № 6001/)).not.toBeInTheDocument();
+  });
+
   it('shows the card with formatted values and the history with readable fields', async () => {
     const { user } = openCard();
 
@@ -110,7 +139,7 @@ describe('ApplicationPage', () => {
 
   it('shows the changes of the documents in the history too, without file names', async () => {
     const { user } = openCard();
-    const doc = (kind: 'RESPONSE' | 'TECHNICAL_CONDITIONS' | 'TU_PAYMENT', number: string) => ({
+    const doc = (kind: 'RESPONSE' | 'TECHNICAL_CONDITIONS' | 'CONTRACT', number: string) => ({
       kind,
       id: 'doc000000000000000000001',
       number,
@@ -121,11 +150,10 @@ describe('ApplicationPage', () => {
           makeChange({
             id: 'c5',
             action: 'UPDATED',
-            document: doc('TU_PAYMENT', '126/Б'),
+            document: doc('CONTRACT', '6441'),
             changes: [
-              { field: 'amount', oldValue: '2 750,00', newValue: '3 000,00' },
-              { field: 'actTransferMonth', oldValue: null, newValue: '2026-11' },
-              { field: 'receiptScan', oldValue: null, newValue: 'новий файл' },
+              { field: 'contractDate', oldValue: '2026-07-03', newValue: '2026-07-04' },
+              { field: 'document', oldValue: null, newValue: 'новий файл' },
             ],
           }),
           makeChange({
@@ -167,16 +195,15 @@ describe('ApplicationPage', () => {
       .getAllByRole('listitem')
       .filter((li) => li.parentElement === history);
     expect(entries.map((entry) => entry.querySelector('strong')!.textContent)).toEqual([
-      'Рахунок за ТУ № 126/Б — змінено',
+      'Договір № 6441 — змінено',
       'Технічні умови № 0033/ТУ — скасовано',
       'Технічні умови № 0033/ТУ — змінено',
       'Відповідь № 126/01 — змінено',
       'Відповідь № 125/01 — додано',
       'Зареєстровано',
     ]);
-    expect(entries[0]).toHaveTextContent(/Сума: 2\s750,00 → 3\s000,00/);
-    expect(entries[0]).toHaveTextContent('Здача акта: листопад 2026');
-    expect(entries[0]).toHaveTextContent('Скан квитанції: додано');
+    expect(entries[0]).toHaveTextContent('Дата договору: 03.07.2026 → 04.07.2026');
+    expect(entries[0]).toHaveTextContent('Документ договору: додано');
     expect(entries[2]).toHaveTextContent('Номер: 0032/ТУ → 0033/ТУ');
     expect(entries[2]).toHaveTextContent('Тиск: Низький → Середній');
     expect(entries[3]).toHaveTextContent('Номер: 125/01 → 126/01');

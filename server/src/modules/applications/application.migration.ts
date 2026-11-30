@@ -1,5 +1,6 @@
 import { DEFAULT_DEPARTMENT, fullAddress } from '@tu-registry/shared';
 import mongoose, { Types } from 'mongoose';
+import { Contract } from '../contracts/contract.model';
 import { Counter } from '../numbering/counter.model';
 import { recomputeProcessing } from '../processing/processing.summary';
 import { ApplicationResponse } from '../responses/response.model';
@@ -177,6 +178,8 @@ export async function backfillProcessing() {
       await Promise.all([
         ApplicationResponse.distinct('applicationId'),
         TechnicalConditions.distinct('applicationId'),
+        // The contract has its own stage since 2026-11-26.
+        Contract.distinct('applicationId'),
       ])
     )
       .flat()

@@ -40,7 +40,7 @@ test('a contract after the TU: numbered by the department, signed later, annulle
   await addModule(page, 'Договір');
   await expect(page.getByRole('heading', { name: 'Договір на реконструкцію' })).toBeVisible();
   const number = page.getByLabel('№ договору');
-  await expect(number).toHaveValue(/^\d+-\d+-Р$/);
+  await expect(number).toHaveValue(/^\d+-Р$/);
   const contractNumber = await number.inputValue();
   await expect(page.getByLabel('Дата договору')).toHaveValue(today);
   await expect(page.getByLabel('Замовник', { exact: true })).toHaveValue(customer);
@@ -75,6 +75,7 @@ test('a contract after the TU: numbered by the department, signed later, annulle
   await dialog.getByRole('button', { name: 'Анулювати договір' }).click();
   await expect(frame.getByText('Анульовано')).toBeVisible();
   await page.getByRole('link', { name: 'Додати договір' }).click();
-  const [sequence, code] = contractNumber.split('-');
-  await expect(page.getByLabel('№ договору')).toHaveValue(`${Number(sequence) + 1}-${code}-Р`);
+  // «126-Р» → «127-Р»: no department code since 2026-11-26.
+  const sequence = Number(contractNumber.split('-')[0]);
+  await expect(page.getByLabel('№ договору')).toHaveValue(`${sequence + 1}-Р`);
 });

@@ -7,6 +7,7 @@ import {
 } from '@tu-registry/shared';
 import type { FieldPath, UseFormSetError } from 'react-hook-form';
 import { toApiError } from '@/shared/api/apiError';
+import { formatAmountInput } from '@/shared/lib/format';
 import { notifyError } from '@/shared/lib/notify';
 
 export const formSchema = saveContractSchema;
@@ -25,6 +26,10 @@ export function formDefaults(source: ContractDraftDto | ContractDto): FormInput 
     signedDate: 'signedDate' in source ? (source.signedDate ?? '') : '',
     representative: 'representative' in source ? (source.representative ?? '') : '',
     comment: 'comment' in source ? (source.comment ?? '') : '',
+    connectionCost:
+      'connectionCost' in source && source.connectionCost !== null
+        ? formatAmountInput(source.connectionCost)
+        : '',
   };
 }
 

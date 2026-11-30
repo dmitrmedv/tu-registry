@@ -26,7 +26,11 @@ function DocumentEntry({
     <li className={styles.entry}>
       <div className={styles.entryHeader}>
         <strong>
-          {HISTORY_DOCUMENT_LABELS[document.kind]} № {document.number} —{' '}
+          {/* A standard connection's bill is named by its contract (2026-11-29). */}
+          {document.kind === 'BILL' && document.number.startsWith('договору')
+            ? `Рахунок до ${document.number}`
+            : `${HISTORY_DOCUMENT_LABELS[document.kind]} № ${document.number}`}{' '}
+          —{' '}
           {DOCUMENT_CHANGE_ACTION_LABELS[entry.action]}
         </strong>
         <time dateTime={entry.changedAt}>{formatDateTime(entry.changedAt)}</time>

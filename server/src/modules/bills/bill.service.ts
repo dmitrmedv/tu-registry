@@ -1,11 +1,14 @@
 import {
   type AuditAction,
+  BILL_STANDARD,
   type BillDto,
+  type BillLineSum,
   type BillLineDto,
   billLineName,
   billLineSums,
   billTotals,
   type CancelDocumentInput,
+  type ConnectionType,
   type CreateBillData,
   formatHryvnias,
   fromKopecks,
@@ -21,11 +24,13 @@ import type { Actor } from '../applications/application.access';
 import type { ApplicationDocument } from '../applications/application.dto';
 import { loadApplication, loadEditableApplication } from '../applications/application.edit.service';
 import { type FieldChange, recordDocumentChange } from '../applications/applicationChange.service';
+import { Agreement } from '../agreements/agreement.model';
 import { type RequestContext, recordAudit } from '../audit/audit.service';
 import { Contract } from '../contracts/contract.model';
 import type { ScanRecord } from '../documents/document.dto';
-import { assertDocumentDate, regNumberOf } from '../documents/document.rules';
+import { assertDocumentDate, fieldError, regNumberOf } from '../documents/document.rules';
 import { Invoice } from '../invoices/invoice.model';
+import { recomputeProcessing } from '../processing/processing.summary';
 import { deleteStoredFile } from '../scans/scan.storage';
 import { findUserSummaries } from '../users/user.service';
 import { Bill } from './bill.model';
@@ -37,13 +42,16 @@ export type BillLineRecord = {
   paidAmountKopecks?: number | null;
   paidDate?: Date | null;
   scan?: ScanRecord | null;
+  receipt?: ScanRecord | null;
 };
 
 export type BillRecord = {
   _id: Types.ObjectId;
   applicationId: Types.ObjectId;
-  invoiceId: Types.ObjectId;
+  /** None for a standard connection's bill (2026-11-29): it goes to the contract alone. */
+  invoiceId?: Types.ObjectId | null;
   contractId: Types.ObjectId;
+  standard?: boolean;
   lines: BillLineRecord[];
   active: boolean;
   cancellation?: { reason: string; at: Date; by: Types.ObjectId } | null;
@@ -62,8 +70,11 @@ type ContractSource = {
   _id: Types.ObjectId;
   contractNumber: string;
   contractDate: Date;
+  connectionType: ConnectionType;
+  connectionCostKopecks?: number | null;
   cancellation?: unknown;
 };
+const CONTRACT_SOURCE_FIELDS = 'contractNumber contractDate connectionType connectionCostKopecks';
 
 export const billConflict = () =>
   new ApiError(
@@ -78,18 +89,49 @@ const agreementTaken = () =>
     'DOCUMENT_TAKEN',
     'До цієї додаткової угоди вже є чинний рахунок. Новий можна внести лише після скасування попереднього.',
   );
+// A standard connection has one bill (2026-11-29).
+const contractTaken = () =>
+  new ApiError(
+    409,
+    'DOCUMENT_TAKEN',
+    'До цього договору вже є чинний рахунок. Новий можна внести лише після скасування попереднього.',
+  );
 
 /** The stored scans of `rows`: for deleting them with the bill or its application. */
 export const billFiles = (rows: Pick<BillRecord, 'lines'>[]) =>
   rows.flatMap((row) =>
     (row.lines ?? [])
-      .map((line) => line.scan)
+      .flatMap((line) => [line.scan, line.receipt])
       .filter((scan) => !!scan)
       .map((scan) => ({ fileId: scan.fileId, type: 'pdf' as const })),
   );
 
 /** «дод. угода № 2»: how the bill is named in the journals (its numbers are per line). */
 const agreementText = (agreementNumber?: number | null) => `дод. угода № ${agreementNumber ?? '—'}`;
+
+/**
+ * How the journals name a bill: by its agreement — or, for a standard connection (no agreement),
+ * by its contract: «договір № 6441» in the audit, «Рахунок до договору № 6441» in the history.
+ */
+export type BillNaming = { agreement: string; number: string };
+export const agreementNaming = (agreementNumber?: number | null): BillNaming => ({
+  agreement: agreementText(agreementNumber),
+  number: String(agreementNumber ?? '—'),
+});
+const contractNaming = (contractNumber?: string | null): BillNaming => ({
+  agreement: `договір № ${contractNumber ?? '—'}`,
+  number: `договору № ${contractNumber ?? '—'}`,
+});
+
+/** The naming of a stored bill, looked up. */
+export async function namingOf(bill: Pick<BillRecord, 'invoiceId' | 'contractId'>) {
+  if (bill.invoiceId) {
+    const invoice = await Invoice.findById(bill.invoiceId).select('agreementNumber').lean();
+    return agreementNaming(invoice?.agreementNumber);
+  }
+  const contract = await Contract.findById(bill.contractId).select('contractNumber').lean();
+  return contractNaming(contract?.contractNumber);
+}
 
 /**
  * Journals a change of a bill in the application's «Історія змін» and in the audit. Its
@@ -100,19 +142,18 @@ export async function auditBill(
   actor: Actor,
   app: ApplicationDocument,
   bill: Pick<BillRecord, '_id'>,
-  agreementNumber: number | null | undefined,
+  naming: BillNaming,
   context: RequestContext,
   { changes, ...extra }: { changes?: FieldChange[] } & Record<string, unknown> = {},
   session?: ClientSession,
 ) {
-  const agreement = agreementText(agreementNumber);
   await recordDocumentChange(
     {
       applicationId: app._id,
       actorId: actor.id,
       action,
       // «Рахунок до дод. угоди № 2» in the history: the agreement's number.
-      document: { kind: 'BILL', id: bill._id, number: String(agreementNumber ?? '—') },
+      document: { kind: 'BILL', id: bill._id, number: naming.number },
       changes,
     },
     session,
@@ -126,7 +167,7 @@ export async function auditBill(
       details: {
         applicationId: String(app._id),
         regNumber: await regNumberOf(app),
-        agreement,
+        agreement: naming.agreement,
         ...extra,
         ...(changes && { changes }),
       },
@@ -147,28 +188,61 @@ const sumsOf = (invoice: Pick<InvoiceSource, 'works'> | undefined) =>
       )
     : [];
 
+/** A standard connection's one line: the contract's cost (2026-11-29); none while it is not set. */
+const standardSums = (
+  contract: Pick<ContractSource, 'connectionCostKopecks'> | undefined | null,
+): BillLineSum[] =>
+  contract?.connectionCostKopecks
+    ? [{ key: BILL_STANDARD, amount: fromKopecks(contract.connectionCostKopecks) }]
+    : [];
+
+/** The lines with their sums of a stored bill: from its calculation, or its standard contract. */
+export async function billSumsOf(bill: Pick<BillRecord, 'invoiceId' | 'contractId'>) {
+  if (!bill.invoiceId) {
+    return standardSums(
+      await Contract.findById(bill.contractId)
+        .select('connectionCostKopecks')
+        .lean<ContractSource>(),
+    );
+  }
+  return sumsOf(
+    (await Invoice.findById(bill.invoiceId).select('works').lean<InvoiceSource>()) ?? undefined,
+  );
+}
+
 /** The calculation's lines in their order with what was entered, then the lines no longer in it. */
 async function toDtos(rows: BillRecord[]): Promise<BillDto[]> {
   const ids = (key: 'invoiceId' | 'contractId') => [
-    ...new Set(rows.map((row) => String(row[key]))),
+    ...new Set(rows.flatMap((row) => (row[key] ? [String(row[key])] : []))),
   ];
-  const [invoices, contracts, names] = await Promise.all([
+  const [invoices, contracts, payers, names] = await Promise.all([
     Invoice.find({ _id: mongoose.trusted({ $in: ids('invoiceId') }) })
       .select('agreementNumber works')
       .lean<InvoiceSource[]>(),
     Contract.find({ _id: mongoose.trusted({ $in: ids('contractId') }) })
-      .select('contractNumber contractDate')
+      .select(CONTRACT_SOURCE_FIELDS)
       .lean<ContractSource[]>(),
+    // A valid tripartite agreement on the calculation: the bill goes to its payer (2026-11-29).
+    Agreement.find({
+      invoiceId: mongoose.trusted({ $in: ids('invoiceId') }),
+      kind: 'TRIPARTITE',
+      active: true,
+    })
+      .select('invoiceId payer')
+      .lean<{ invoiceId: Types.ObjectId; payer?: string | null }[]>(),
     findUserSummaries(
       rows.flatMap((row) => [
         String(row.createdBy),
         row.cancellation ? String(row.cancellation.by) : null,
-        ...row.lines.map((line) => (line.scan ? String(line.scan.uploadedBy) : null)),
+        ...row.lines.flatMap((line) =>
+          [line.scan, line.receipt].map((scan) => (scan ? String(scan.uploadedBy) : null)),
+        ),
       ]),
     ),
   ]);
   const invoiceById = new Map(invoices.map((invoice) => [String(invoice._id), invoice]));
   const contractById = new Map(contracts.map((contract) => [String(contract._id), contract]));
+  const payerOf = new Map(payers.map((row) => [String(row.invoiceId), row.payer ?? null]));
   const person = (id: Types.ObjectId) => ({
     id: String(id),
     fullName: names.get(String(id))?.fullName ?? '—',
@@ -192,19 +266,21 @@ async function toDtos(rows: BillRecord[]): Promise<BillDto[]> {
       typeof line?.paidAmountKopecks === 'number' ? fromKopecks(line.paidAmountKopecks) : null,
     paidDate: line?.paidDate ? toIsoDate(line.paidDate) : null,
     scan: scanDto(line?.scan),
+    receipt: scanDto(line?.receipt),
   });
 
   return rows.map((row) => {
-    const invoice = invoiceById.get(String(row.invoiceId));
+    const invoice = row.invoiceId ? invoiceById.get(String(row.invoiceId)) : undefined;
     const contract = contractById.get(String(row.contractId));
-    const sums = sumsOf(invoice);
+    const sums = row.invoiceId ? sumsOf(invoice) : standardSums(contract);
     const stored = new Map(row.lines.map((line) => [line.key, line]));
     const current = new Set(sums.map((sum) => sum.key));
     return {
       id: String(row._id),
       applicationId: String(row.applicationId),
-      invoiceId: String(row.invoiceId),
+      invoiceId: row.invoiceId ? String(row.invoiceId) : null,
       agreementNumber: invoice?.agreementNumber ?? null,
+      payer: row.invoiceId ? (payerOf.get(String(row.invoiceId)) ?? null) : null,
       contractId: String(row.contractId),
       contractNumber: contract?.contractNumber ?? null,
       contractDate: contract ? toIsoDate(contract.contractDate) : null,
@@ -276,7 +352,7 @@ async function loadSourceInvoice(app: ApplicationDocument, id: string, mustBeVal
 
 async function loadSourceContract(app: ApplicationDocument, id: string, mustBeValid: boolean) {
   const contract = await Contract.findOne({ _id: id, applicationId: app._id })
-    .select('contractNumber contractDate cancellation')
+    .select(`${CONTRACT_SOURCE_FIELDS} cancellation`)
     .lean<ContractSource>();
   if (!contract || (mustBeValid && contract.cancellation)) {
     throw new ApiError(
@@ -294,11 +370,12 @@ const hasData = (line: BillLineRecord) =>
   !!line.billDate ||
   typeof line.paidAmountKopecks === 'number' ||
   !!line.paidDate ||
-  !!line.scan;
+  !!line.scan ||
+  !!line.receipt;
 
 /** «№ 12 від 03.11.2026, оплачено 1 000,00 грн 05.11.2026»: a line in the journal. */
 function lineText(line?: BillLineRecord | null) {
-  if (!line || !hasData({ ...line, scan: null })) return null;
+  if (!line || !hasData({ ...line, scan: null, receipt: null })) return null;
   const date = (value?: Date | null) => toIsoDate(value!).split('-').reverse().join('.');
   const bill = [
     line.billNumber ? `№ ${line.billNumber}` : null,
@@ -317,18 +394,18 @@ function lineText(line?: BillLineRecord | null) {
 
 /**
  * The lines to store from the form (2026-11-23): only the calculation's lines and the ones
- * already stored (a work since dropped keeps its data); a line keeps its scan, a line with
+ * already stored (a work since dropped keeps its data); a line keeps its scans, a line with
  * nothing left goes. Dates are checked when they are new: not before the application, not in
  * the future, on working days. Also the journal's changes.
  */
 async function storedLines(
   app: ApplicationDocument,
   input: CreateBillData,
-  invoice: InvoiceSource,
+  sums: BillLineSum[],
   previous: BillLineRecord[],
 ) {
   const before = new Map(previous.map((line) => [line.key, line]));
-  const allowed = new Set([...sumsOf(invoice).map((sum) => sum.key), ...before.keys()]);
+  const allowed = new Set([...sums.map((sum) => sum.key), ...before.keys()]);
   const lines: BillLineRecord[] = [];
   const changes: FieldChange[] = [];
   for (const [index, entry] of input.lines.entries()) {
@@ -344,7 +421,10 @@ async function storedLines(
       const value = entry[field];
       if (value && value !== isoOrNull(old?.[field])) {
         const label = field === 'billDate' ? 'Дата рахунку' : 'Дата оплати';
-        await assertDocumentDate(app, `lines.${index}.${field}`, value, label);
+        // The customer pays on any day, a day off too (2026-11-26).
+        await assertDocumentDate(app, `lines.${index}.${field}`, value, label, {
+          anyDay: field === 'paidDate',
+        });
       }
     }
   }
@@ -360,6 +440,7 @@ async function storedLines(
       paidAmountKopecks: typeof entry?.paidAmount === 'number' ? toKopecks(entry.paidAmount) : null,
       paidDate: entry?.paidDate ? fromIsoDate(entry.paidDate) : null,
       ...(old?.scan && { scan: old.scan }),
+      ...(old?.receipt && { receipt: old.receipt }),
     };
     if (hasData(line)) lines.push(line);
     const from = lineText(old);
@@ -370,7 +451,46 @@ async function storedLines(
   return { lines, changes };
 }
 
-/** One valid bill per additional agreement (agreed 2026-11-23). */
+/**
+ * What the bill goes to: a calculation (its agreement) and a contract — or, for a standard
+ * connection (2026-11-29), the contract alone, its cost being the one line. A new choice must
+ * be valid; on a change, one kept may since have been cancelled.
+ */
+async function loadSources(app: ApplicationDocument, input: CreateBillData, previous?: BillRecord) {
+  const contract = await loadSourceContract(
+    app,
+    input.contractId,
+    !previous || input.contractId !== String(previous.contractId),
+  );
+  if (contract.connectionType === 'STANDARD') {
+    if (input.invoiceId) {
+      throw fieldError(
+        'invoiceId',
+        'Рахунок за договором на стандартне приєднання — без додаткової угоди',
+      );
+    }
+    if (!contract.connectionCostKopecks) {
+      throw new ApiError(
+        409,
+        'NO_CONNECTION_COST',
+        'У договорі не вказано вартість стандартного приєднання: спершу внесіть її в договір.',
+      );
+    }
+    return { contract, invoice: null, sums: standardSums(contract) };
+  }
+  if (!input.invoiceId) throw fieldError('invoiceId', 'Оберіть додаткову угоду');
+  const invoice = await loadSourceInvoice(
+    app,
+    input.invoiceId,
+    !previous || input.invoiceId !== String(previous.invoiceId ?? ''),
+  );
+  return { contract, invoice, sums: sumsOf(invoice) };
+}
+
+const naming = (invoice: InvoiceSource | null, contract: ContractSource) =>
+  invoice ? agreementNaming(invoice.agreementNumber) : contractNaming(contract.contractNumber);
+
+/** One valid bill per additional agreement (agreed 2026-11-23), per standard contract (2026-11-29). */
 export async function createBill(
   applicationId: string,
   input: CreateBillData,
@@ -378,25 +498,26 @@ export async function createBill(
   context: RequestContext,
 ) {
   const app = await loadEditableApplication(applicationId, actor);
-  const invoice = await loadSourceInvoice(app, input.invoiceId, true);
-  const contract = await loadSourceContract(app, input.contractId, true);
-  const { lines } = await storedLines(app, input, invoice, []);
+  const { invoice, contract, sums } = await loadSources(app, input);
+  const { lines } = await storedLines(app, input, sums, []);
   let created;
   try {
     created = await Bill.create({
       applicationId: app._id,
-      invoiceId: invoice._id,
+      ...(invoice ? { invoiceId: invoice._id } : { standard: true }),
       contractId: contract._id,
       lines,
       createdBy: actor.id,
     });
   } catch (error) {
-    if (isDuplicateKey(error)) throw agreementTaken();
+    if (isDuplicateKey(error)) throw invoice ? agreementTaken() : contractTaken();
     throw error;
   }
-  await auditBill('BILL_CREATED', actor, app, created, invoice.agreementNumber, context, {
+  await auditBill('BILL_CREATED', actor, app, created, naming(invoice, contract), context, {
     contractNumber: contract.contractNumber,
   });
+  // The stage follows the bill and its payment (2026-11-26).
+  await recomputeProcessing(app._id);
   return billDto(app, String(created._id));
 }
 
@@ -410,17 +531,18 @@ export async function updateBill(
 ) {
   const { app, bill } = await loadChangeableBill(applicationId, id, actor);
   if (input.version !== bill.version) throw billConflict();
-  const invoiceChanged = input.invoiceId !== String(bill.invoiceId);
+  const { invoice, contract, sums } = await loadSources(app, input, bill);
+  const invoiceChanged = String(invoice?._id ?? '') !== String(bill.invoiceId ?? '');
   const contractChanged = input.contractId !== String(bill.contractId);
-  const invoice = await loadSourceInvoice(app, input.invoiceId, invoiceChanged);
-  const contract = await loadSourceContract(app, input.contractId, contractChanged);
-  const { lines, changes } = await storedLines(app, input, invoice, bill.lines);
+  const { lines, changes } = await storedLines(app, input, sums, bill.lines);
   if (invoiceChanged) {
-    const old = await Invoice.findById(bill.invoiceId).select('agreementNumber').lean();
+    const old = bill.invoiceId
+      ? await Invoice.findById(bill.invoiceId).select('agreementNumber').lean()
+      : null;
     changes.unshift({
       field: 'invoice',
-      from: agreementText(old?.agreementNumber),
-      to: agreementText(invoice.agreementNumber),
+      from: bill.invoiceId ? agreementText(old?.agreementNumber) : null,
+      to: invoice ? agreementText(invoice.agreementNumber) : null,
     });
   }
   if (contractChanged) {
@@ -436,22 +558,30 @@ export async function updateBill(
   try {
     const { matchedCount } = await Bill.updateOne(
       { _id: bill._id, version: bill.version },
-      {
-        $set: { invoiceId: invoice._id, contractId: contract._id, lines, updatedBy: actor.id },
-        $inc: { version: 1 },
-      },
+      invoice
+        ? {
+            $set: { invoiceId: invoice._id, contractId: contract._id, lines, updatedBy: actor.id },
+            $unset: { standard: 1 },
+            $inc: { version: 1 },
+          }
+        : {
+            $set: { standard: true, contractId: contract._id, lines, updatedBy: actor.id },
+            $unset: { invoiceId: 1 },
+            $inc: { version: 1 },
+          },
     );
     if (matchedCount === 0) throw billConflict();
   } catch (error) {
-    if (isDuplicateKey(error)) throw agreementTaken();
+    if (isDuplicateKey(error)) throw invoice ? agreementTaken() : contractTaken();
     throw error;
   }
-  await auditBill('BILL_UPDATED', actor, app, bill, invoice.agreementNumber, context, { changes });
+  await auditBill('BILL_UPDATED', actor, app, bill, naming(invoice, contract), context, {
+    changes,
+  });
+  // The stage follows the bill and its payment (2026-11-26).
+  await recomputeProcessing(app._id);
   return billDto(app, id);
 }
-
-const agreementOf = async (bill: Pick<BillRecord, 'invoiceId'>) =>
-  (await Invoice.findById(bill.invoiceId).select('agreementNumber').lean())?.agreementNumber;
 
 /** A cancelled bill stays in the card (red frame) with its reason; a new one may be made. */
 export async function cancelBill(
@@ -475,7 +605,9 @@ export async function cancelBill(
     },
   );
   if (matchedCount === 0) throw billConflict();
-  await auditBill('BILL_CANCELLED', actor, app, bill, await agreementOf(bill), context);
+  await auditBill('BILL_CANCELLED', actor, app, bill, await namingOf(bill), context);
+  // The stage follows the bill and its payment (2026-11-26).
+  await recomputeProcessing(app._id);
   return billDto(app, id);
 }
 
@@ -506,12 +638,16 @@ export async function restoreBill(
       throw new ApiError(
         409,
         'DOCUMENT_TAKEN',
-        'До цієї додаткової угоди вже є інший чинний рахунок: спершу скасуйте його.',
+        bill.invoiceId
+          ? 'До цієї додаткової угоди вже є інший чинний рахунок: спершу скасуйте його.'
+          : 'До цього договору вже є інший чинний рахунок: спершу скасуйте його.',
       );
     }
     throw error;
   }
-  await auditBill('BILL_RESTORED', actor, app, bill, await agreementOf(bill), context);
+  await auditBill('BILL_RESTORED', actor, app, bill, await namingOf(bill), context);
+  // The stage follows the bill and its payment (2026-11-26).
+  await recomputeProcessing(app._id);
   return billDto(app, id);
 }
 
@@ -526,12 +662,13 @@ export async function deleteBill(
   const app = await loadEditableApplication(applicationId, actor);
   const bill = await loadBill(app, id);
   if (version !== bill.version) throw billConflict();
-  const agreementNumber = await agreementOf(bill);
+  const named = await namingOf(bill);
   await inTransaction(async (session) => {
     const { deletedCount } = await Bill.deleteOne({ _id: bill._id, version }, { session });
     if (deletedCount === 0) throw billConflict();
-    await auditBill('BILL_DELETED', actor, app, bill, agreementNumber, context, {}, session);
+    await auditBill('BILL_DELETED', actor, app, bill, named, context, {}, session);
   });
   // After the commit: a failed deletion must not lose the scans of a bill still in place.
   await Promise.all(billFiles([bill]).map(({ fileId, type }) => deleteStoredFile(fileId, type)));
+  await recomputeProcessing(app._id);
 }

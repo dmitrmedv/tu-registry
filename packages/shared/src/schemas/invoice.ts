@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ScanDto } from '../scan';
-import { amountField, fromKopecks, toKopecks } from './tuPayment';
+import { amountField, fromKopecks, toKopecks } from '../money';
 
 /**
  * «Розрахунок» (agreed 2026-11-21): the bill for the connection, made under the valid project. Its
@@ -151,8 +151,11 @@ export type InvoiceDto = {
   comment: string | null;
   works: { group: InvoiceWorkGroup; name: string; amount: number }[];
   totals: InvoiceTotals;
-  /** Working days from the project's approval (not counted) to the invoice's date. */
-  workingDays: number;
+  /**
+   * Working days from the project's approval to the invoice's date, both counted; none for a
+   * later queue's agreement (№ 2 and on): the term is the first one's only (2026-11-29).
+   */
+  workingDays: number | null;
   /** Working days past `INVOICE_DEADLINE_DAYS`; 0 when within it. */
   overdueBy: number;
   basis: ScanDto | null;

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { departmentField } from '../departments';
+import { amountField } from '../money';
 import type { ConnectionType } from '../enums';
 import type { ScanDto } from '../scan';
 
@@ -24,28 +25,21 @@ export const DOCX_MIME_TYPE =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 /**
- * «125-15»: the department's own sequence (never reset by the year) and the department's code;
- * a reconstruction contract ends in «-Р» («126-15-Р»), in the same sequence (agreed 2026-11-20).
+ * «125»: the department's own sequence (never reset by the year), without the department's code
+ * (dropped 2026-11-26); a reconstruction contract ends in «-Р» («126-Р»), in the same sequence
+ * (agreed 2026-11-20).
  */
-export function formatContractNumber(
-  sequence: number,
-  departmentCode: number,
-  reconstruction: boolean,
-) {
-  return `${sequence}-${departmentCode}${reconstruction ? '-Р' : ''}`;
+export function formatContractNumber(sequence: number, reconstruction: boolean) {
+  return `${sequence}${reconstruction ? '-Р' : ''}`;
 }
 
-const CONTRACT_NUMBER = /^(\d{1,9})-(\d{1,3})(-Р)?$/;
+const CONTRACT_NUMBER = /^(\d{1,9})(-Р)?$/;
 
 /** The parts of a number in our format; null for a number written some other way. */
 export function parseContractNumber(text: string) {
   const match = CONTRACT_NUMBER.exec(text.trim());
   if (!match) return null;
-  return {
-    sequence: Number(match[1]),
-    departmentCode: Number(match[2]),
-    reconstruction: match[3] !== undefined,
-  };
+  return { sequence: Number(match[1]), reconstruction: match[2] !== undefined };
 }
 
 /** «Договір на нестандартне приєднання»: the contract's kind follows the TU's connection. */
@@ -86,6 +80,12 @@ export const saveContractSchema = z
       null,
     ),
     comment: optionalText('коментар', CONTRACT_COMMENT_MAX).default(null),
+    /**
+     * The fixed cost of a standard connection, with VAT (2026-11-29): entered by hand (the
+     * regulator's calculator gives it from the area and the TU's gas flow). It includes the TU,
+     * the design, the construction and the tie-in. Kept for standard contracts only.
+     */
+    connectionCost: z.preprocess(emptyToNull, amountField.nullable()).default(null),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -129,6 +129,8 @@ export type ContractDto = {
   signedDate: string | null;
   representative: string | null;
   comment: string | null;
+  /** The standard connection's cost, hryvnias with VAT; null for other contracts or not yet set. */
+  connectionCost: number | null;
   /** The contract as a Word document. */
   document: ScanDto | null;
   /** The scan of the signed contract. */

@@ -49,12 +49,32 @@ describe('settlement, area type and the registry search and sort', () => {
     });
   });
 
-  it('requires both', async () => {
+  it('requires the area type, not the settlement (no longer asked for, 2026-11-28)', async () => {
     const { settlement: _s, areaType: _a, ...without } = applicationFields;
     const res = await request(app).post(APPLICATIONS).set(user.auth).send(without);
-    expect(Object.keys(res.body.error.details.fieldErrors)).toEqual(
-      expect.arrayContaining(['settlement', 'areaType']),
-    );
+    expect(Object.keys(res.body.error.details.fieldErrors)).toEqual(['areaType']);
+
+    const { settlement: _settlement, ...noSettlement } = applicationFields;
+    const created = await registerApplication(app, user, {
+      ...noSettlement,
+      objectAddress: 'с. Гора, вул. Садова, 2',
+    });
+    expect(created).toMatchObject({ settlement: null, objectAddress: 'с. Гора, вул. Садова, 2' });
+    // Stored as null, so the settlement-splitting migration leaves it alone.
+    const stored = await Application.findById(created.id).lean();
+    expect(stored).toHaveProperty('settlement', null);
+  });
+
+  it('an edit may clear the settlement into the address', async () => {
+    const created = await register({ settlement: 'с. Гора', objectAddress: 'вул. Садова, 2' });
+    const res = await request(app)
+      .patch(`${APPLICATIONS}/${created.id}`)
+      .set(user.auth)
+      .send({ settlement: '', objectAddress: 'с. Гора, вул. Садова, 2', version: created.version });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ settlement: null, objectAddress: 'с. Гора, вул. Садова, 2' });
+    const stored = await Application.findById(created.id).lean();
+    expect(stored).toHaveProperty('settlement', null);
   });
 
   it('finds settlement, address, representative and comment by the search box; filters by area', async () => {

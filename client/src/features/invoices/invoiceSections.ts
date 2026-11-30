@@ -11,12 +11,13 @@ import { INVOICE_WORK_GROUP_LABELS } from '@/shared/lib/labels';
 
 /**
  * The calculation's sections (mock-up of 2026-11-22): the tie-in goes with the construction
- * works, under their common sum; the permits only where they were entered (most connections
- * have none). The card and its Excel file show the same.
+ * works, under their common sum; the work plan (ПВР, since 2026-11-26) and the permits only
+ * where they come to more than 0 (most connections have none). The card, its Excel file and
+ * its PDF show the same.
  */
 const SECTIONS: { groups: InvoiceWorkGroup[]; optional?: boolean }[] = [
   { groups: ['CONSTRUCTION', 'TIE_IN'] },
-  { groups: ['WORK_PLAN'] },
+  { groups: ['WORK_PLAN'], optional: true },
   { groups: ['EARTHWORKS'], optional: true },
 ];
 
@@ -29,14 +30,9 @@ export type InvoiceSection = {
 export function invoiceSections(invoice: InvoiceDto): InvoiceSection[] {
   return SECTIONS.flatMap(({ groups, optional }) => {
     const works = invoice.works.filter((work) => groups.includes(work.group));
-    if (optional && works.length === 0) return [];
-    return [
-      {
-        label: INVOICE_WORK_GROUP_LABELS[groups[0]!],
-        sum: groups.reduce((total, group) => total + invoice.totals[group], 0),
-        works,
-      },
-    ];
+    const sum = groups.reduce((total, group) => total + invoice.totals[group], 0);
+    if (optional && sum === 0) return [];
+    return [{ label: INVOICE_WORK_GROUP_LABELS[groups[0]!], sum, works }];
   });
 }
 

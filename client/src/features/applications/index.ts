@@ -7,6 +7,7 @@ export { EditApplicationForm } from './EditApplicationForm';
 export { HistoryDialog } from './HistoryDialog';
 export { openScan } from './openScan';
 export { ScanDropzone } from './ScanDropzone';
+export { fileProblem } from './scanFileTypes';
 export { default as applicationFormStyles } from './ApplicationForm.module.scss';
 export { ScanPanel } from './ScanPanel';
 export { scanChangeMessage, type ScanChangeState, useScanChange } from './useScanChange';

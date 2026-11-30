@@ -50,7 +50,7 @@ describe('payment for technical conditions', () => {
         preparedDate: '2026-11-16',
         engineer: String(engineer._id),
         gasFlow: '2,5',
-        connectionType: 'STANDARD',
+        connectionType: 'NON_STANDARD',
         gasPressure: 'LOW',
         connectionPoint: 'UNDERGROUND',
       });
@@ -111,6 +111,28 @@ describe('payment for technical conditions', () => {
     });
     const journal = await request(app).get('/api/v1/audit').set(admin.auth);
     expect(journal.body.data[0].entityLabel).toBe('125/Б до ТУ 0032/ТУ, заява 1т/26-8');
+  });
+
+  it('is not entered for a standard connection; one entered before stays changeable (2026-11-29)', async () => {
+    const toStandard = (version: number) =>
+      request(app)
+        .patch(`${tuUrl()}/${tuId}`)
+        .set(owner.auth)
+        .send({ version, connectionType: 'STANDARD' });
+    expect((await save()).status).toBe(200);
+    expect((await toStandard(1)).status).toBe(200);
+    // Entered before: it stays, and may be changed.
+    const changed = await save({ version: 1, invoiceNumber: '126/Б' });
+    expect(changed.body.payment).toMatchObject({ invoiceNumber: '126/Б' });
+
+    expect((await remove(2)).status).toBe(200);
+    const refused = await save();
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toMatchObject({
+      code: 'STANDARD_CONNECTION',
+      message: expect.stringMatching(/^Для стандартного приєднання оплата за ТУ не вноситься/),
+    });
+    expect(await TuPayment.countDocuments()).toBe(0);
   });
 
   it('checks the dates against the registration, today and each other; the month too', async () => {
@@ -340,7 +362,7 @@ describe('payment for technical conditions', () => {
         preparedDate: '2026-11-20',
         engineer: String(engineer._id),
         gasFlow: '2,5',
-        connectionType: 'STANDARD',
+        connectionType: 'NON_STANDARD',
         gasPressure: 'LOW',
         connectionPoint: 'UNDERGROUND',
       });

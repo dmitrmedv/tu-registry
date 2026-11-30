@@ -1,5 +1,6 @@
 import type { ApplicationDto, TimelineEventDto } from '@tu-registry/shared';
 import type { ComponentType } from 'react';
+import { BillTab, useBills } from '@/features/bills';
 import { ContractTab, useContracts } from '@/features/contracts';
 import { InvoiceTab, useInvoices } from '@/features/invoices';
 import { ProjectTab, useProjects } from '@/features/projects';
@@ -7,6 +8,7 @@ import { ResponsesTab, useResponses } from '@/features/responses';
 import { TechnicalConditionsTab, useTechnicalConditions } from '@/features/technicalConditions';
 import {
   type AddDialogProps,
+  AddBillDialog,
   AddInvoiceDialog,
   AddProjectDialog,
   AddResponseDialog,
@@ -76,6 +78,15 @@ export const CARD_MODULES = [
     Tab: InvoiceTab,
     AddDialog: AddInvoiceDialog,
   },
+  {
+    id: 'bill',
+    tabLabel: 'Рахунок',
+    menuLabel: 'Рахунок',
+    // No events in the timeline yet (2026-11-23).
+    eventTypes: [],
+    Tab: BillTab,
+    AddDialog: AddBillDialog,
+  },
 ] as const satisfies readonly CardModule[];
 
 export type CardModuleId = (typeof CARD_MODULES)[number]['id'];
@@ -102,11 +113,13 @@ export function useModulePresence(
   const contracts = useContracts(applicationId);
   const projects = useProjects(applicationId);
   const invoices = useInvoices(applicationId);
+  const bills = useBills(applicationId);
   return {
     response: responses.data && responses.data.length > 0,
     tu: technicalConditions.data && technicalConditions.data.length > 0,
     contract: contracts.data && contracts.data.length > 0,
     project: projects.data && projects.data.length > 0,
     invoice: invoices.data && invoices.data.length > 0,
+    bill: bills.data && bills.data.length > 0,
   };
 }

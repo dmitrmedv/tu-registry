@@ -166,7 +166,7 @@ describe('history of an application: its documents too', () => {
       preparedDate: '2026-11-16',
       engineer: engineerId,
       gasFlow: '2,5',
-      connectionType: 'STANDARD',
+      connectionType: 'NON_STANDARD',
       gasPressure: 'LOW',
       connectionPoint: 'UNDERGROUND',
     });

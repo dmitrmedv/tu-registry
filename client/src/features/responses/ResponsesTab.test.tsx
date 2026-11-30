@@ -37,6 +37,7 @@ function openCard(rows: ResponseDto[], user: UserDto = owner, app: ApplicationDt
     mock.get(`*/api/v1/applications/${app.id}/contracts`, () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}/projects`, () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}/invoices`, () => HttpResponse.json([])),
+    mock.get(`*/api/v1/applications/${app.id}/bills`, () => HttpResponse.json([])),
     mock.get('*/api/v1/engineers', () => HttpResponse.json(engineers)),
   );
   return { ...renderApp(`/applications/${app.id}?tab=response`), current };
@@ -123,6 +124,7 @@ describe('responses in the application card', () => {
       ['Договір', false],
       ['Проєкт', false],
       ['Розрахунок', false],
+      ['Рахунок', false],
     ]);
   });
 
@@ -176,6 +178,7 @@ describe('responses in the application card', () => {
       ['Договір', false],
       ['Проєкт', false],
       ['Розрахунок', false],
+      ['Рахунок', false],
     ]);
   });
 

@@ -57,6 +57,9 @@
 // The valid TU's connection, large, in the free space before «Додати модуль».
 .connection {
   grid-area: connection;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   font-size: var(--text-xl);
   font-weight: 700;
 
@@ -117,11 +120,32 @@
   }
 }
 
-// Every tab the same height on a wide screen (agreed 2026-11-17): what does not fit scrolls
-// inside the tab, its footer stays at the bottom. Phones show just the content.
 .tabPanel {
   @include up(lg) {
-    height: 520px;
+    height: 550px;
     overflow-y: auto;
+  }
+}
+
+// The modules' tabs stay under the card's title while the page scrolls (2026-11-26), like the
+// processing timeline beside them.
+.tabList {
+  position: sticky;
+  top: calc(var(--app-header-height, 0px) + var(--card-header-height, 0px));
+  z-index: 4;
+  background: var(--color-bg);
+
+  // The panel's top edge, kept under the tabs while its content scrolls beneath them; at rest it
+  // lies on that edge, between the rounded corners. Under the tabs: the selected one still merges
+  // with the panel.
+  &::after {
+    content: '';
+    position: absolute;
+    right: var(--radius-lg);
+    bottom: -1px;
+    left: var(--radius-lg);
+    z-index: -1;
+    height: 1px;
+    background: var(--color-border);
   }
 }

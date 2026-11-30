@@ -35,6 +35,8 @@ const QUICK_SEARCH_FIELDS = [
   'comment',
   // Numbers of the responses and the valid technical conditions (stage 17.6).
   'processing.documentNumbers',
+  // The customer and the address of the TU and the contracts, when they differ (2026-11-27).
+  'processing.documentTexts',
 ] as const;
 
 /** The search box read as a registration number, if it is one. */

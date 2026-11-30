@@ -34,39 +34,39 @@
   }
 }
 
-.location {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-4);
-
-  @include up(md) {
-    grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  }
-}
-
-.wide {
-  @include up(md) {
-    grid-column: 1 / -1;
-  }
-}
-
-// «Тип обʼєкта» and, for a reconstruction, the account / contract number beside it, about
-// 25px apart (agreed 2026-11-18).
-.typeRow {
+// A phone or an email with the others under it (2026-11-26).
+.contacts {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-4) 25px;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
 
-  @include up(md) {
-    grid-column: 1 / -1;
+// An additional one: the field, its × at the input's height.
+.extraContact {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+
+  > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
+  > button {
+    // Below the label, level with the input.
+    margin-top: var(--space-6);
   }
 }
 
-.accountNumber {
-  flex: 0 1 360px;
-  min-width: 220px;
+.addContact {
+  align-self: flex-start;
+}
+
+.extraContactError {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--text-sm);
 }
 
 .preview {
@@ -84,6 +84,17 @@
     margin: 0;
     font-size: var(--text-lg);
     font-weight: 600;
+  }
+}
+
+// The department beside the address.
+.location {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+
+  @include up(md) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 }
 
@@ -132,4 +143,598 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
+}
+
+// The new and the edit application form after the Figma mock-up of 2026-11-28 (file
+// yU7Q7f4zhBgmtaf5zvmshM), with the review of the same day: yellow blocks in black frames, cream
+// fields with a shadow, Inter Bold labels, ＋ / × over the field's end. Black words on every
+// coloured button (cream on orange or green was below 3:1); the chosen option is orange with ✓,
+// the others cream; red only for errors and removing; a visible focus; pressed, disabled and
+// invalid states. The contract and TU forms keep the common look.
+.applicationForm {
+  --af-ink: #000;
+  --af-block: #f3dd5d;
+  --af-cream: #fcefd9;
+  --af-green: #579875;
+  --af-red: #d65b50;
+  --af-blue: #5686b5;
+  --af-orange: #e3783f;
+  --af-frame: 2px solid var(--af-ink);
+  --af-shadow: 0 4px 4px rgb(0 0 0 / 25%);
+  // Focused: the frame thickens to 4px.
+  --af-focus: 0 0 0 2px var(--af-ink);
+  --af-radius: 5px;
+  --af-font: Inter, var(--font-sans);
+  // What is typed: JetBrains Mono 20, as in the mock-up.
+  --af-mono: 'JetBrains Mono', var(--font-mono);
+  --af-label-line: 25px;
+  --af-control: 48px;
+  --af-gap: 24px;
+  --af-pad: var(--af-gap);
+
+  // Light fields in a dark system theme too: else the date's calendar icon turns light on cream.
+  color-scheme: light;
+
+  gap: 32px;
+  width: 100%;
+  max-width: 930px;
+  // In the middle of the page, as in the mock-up.
+  margin-inline: auto;
+  color: var(--af-ink);
+
+  @media (width < 768px) {
+    --af-pad: var(--space-4);
+
+    gap: var(--af-gap);
+  }
+
+  // 24 on every side (the mock-up had 48 under some blocks).
+  .section {
+    gap: var(--af-gap);
+    padding: var(--af-pad);
+    background: var(--af-block);
+    border: var(--af-frame);
+    border-radius: 0;
+    box-shadow: var(--af-shadow);
+  }
+
+  // «Реєстрація»: inside the block, not on its frame.
+  .heading {
+    float: left;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--af-font);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 25px;
+
+    + * {
+      clear: both;
+    }
+  }
+
+  .grid,
+  .location {
+    gap: var(--af-gap);
+  }
+
+  // A label right over its field.
+  :global(*):has(> label + input, > label + select, > label + textarea) {
+    gap: 0;
+  }
+
+  label,
+  legend {
+    font-family: var(--af-font);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: var(--af-label-line);
+  }
+
+  // What is typed: JetBrains Mono 20, as in the mock-up.
+  input:not([type='checkbox'], [type='radio'], [type='file']),
+  select,
+  textarea {
+    min-height: var(--af-control);
+    padding: 0 var(--space-4);
+    background-color: var(--af-cream);
+    border: var(--af-frame);
+    border-radius: 0;
+    box-shadow: var(--af-shadow);
+    color: var(--af-ink);
+    font-family: var(--af-mono);
+    font-size: 20px;
+    font-weight: 400;
+
+    &:focus,
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--af-focus), var(--af-shadow);
+    }
+
+    &[aria-invalid='true'] {
+      border-color: var(--af-red);
+    }
+
+    &[aria-invalid='true']:focus {
+      box-shadow:
+        0 0 0 2px var(--af-red),
+        var(--af-shadow);
+    }
+
+    &:disabled {
+      background-color: color-mix(in srgb, var(--af-cream), #000 6%);
+      color: color-mix(in srgb, var(--af-ink), transparent 40%);
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    &::placeholder {
+      color: color-mix(in srgb, var(--af-ink), transparent 50%);
+    }
+  }
+
+  textarea {
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--af-radius);
+  }
+
+  // A list: a red ◀ instead of the browser's arrow.
+  select {
+    padding-right: 40px;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='13'%3E%3Cpath d='M11.25 0v13L0 6.5z' fill='%23000'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    cursor: pointer;
+  }
+
+  // A field's warning: the one use of red with buttons that remove.
+  p[id$='-error'],
+  .extraContactError {
+    font-family: var(--af-font);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: var(--af-label-line);
+    color: var(--af-red);
+  }
+
+  // The required ones: a * after the label (or the choice's legend), black like the label.
+  :global(*):has(> input[aria-required='true'], > select[aria-required='true']) > label::after,
+  fieldset:has(> div > label > input[aria-required='true']) > legend::after {
+    content: '*';
+  }
+
+  // «Тип заяви», «Місцевість», «Тип обʼєкта»: two buttons each, cream; the chosen one orange
+  // with ✓, so it reads without telling colours apart.
+  .choices {
+    display: flex;
+    flex-direction: column;
+    gap: var(--af-gap);
+    min-width: 0;
+
+    fieldset {
+      gap: 0;
+    }
+
+    legend {
+      margin-bottom: 0;
+    }
+
+    fieldset > div {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--af-gap);
+
+      @media (width < 480px) {
+        gap: var(--space-3);
+      }
+    }
+
+    label {
+      display: block;
+    }
+
+    label > span {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-2);
+      width: 100%;
+      min-height: var(--af-control);
+      padding: var(--space-1) var(--space-2);
+      background: var(--af-cream);
+      border: var(--af-frame);
+      border-radius: var(--af-radius);
+      box-shadow: var(--af-shadow);
+      color: var(--af-ink);
+      font-family: var(--af-font);
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.1;
+      text-align: center;
+      transition:
+        background-color 0.1s ease,
+        transform 0.05s ease;
+    }
+
+    input:hover + span {
+      border-color: var(--af-ink);
+      background: color-mix(in srgb, var(--af-cream), #000 6%);
+    }
+
+    input:checked + span {
+      background: var(--af-orange);
+      border-color: var(--af-ink);
+      color: var(--af-ink);
+      font-weight: 700;
+
+      &::before {
+        content: '✓';
+      }
+    }
+
+    input:focus-visible + span {
+      outline: 3px solid var(--af-ink);
+      outline-offset: 2px;
+    }
+
+    input[aria-invalid='true']:not(:checked) + span {
+      border-color: var(--af-red);
+    }
+  }
+
+  // The category's list, and under it the wording for «Інше».
+  .category {
+    display: flex;
+    flex-direction: column;
+    gap: var(--af-gap);
+    min-width: 0;
+  }
+
+  // «Коментар ▶» folded, «Коментар ▼» open.
+  .fold {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--af-ink);
+    font-family: var(--af-font);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 25px;
+    cursor: pointer;
+
+    span {
+      font-size: 14px;
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--af-ink);
+      outline-offset: 4px;
+    }
+  }
+
+  .comment {
+    label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    textarea {
+      min-height: 114px;
+    }
+  }
+
+  // ＋ and × sit over the field's right end (48 × 48), level with it.
+  .contacts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--af-gap) 0;
+
+    > :first-child {
+      grid-row: 1;
+      grid-column: 1;
+    }
+  }
+
+  .extraContact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+
+    > :first-child {
+      grid-row: 1;
+      grid-column: 1;
+    }
+  }
+
+  .contacts > :first-child input,
+  .extraContact input {
+    padding-right: calc(var(--af-control) + var(--space-3));
+  }
+
+  .addContact,
+  .removeContact {
+    position: relative;
+    z-index: 1;
+    grid-row: 1;
+    grid-column: 1;
+    align-self: start;
+    justify-self: end;
+    justify-content: center;
+    width: var(--af-control);
+    height: var(--af-control);
+    min-height: var(--af-control);
+    margin-top: var(--af-label-line);
+    padding: 0;
+    border: var(--af-frame);
+    border-radius: 0;
+    box-shadow: none;
+    color: var(--af-ink);
+  }
+
+  .addContact {
+    background: var(--af-green);
+    font-family: var(--af-font);
+    font-size: 40px;
+    font-weight: 700;
+    line-height: 1;
+
+    &:hover {
+      background: color-mix(in srgb, var(--af-green), #000 12%);
+      color: var(--af-ink);
+    }
+  }
+
+  .removeContact {
+    background: var(--af-red);
+
+    svg {
+      width: 26px;
+      height: 26px;
+      stroke-width: 4;
+    }
+
+    &:hover {
+      background: color-mix(in srgb, var(--af-red), #000 12%);
+      color: var(--af-ink);
+    }
+  }
+
+  // Only ＋ shows; the words stay for screen readers.
+  .addLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  // Buttons with words, 48 high, black words: cream for the ordinary ones (clear, cancel, manual
+  // date), green for the main one (submit, choose a file), red for removing the scan.
+  .secondary,
+  .submit,
+  .registrationScan button:not([aria-label]) {
+    min-height: var(--af-control);
+    padding: 0 var(--space-4);
+    background: var(--af-cream);
+    border: var(--af-frame);
+    border-radius: var(--af-radius);
+    box-shadow: var(--af-shadow);
+    color: var(--af-ink);
+    font-family: var(--af-font);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.1;
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--af-cream), #000 8%);
+      color: var(--af-ink);
+    }
+  }
+
+  .submit,
+  .registrationScan button:not([aria-label], [data-action='remove']) {
+    background: var(--af-green);
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--af-green), #000 12%);
+    }
+  }
+
+  .registrationScan button[data-action='remove'] {
+    background: var(--af-red);
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--af-red), #000 12%);
+    }
+  }
+
+  // Pressed, focused, unavailable: the same for every button of the form.
+  .secondary,
+  .submit,
+  .addContact,
+  .removeContact,
+  .registrationScan button {
+    transition:
+      background-color 0.1s ease,
+      transform 0.05s ease;
+
+    &:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: none;
+    }
+
+    &:focus-visible {
+      outline: 3px solid var(--af-ink);
+      outline-offset: 2px;
+    }
+
+    &:disabled,
+    &[aria-disabled='true'] {
+      opacity: 0.5;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+  }
+
+  // «Відновлено незбережені дані…»: a blue band over the form, centred, no shadow.
+  .notice {
+    align-self: center;
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--af-gap);
+    max-width: 783px;
+    min-height: 96px;
+    padding: var(--space-3) var(--af-gap) var(--space-3) 20px;
+    background: var(--af-blue);
+    border: var(--af-frame);
+    border-radius: var(--af-radius);
+    color: var(--af-cream);
+    font-family: var(--af-font);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  // The department and the number on the left, the scan on the right; the buttons under both.
+  .registration {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--af-gap);
+
+    @include up(md) {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  .registrationMain {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--af-gap);
+    min-width: 0;
+
+    > .grid,
+    > div:has(> select) {
+      width: 100%;
+    }
+
+    .secondary {
+      font-size: 16px;
+    }
+  }
+
+  .preview {
+    display: block;
+    max-width: 400px;
+    margin: 0;
+    font-family: var(--af-font);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 25px;
+  }
+
+  // «Номер реєстрації: 3т/26-8 — ВІЛЬНИЙ ●».
+  .numberLine {
+    font-family: var(--af-font);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 25px;
+  }
+
+  .badge {
+    text-transform: uppercase;
+  }
+
+  .muted {
+    font-family: var(--af-font);
+    font-size: 16px;
+    font-weight: 700;
+    line-height: var(--af-label-line);
+    color: var(--af-ink);
+  }
+
+  .free {
+    color: inherit;
+
+    &::after {
+      content: '';
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      margin-left: var(--space-2);
+      background: var(--af-green);
+      border: 2px solid var(--af-ink);
+      border-radius: 50%;
+      vertical-align: -1px;
+    }
+  }
+
+  .taken {
+    color: var(--af-red);
+  }
+
+  .registrationScan {
+    min-width: 0;
+
+    section {
+      gap: 0;
+    }
+
+    h2 {
+      margin: 0;
+      font-family: var(--af-font);
+      font-size: 16px;
+      font-weight: 700;
+      line-height: var(--af-label-line);
+      text-align: left;
+    }
+
+    // The zone: 170 high, cream, rounded; its words bold.
+    section > div:first-of-type {
+      justify-content: center;
+      min-height: 170px;
+      background: var(--af-cream);
+      border: var(--af-frame);
+      border-radius: var(--af-radius);
+      box-shadow: var(--af-shadow);
+      color: var(--af-ink);
+      font-family: var(--af-font);
+      font-size: 16px;
+      font-weight: 700;
+
+      p {
+        color: var(--af-ink);
+      }
+    }
+  }
+
+  .actions {
+    gap: var(--af-gap);
+
+    @media (width < 480px) {
+      > * {
+        flex: 1;
+      }
+    }
+  }
+}
+
+// The page behind the application form is cream, as in the mock-up (#fcefd9).
+:global(body):has(.applicationForm) {
+  background: #fcefd9;
 }

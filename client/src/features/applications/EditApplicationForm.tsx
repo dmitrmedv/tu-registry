@@ -1,8 +1,11 @@
+import '@fontsource/inter/700.css';
+import '@fontsource/jetbrains-mono/400.css';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   type ApplicationDto,
   type Department,
   formatPhone,
+  fullAddress,
   formatRegNumber,
   kyivCalendarDate,
   type ManualApplicationData,
@@ -10,7 +13,7 @@ import {
   manualApplicationSchema,
   type UpdateApplicationInput,
 } from '@tu-registry/shared';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { type FieldPath, FormProvider, useForm } from 'react-hook-form';
 import { useDepartments } from '@/features/departments';
 import { toApiError } from '@/shared/api/apiError';
@@ -31,8 +34,10 @@ function formValues(app: ApplicationDto): ManualApplicationInput {
     customerRepresentative: app.customerRepresentative ?? '',
     phone: formatPhone(app.phone),
     email: app.email ?? '',
-    settlement: app.settlement ?? '',
-    objectAddress: app.objectAddress,
+    extraPhones: app.extraPhones.map(formatPhone),
+    extraEmails: [...app.extraEmails],
+    // No separate settlement any more (2026-11-28): an older one shows within the address.
+    objectAddress: fullAddress(app.settlement, app.objectAddress),
     // Older records may have no area type yet: the form then asks for it.
     areaType: app.areaType ?? ('' as ManualApplicationInput['areaType']),
     // Records from before the choice: the form asks for it, like for the area type.
@@ -60,8 +65,16 @@ function changedFields(
   }
   if (values.phone !== app.phone) changes.phone = values.phone;
   if ((values.email ?? null) !== app.email) changes.email = values.email ?? '';
-  if (values.settlement !== app.settlement) changes.settlement = values.settlement;
-  if (values.objectAddress !== app.objectAddress) changes.objectAddress = values.objectAddress;
+  // The lists go whole (2026-11-26).
+  if (values.extraPhones.join() !== app.extraPhones.join())
+    changes.extraPhones = values.extraPhones;
+  if (values.extraEmails.join() !== app.extraEmails.join())
+    changes.extraEmails = values.extraEmails;
+  // An edited address takes the old settlement in: it is cleared, the address holds it.
+  if (values.objectAddress !== fullAddress(app.settlement, app.objectAddress)) {
+    changes.objectAddress = values.objectAddress;
+    if (app.settlement) changes.settlement = '';
+  }
   if (values.areaType !== app.areaType) changes.areaType = values.areaType;
   if (values.gasificationType !== app.gasificationType) {
     changes.gasificationType = values.gasificationType;
@@ -103,6 +116,8 @@ type Props = {
   /** Loads the latest version after a conflict; the form is then rebuilt from it. */
   onReload: () => void;
   cancelTo: string;
+  /** The scan's panel, in the registration block (mock-up of 2026-11-28). */
+  scan?: ReactNode;
 };
 
 export function EditApplicationForm({
@@ -114,6 +129,7 @@ export function EditApplicationForm({
   onSaved,
   onReload,
   cancelTo,
+  scan,
 }: Props) {
   const today = kyivCalendarDate();
   const update = useUpdateApplication(app.id);
@@ -200,7 +216,7 @@ export function EditApplicationForm({
 
   return (
     <FormProvider {...form}>
-      <form className={styles.form} onSubmit={onSubmit} noValidate>
+      <form className={`${styles.form} ${styles.applicationForm}`} onSubmit={onSubmit} noValidate>
         {conflict && (
           <Alert variant="warning">
             <div className={styles.draftNotice}>
@@ -215,66 +231,77 @@ export function EditApplicationForm({
           </Alert>
         )}
 
-        <ApplicationContentFields />
+        <ApplicationContentFields
+          department={
+            canEditRegistration &&
+            canChangeDepartment && (
+              <SelectField
+                label="Управління"
+                aria-required
+                options={departments.optionsWith(app.department)}
+                title="Номер отримає код нового управління й має бути там вільним"
+                value={department}
+                onChange={(e) => setDepartment(e.target.value as Department)}
+              />
+            )
+          }
+        />
 
         <fieldset className={styles.section}>
-          <legend>Реєстрація</legend>
-          {canEditRegistration ? (
-            <>
-              {canChangeDepartment && (
-                <SelectField
-                  label="Управління"
-                  options={departments.optionsWith(app.department)}
-                  hint="Номер отримає код нового управління й має бути там вільним"
-                  value={department}
-                  onChange={(e) => setDepartment(e.target.value as Department)}
-                />
+          <legend className={styles.heading}>Реєстрація</legend>
+          <div className={styles.registration}>
+            <div className={styles.registrationMain}>
+              {canEditRegistration ? (
+                <>
+                  <div className={styles.grid}>
+                    <TextField
+                      label="Дата реєстрації"
+                      type="date"
+                      aria-required
+                      max={today}
+                      error={errors.regDate?.message ?? dayOff(watch('regDate'))}
+                      {...register('regDate')}
+                    />
+                    <TextField
+                      label="Порядковий номер"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      aria-required
+                      title="Лише цифри; «т» і рік додаються автоматично"
+                      error={errors.regSeq?.message}
+                      {...register('regSeq')}
+                    />
+                  </div>
+                  <ManualNumberStatus
+                    regDate={watch('regDate')}
+                    regSeq={String(watch('regSeq') ?? '')}
+                    next={undefined}
+                    department={department}
+                    excludeId={app.id}
+                  />
+                </>
+              ) : (
+                <p className={styles.preview}>
+                  Заява {app.regNumber} від {formatCalendarDate(app.regDate)}
+                </p>
               )}
-              <div className={styles.grid}>
-                <TextField
-                  label="Дата реєстрації"
-                  type="date"
-                  max={today}
-                  error={errors.regDate?.message ?? dayOff(watch('regDate'))}
-                  {...register('regDate')}
-                />
-                <TextField
-                  label="Порядковий номер"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  hint="Лише цифри; «т» і рік додаються автоматично"
-                  error={errors.regSeq?.message}
-                  {...register('regSeq')}
-                />
-              </div>
-              <ManualNumberStatus
-                regDate={watch('regDate')}
-                regSeq={String(watch('regSeq') ?? '')}
-                next={undefined}
-                department={department}
-                excludeId={app.id}
-              />
-            </>
-          ) : (
-            <p className={styles.muted}>
-              {app.regNumber} від {formatCalendarDate(app.regDate)}. Змінювати дату й номер можуть
-              лише уповноважені користувачі у власних заявах та адміністратори.
-            </p>
-          )}
+            </div>
+            {scan && <div className={styles.registrationScan}>{scan}</div>}
+          </div>
+          <div className={styles.actions}>
+            <LinkButton className={styles.secondary} to={cancelTo}>
+              Скасувати
+            </LinkButton>
+            <Button
+              type="submit"
+              className={styles.submit}
+              loading={isSubmitting}
+              disabled={(!isDirty && department === app.department && !scanChanged) || conflict}
+            >
+              Зберегти
+            </Button>
+          </div>
         </fieldset>
-
-        <div className={styles.actions}>
-          <LinkButton to={cancelTo}>Скасувати</LinkButton>
-          <Button
-            type="submit"
-            variant="primary"
-            loading={isSubmitting}
-            disabled={(!isDirty && department === app.department && !scanChanged) || conflict}
-          >
-            Зберегти
-          </Button>
-        </div>
-
         {pending && (
           <ConfirmDialog
             open

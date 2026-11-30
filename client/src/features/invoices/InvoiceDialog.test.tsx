@@ -188,13 +188,21 @@ describe('invoice in the application card', () => {
     const note = within(dialog).getByRole('status');
     const date = within(dialog).getByLabelText('Дата розрахунку');
 
+    // A later queue's agreement has no term (2026-11-29): no days counted.
+    await user.clear(date);
+    await user.type(date, '2026-04-03');
+    expect(note).toBeEmptyDOMElement();
+    // Agreement № 1 has it: ten working days from the approval.
+    const number = within(dialog).getByLabelText('До додаткової угоди №');
+    await user.clear(number);
+    await user.type(number, '1');
     await user.clear(date);
     await user.type(date, '2026-04-02');
-    await waitFor(() => expect(note).toHaveTextContent('Кількість днів з дня узгодження — 10'));
+    await waitFor(() => expect(note).toHaveTextContent('Кількість днів з дня узгодження (20.03.2026) — 10'));
     expect(note.className).toMatch(/ok/);
     await user.clear(date);
     await user.type(date, '2026-04-03');
-    await waitFor(() => expect(note).toHaveTextContent('Кількість днів з дня узгодження — 11'));
+    await waitFor(() => expect(note).toHaveTextContent('Кількість днів з дня узгодження (20.03.2026) — 11'));
     expect(note.className).toMatch(/error/);
     // A Saturday: said at once, in the note's place (2026-11-22).
     await user.clear(date);

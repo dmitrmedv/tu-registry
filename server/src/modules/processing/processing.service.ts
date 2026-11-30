@@ -5,6 +5,7 @@ import {
   type TimelineEventType,
   TU_DEADLINE_DAYS,
   INVOICE_DEADLINE_DAYS,
+  invoiceTermApplies,
 } from '@tu-registry/shared';
 import { fromIsoDate, kyivToday, toIsoDate } from '../../utils/kyivDate';
 import type { Actor } from '../applications/application.access';
@@ -218,20 +219,23 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
     // The invoice, with its term counted from its project's approval.
     ...invoices.map((invoice) => {
       const project = projects.find((row) => row._id.equals(invoice.projectId));
-      const used = project
-        ? countWorkingDaysInclusive(
-            toIsoDate(project.approvalDate),
-            toIsoDate(invoice.invoiceDate),
-            exceptions,
-          )
-        : 0;
+      // The term is agreement № 1's only (2026-11-29).
+      const counted = invoiceTermApplies(invoice.agreementNumber ?? null);
+      const used =
+        counted && project
+          ? countWorkingDaysInclusive(
+              toIsoDate(project.approvalDate),
+              toIsoDate(invoice.invoiceDate),
+              exceptions,
+            )
+          : 0;
       return event('INVOICE', invoice.invoiceDate, {
         number: invoice.invoiceNumber,
         documentId: String(invoice._id),
         scanName: null,
         cancelled: !!invoice.cancellation,
         createdAt: invoice.createdAt,
-        norm: INVOICE_DEADLINE_DAYS,
+        norm: counted ? INVOICE_DEADLINE_DAYS : null,
         overdueBy: Math.max(0, used - INVOICE_DEADLINE_DAYS),
       });
     }),

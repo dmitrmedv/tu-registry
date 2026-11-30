@@ -59,33 +59,38 @@ export function EditApplicationPage() {
   return (
     <section className={pageStyles.centered}>
       <h1>Редагування заяви {app.regNumber}</h1>
-      <div className={pageStyles.withSide}>
-        <div className={pageStyles.side}>
+      <EditApplicationForm
+        // A new version (after a conflict reload) rebuilds the form from fresh data.
+        key={app.version}
+        app={app}
+        canEditRegistration={canEditRegistration(app, user)}
+        canChangeDepartment={canChangeDepartment(app, user)}
+        cancelTo={cardPath}
+        scanChanged={scanChange.changed}
+        applyScan={scanChange.apply}
+        onReload={() => application.refetch()}
+        onSaved={({ fields }) => {
+          notifySuccess(
+            fields ? 'Зміни збережено' : scanChangeMessage(scanChange.change, app.scan !== null),
+          );
+          navigate(cardPath, { replace: true, state });
+        }}
+        scan={
           <ScanPanel
-            title="Скан пакета документів"
+            // Whether a scan is there once saved: the stored one kept, or a new one chosen.
+            title={
+              scanChange.change.kind === 'replace' ||
+              (app.scan && scanChange.change.kind === 'keep')
+                ? 'Скан додано'
+                : 'Додати скан заяви'
+            }
             scan={app.scan}
             scanChange={scanChange}
             onView={() => openScan(app.id, app.scan!.name)}
+            wordy
           />
-        </div>
-        <EditApplicationForm
-          // A new version (after a conflict reload) rebuilds the form from fresh data.
-          key={app.version}
-          app={app}
-          canEditRegistration={canEditRegistration(app, user)}
-          canChangeDepartment={canChangeDepartment(app, user)}
-          cancelTo={cardPath}
-          scanChanged={scanChange.changed}
-          applyScan={scanChange.apply}
-          onReload={() => application.refetch()}
-          onSaved={({ fields }) => {
-            notifySuccess(
-              fields ? 'Зміни збережено' : scanChangeMessage(scanChange.change, app.scan !== null),
-            );
-            navigate(cardPath, { replace: true, state });
-          }}
-        />
-      </div>
+        }
+      />
     </section>
   );
 }

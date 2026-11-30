@@ -54,6 +54,8 @@ type Props<T extends RowData> = {
   onWidthsChange: (widths: ColumnWidths) => void;
   /** Dragging a header onto another one: the page decides the new order. */
   onColumnMove?: (id: string, targetId: string) => void;
+  /** The scrolling box's own class: a page may give it a height so the header stays in view. */
+  scrollClassName?: string;
 };
 
 const features = tableFeatures({ columnSizingFeature, columnResizingFeature });
@@ -78,6 +80,7 @@ export function DataTable<T extends RowData>({
   widths,
   onWidthsChange,
   onColumnMove,
+  scrollClassName,
 }: Props<T>) {
   const columnDefs = useMemo<ColumnDef<typeof features, T>[]>(
     () =>
@@ -153,7 +156,7 @@ export function DataTable<T extends RowData>({
   const lastId = headers.at(-1)?.column.id;
 
   return (
-    <div className={tableStyles.scroll}>
+    <div className={clsx(tableStyles.scroll, scrollClassName)}>
       <table
         className={clsx(tableStyles.table, styles.table)}
         // The last column takes whatever room is left, so the table always fills its box.

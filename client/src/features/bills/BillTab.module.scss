@@ -1,0 +1,152 @@
+// The bill straight on the tab: a table of its works (2026-11-25).
+.document {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-2);
+}
+
+.cancelled .badge {
+  align-self: flex-start;
+}
+
+.footer {
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+
+// «1 з 2» before ‹ ›.
+.position {
+  align-self: center;
+  margin-right: var(--space-1);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+// The agreement, the contract, the entry; the table of works; the totals; the buttons.
+.view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+
+  // Sums to the right, as in a ledger; above the table's own left alignment.
+  .num {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+}
+
+.summary {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.work {
+  min-width: 12rem;
+  overflow-wrap: anywhere;
+}
+
+// The bill's date under its number, «немає в розрахунку» under the work.
+.sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+// A tripartite agreement's payer, under the heading (2026-11-29).
+.payer {
+  margin: 0;
+  font-weight: 600;
+}
+
+// A cell that opens its scan (2026-11-26): bold, #759ae0, no underline or icon; without a scan it is
+// plain text.
+.scanCell {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #759ae0;
+  font: inherit;
+  font-weight: 700;
+  text-align: inherit;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+// A line's scan in the edit dialog: its name, then open, add or replace, remove.
+.lineScan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.lineScanName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.scanActions {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+// Under the sums' column, at most 360px wide.
+.totals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  max-width: 360px;
+  margin: 0 0 0 auto;
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+.grandTotal {
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.paid {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--color-border);
+
+  dd {
+    color: var(--color-success);
+  }
+}
+
+.left dd {
+  color: var(--color-danger);
+}

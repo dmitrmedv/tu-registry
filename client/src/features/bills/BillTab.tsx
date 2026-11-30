@@ -1,0 +1,336 @@
+import {
+  type ApplicationDto,
+  type BillDto,
+  type BillLineDto,
+  formatHryvnias,
+  fromKopecks,
+  toKopecks,
+} from '@tu-registry/shared';
+import clsx from 'clsx';
+import { type ReactNode, useState } from 'react';
+import { canDeleteDocument, canManageDocuments, canRestoreDocument } from '@/features/applications';
+import { useCurrentUser } from '@/features/auth';
+import {
+  CancelDocumentDialog,
+  CancellationNote,
+  documentStyles as styles,
+} from '@/features/documents';
+import { toApiError } from '@/shared/api/apiError';
+import { formatCalendarDate } from '@/shared/lib/format';
+import { notifyError, notifySuccess } from '@/shared/lib/notify';
+import {
+  Badge,
+  CardFooter,
+  ConfirmDialog,
+  IconButton,
+  LoadFailed,
+  Spinner,
+  Table,
+} from '@/shared/ui';
+import { BillDialog } from './BillDialog';
+import { ScanCell } from './LineScan';
+import { billTitle } from './billForm';
+import tabStyles from './BillTab.module.scss';
+import { useBills, useCancelBill, useDeleteBill, useRestoreBill } from './queries';
+
+type DialogState =
+  | { kind: 'none' }
+  | { kind: 'create' }
+  | { kind: 'edit'; bill: BillDto }
+  | { kind: 'cancel'; bill: BillDto }
+  | { kind: 'delete'; bill: BillDto };
+
+/** «№ 1111 від 23.11.26»: the bill's number and date, short. */
+function billText(line: BillLineDto) {
+  const date = line.billDate && formatCalendarDate(line.billDate).replace(/\.\d{2}(\d{2})$/, '.$1');
+  if (line.billNumber && date) return `№ ${line.billNumber} від ${date}`;
+  if (line.billNumber) return `№ ${line.billNumber}`;
+  return date ? `від ${date}` : 'скан';
+}
+
+/** What a line's payment amounts to: nothing, part of its sum with VAT, all of it. */
+function paymentStatus(line: BillLineDto) {
+  if (line.paidAmount === null || line.paidAmount === 0) {
+    return <Badge>Не сплачено</Badge>;
+  }
+  if (line.amount !== null && toKopecks(line.paidAmount) < toKopecks(line.amount)) {
+    return <Badge tone="info">Частково</Badge>;
+  }
+  return <Badge tone="success">Сплачено</Badge>;
+}
+
+/**
+ * One bill as a table (2026-11-25): a row per work — the bill's number and date, the sum with VAT,
+ * what was paid and when, the payment's status, the scan; the totals with paid and left below.
+ */
+function BillView({
+  app,
+  bill,
+  footer,
+}: {
+  app: ApplicationDto;
+  bill: BillDto;
+  footer: ReactNode;
+}) {
+  const paid = bill.lines.reduce((sum, line) => sum + toKopecks(line.paidAmount ?? 0), 0);
+  const left = toKopecks(bill.totals.total) - paid;
+  return (
+    <div className={tabStyles.view}>
+      <h3 className={tabStyles.summary}>
+        {bill.invoiceId === null
+          ? `Стандартне приєднання, договір № ${bill.contractNumber ?? '—'}`
+          : `Додаткова угода ${bill.agreementNumber === null ? '—' : `№ ${bill.agreementNumber}`}`}
+      </h3>
+      {/* A tripartite agreement's bill goes to its payer (2026-11-29). */}
+      {bill.payer && <p className={tabStyles.payer}>Платник: {bill.payer}</p>}
+      {bill.cancellation && <CancellationNote cancellation={bill.cancellation} />}
+      {bill.lines.length === 0 ? (
+        <p className={styles.muted}>У розрахунку немає робіт.</p>
+      ) : (
+        <Table caption={`Роботи рахунку ${billTitle(bill)}`}>
+          <thead>
+            <tr>
+              <th>Робота</th>
+              <th>Рахунок</th>
+              <th className={tabStyles.num}>Сума з ПДВ</th>
+              <th className={tabStyles.num}>Сплачено</th>
+              <th>Дата оплати</th>
+              <th>Статус</th>
+            </tr>
+          </thead>
+          <tbody>
+            {bill.lines.map((line) => (
+              <tr key={line.key} aria-label={line.name}>
+                <td className={tabStyles.work}>
+                  {line.name}
+                  {line.amount === null && (
+                    <span className={tabStyles.sub}>немає в розрахунку</span>
+                  )}
+                </td>
+                <td>
+                  {line.billNumber || line.billDate || line.scan ? (
+                    <ScanCell app={app} bill={bill} line={line} kind="scan">
+                      {billText(line)}
+                    </ScanCell>
+                  ) : (
+                    <span className={tabStyles.muted}>не виставлено</span>
+                  )}
+                </td>
+                <td className={tabStyles.num}>
+                  {line.amount === null ? '—' : formatHryvnias(line.amount)}
+                </td>
+                <td className={tabStyles.num}>
+                  {line.paidAmount === null && !line.receipt ? (
+                    '—'
+                  ) : (
+                    <ScanCell app={app} bill={bill} line={line} kind="receipt">
+                      {line.paidAmount === null ? '—' : formatHryvnias(line.paidAmount)}
+                    </ScanCell>
+                  )}
+                </td>
+                {/* Plain text (2026-11-26): the sum paid opens the receipt. */}
+                <td>{line.paidDate ? formatCalendarDate(line.paidDate) : '—'}</td>
+                <td>{paymentStatus(line)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+      <dl className={tabStyles.totals}>
+        <div className={tabStyles.grandTotal}>
+          <dt>Загальна вартість:</dt>
+          <dd>{formatHryvnias(bill.totals.total)}</dd>
+        </div>
+        <div className={tabStyles.paid}>
+          <dt>Сплачено:</dt>
+          <dd>{formatHryvnias(fromKopecks(paid))}</dd>
+        </div>
+        {/* Paid exactly: no remainder line (2026-11-27). */}
+        {left !== 0 && (
+          <div className={left > 0 ? tabStyles.left : undefined}>
+            <dt>{left < 0 ? 'Переплата:' : 'Залишок:'}</dt>
+            <dd>{formatHryvnias(fromKopecks(Math.abs(left)))}</dd>
+          </div>
+        )}
+      </dl>
+      {footer}
+    </div>
+  );
+}
+
+/**
+ * The «Рахунок» tab of the card: one bill at a time, ‹ › page through all of them in the order
+ * made; ＋ adds another (one valid per additional agreement, the server checks).
+ */
+export function BillTab({ app }: { app: ApplicationDto }) {
+  const user = useCurrentUser();
+  const list = useBills(app.id);
+  const cancel = useCancelBill(app.id);
+  const restore = useRestoreBill(app.id);
+  const remove = useDeleteBill(app.id);
+  const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
+  const [shownId, setShownId] = useState<string | null>(null);
+  const close = () => setDialog({ kind: 'none' });
+  const manage = canManageDocuments(app, user);
+
+  if (list.isPending) return <Spinner label="Завантаження рахунків…" />;
+  if (list.isError) return <LoadFailed error={list.error} onRetry={() => list.refetch()} />;
+
+  const bills = list.data;
+  // The bill paged to; the latest valid one (or the latest) until the user pages.
+  const shown =
+    bills.find((bill) => bill.id === shownId) ??
+    bills.findLast((bill) => !bill.cancellation) ??
+    bills.at(-1);
+  const position = shown ? bills.indexOf(shown) : -1;
+  const addButton = manage && (
+    <IconButton icon="plus" label="Додати рахунок" onClick={() => setDialog({ kind: 'create' })} />
+  );
+
+  return (
+    <>
+      {shown ? (
+        <section
+          aria-label={`Рахунок ${billTitle(shown)}`}
+          className={clsx(tabStyles.document, shown.cancellation && tabStyles.cancelled)}
+        >
+          {shown.cancellation && (
+            <span className={tabStyles.badge}>
+              <Badge tone="danger">Скасовано</Badge>
+            </span>
+          )}
+          <BillView
+            app={app}
+            bill={shown}
+            footer={
+              <div className={clsx(styles.frameFooter, tabStyles.footer)}>
+                <div className={styles.frameFooterEnd}>
+                  {bills.length > 1 && (
+                    <div className={styles.frameActions}>
+                      <span className={tabStyles.position}>
+                        {position + 1} з {bills.length}
+                      </span>
+                      <IconButton
+                        icon="chevronLeft"
+                        label="Попередній рахунок"
+                        disabled={position === 0}
+                        onClick={() => setShownId(bills[position - 1]!.id)}
+                      />
+                      <IconButton
+                        icon="chevronRight"
+                        label="Наступний рахунок"
+                        disabled={position === bills.length - 1}
+                        onClick={() => setShownId(bills[position + 1]!.id)}
+                      />
+                    </div>
+                  )}
+                  <div className={styles.frameActions}>
+                    {addButton}
+                    {manage && !shown.cancellation && (
+                      <>
+                        <IconButton
+                          icon="pencil"
+                          label="Редагувати"
+                          onClick={() => setDialog({ kind: 'edit', bill: shown })}
+                        />
+                        <IconButton
+                          icon="ban"
+                          label="Скасувати"
+                          tone="danger"
+                          onClick={() => setDialog({ kind: 'cancel', bill: shown })}
+                        />
+                      </>
+                    )}
+                    {shown.cancellation && canRestoreDocument(app, user) && (
+                      <IconButton
+                        icon="restore"
+                        label="Відновити"
+                        loading={restore.isPending}
+                        onClick={async () => {
+                          try {
+                            await restore.mutateAsync({ id: shown.id, version: shown.version });
+                            notifySuccess(`Рахунок ${billTitle(shown)} відновлено`);
+                          } catch (e) {
+                            notifyError(toApiError(e).message);
+                          }
+                        }}
+                      />
+                    )}
+                    {canDeleteDocument(app, user) && (
+                      <IconButton
+                        icon="trash"
+                        label="Видалити"
+                        tone="danger"
+                        onClick={() => setDialog({ kind: 'delete', bill: shown })}
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+            }
+          />
+        </section>
+      ) : (
+        <>
+          <p className={styles.muted}>Рахунків ще немає.</p>
+          <CardFooter actions={addButton} />
+        </>
+      )}
+
+      {(dialog.kind === 'create' || dialog.kind === 'edit') && (
+        <BillDialog
+          app={app}
+          // The bill as it is now: a scan changed in the dialog bumps its version.
+          bill={
+            dialog.kind === 'edit'
+              ? (bills.find((bill) => bill.id === dialog.bill.id) ?? dialog.bill)
+              : undefined
+          }
+          onClose={close}
+          onSaved={(saved) => {
+            notifySuccess(
+              `Рахунок ${billTitle(saved)} ${dialog.kind === 'edit' ? 'збережено' : 'додано'}`,
+            );
+            setShownId(saved.id);
+            close();
+          }}
+        />
+      )}
+      {dialog.kind === 'delete' && (
+        <ConfirmDialog
+          open
+          danger
+          title={`Видалити рахунок ${billTitle(dialog.bill)}?`}
+          confirmLabel="Видалити"
+          loading={remove.isPending}
+          onCancel={close}
+          onConfirm={async () => {
+            const { bill } = dialog;
+            try {
+              await remove.mutateAsync({ id: bill.id, version: bill.version });
+              close();
+              setShownId(null);
+              notifySuccess(`Рахунок ${billTitle(bill)} видалено`);
+            } catch (e) {
+              notifyError(toApiError(e).message);
+            }
+          }}
+        >
+          <p>Рахунок і його скани буде видалено назавжди. Цю дію не можна скасувати.</p>
+        </ConfirmDialog>
+      )}
+      {dialog.kind === 'cancel' && (
+        <CancelDocumentDialog
+          title={`Скасувати рахунок ${billTitle(dialog.bill)}?`}
+          onClose={close}
+          onConfirm={(reason) =>
+            cancel.mutateAsync({
+              id: dialog.bill.id,
+              input: { reason, version: dialog.bill.version },
+            })
+          }
+        />
+      )}
+    </>
+  );
+}

@@ -24,12 +24,14 @@ import {
   ChooseModuleDialog,
   useModulePresence,
 } from '@/features/cardModules';
+import { useContracts } from '@/features/contracts';
 import { useDepartments } from '@/features/departments';
 import { ScanButton } from '@/features/documents';
 import { ProcessingSection } from '@/features/processing';
 import { useTechnicalConditions } from '@/features/technicalConditions';
 import { toApiError } from '@/shared/api/apiError';
 import { useHeightVariable } from '@/shared/hooks/useHeightVariable';
+import { formatCalendarDate } from '@/shared/lib/format';
 import { CONNECTION_TYPE_TITLES, formatObjectCategory } from '@/shared/lib/labels';
 import {
   Badge,
@@ -74,6 +76,11 @@ export function ApplicationPage() {
   const connection = useTechnicalConditions(id).data?.find(
     (tu) => !tu.cancellation,
   )?.connectionType;
+  // Above it, the latest contract in force (2026-11-26): «Договір № 5994 від 10.11.2025».
+  const contract = useContracts(id)
+    .data?.filter((item) => !item.cancellation)
+    .sort((a, b) => a.contractDate.localeCompare(b.contractDate))
+    .at(-1);
   const { nameOf } = useDepartments();
   const headerRef = useHeightVariable<HTMLElement>('--card-header-height');
   const [dialog, setDialog] = useState<
@@ -152,7 +159,17 @@ export function ApplicationPage() {
           <p>{nameOf(app.department)} управління</p>
           <p>{lowerFirst(formatObjectCategory(app.objectCategory, app.objectCategoryOther))}</p>
         </div>
-        {connection && <p className={styles.connection}>{CONNECTION_TYPE_TITLES[connection]}</p>}
+        {(contract || connection) && (
+          <div className={styles.connection}>
+            {contract && (
+              // In the connection's own font (2026-11-26).
+              <p>
+                Договір № {contract.contractNumber} від {formatCalendarDate(contract.contractDate)}
+              </p>
+            )}
+            {connection && <p>{CONNECTION_TYPE_TITLES[connection]}</p>}
+          </div>
+        )}
         {canManageDocuments(app, user) && (
           <Button className={styles.addModule} onClick={() => setDialog('module')}>
             Додати модуль
@@ -178,6 +195,7 @@ export function ApplicationPage() {
           selected={selected}
           onSelect={selectTab}
           panelClassName={styles.tabPanel}
+          listClassName={styles.tabList}
         >
           {SelectedTab ? (
             <SelectedTab key={selected} app={app} />

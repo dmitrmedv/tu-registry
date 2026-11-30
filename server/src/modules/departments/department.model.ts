@@ -1,5 +1,6 @@
 import { DEPARTMENT_CODE_MAX, DEPARTMENT_NAME_MAX } from '@tu-registry/shared';
 import { type InferSchemaType, Schema, model } from 'mongoose';
+import { signerSchema } from '../documents/signer.schema';
 
 /**
  * A regional department (stage 14.2). The string id is what users and applications store:
@@ -13,6 +14,8 @@ const departmentSchema = new Schema(
     code: { type: Number, required: true, min: 1, max: DEPARTMENT_CODE_MAX },
     // Archived: kept with its users and applications, but nothing new goes into it.
     archived: { type: Boolean, default: false },
+    // Who signs its additional agreements (2026-11-27); none until an admin sets it.
+    signer: { type: signerSchema, default: undefined },
   },
   { timestamps: true, versionKey: false },
 );

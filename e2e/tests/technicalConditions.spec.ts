@@ -79,12 +79,13 @@ test('technical conditions after a response: one valid set, replaced only after 
   // Both modules with documents are there and cannot be added again; «Договір», «Проєкт» and «Рахунок» are still empty.
   await page.getByRole('button', { name: 'Додати модуль' }).click();
   const modules = page.getByRole('dialog', { name: 'Додати модуль' }).getByRole('list');
-  await expect(modules.getByRole('button')).toHaveCount(5);
+  await expect(modules.getByRole('button')).toHaveCount(6);
   await expect(modules.getByRole('button', { name: 'Відповідь' })).toBeDisabled();
   await expect(modules.getByRole('button', { name: 'Технічні умови' })).toBeDisabled();
   await expect(modules.getByRole('button', { name: 'Договір' })).toBeEnabled();
   await expect(modules.getByRole('button', { name: 'Проєкт' })).toBeEnabled();
-  await expect(modules.getByRole('button', { name: 'Рахунок' })).toBeEnabled();
+  await expect(modules.getByRole('button', { name: 'Розрахунок', exact: true })).toBeEnabled();
+  await expect(modules.getByRole('button', { name: 'Рахунок', exact: true })).toBeEnabled();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   // The response stays in its tab, with its documents.

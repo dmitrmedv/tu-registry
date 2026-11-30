@@ -17,6 +17,9 @@
     "db:stop": "tsx src/scripts/devMongo.ts stop",
     "db:status": "tsx src/scripts/devMongo.ts status",
     "db:demo": "tsx --env-file=.env src/scripts/demoData.ts",
+    "db:import": "tsx --env-file=.env src/scripts/importRegister.ts",
+    "db:import-tu-payments": "tsx --env-file=.env src/scripts/importTuPayments.ts",
+    "db:import-bills": "tsx --env-file=.env src/scripts/importBills.ts",
     "e2e:server": "tsx src/scripts/e2eServer.ts"
   },
   "dependencies": {
@@ -40,6 +43,7 @@
     "@types/multer": "^2.3.0",
     "@types/node": "^22.20.5",
     "@types/supertest": "^7.2.1",
+    "exceljs": "4.4.0",
     "mongodb-memory-server": "^11.3.0",
     "pino-pretty": "^13.2.0",
     "supertest": "^7.3.2",

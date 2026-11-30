@@ -242,6 +242,41 @@ describe('technical conditions of an application', () => {
     expect(await TechnicalConditions.countDocuments()).toBe(0);
   });
 
+  it('needs no gas flow, pressure or point for a reconstruction, on the whole set', async () => {
+    expect((await add({ gasFlow: '' })).body.error.details.fieldErrors).toEqual({
+      gasFlow: ['Вкажіть витрати газу'],
+    });
+    const { body: tu } = await add({
+      connectionType: 'RECONSTRUCTION',
+      gasFlow: '',
+      gasPressure: null,
+      connectionPoint: undefined,
+    });
+    expect(tu).toMatchObject({
+      connectionType: 'RECONSTRUCTION',
+      gasFlow: null,
+      gasPressure: null,
+      connectionPoint: null,
+    });
+
+    // Another type needs them: given with it, or refused.
+    const refused = await patch(tu.id, { version: 1, connectionType: 'STANDARD', gasFlow: 2 });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.details.fieldErrors).toEqual({
+      gasPressure: ['Оберіть тиск газу'],
+      connectionPoint: ['Оберіть точку приєднання'],
+    });
+    const standard = await patch(tu.id, {
+      version: 1,
+      connectionType: 'STANDARD',
+      gasFlow: 2,
+      gasPressure: 'LOW',
+      connectionPoint: 'UNDERGROUND',
+    });
+    expect(standard.body).toMatchObject({ connectionType: 'STANDARD', gasFlow: 2, version: 2 });
+    expect((await patch(tu.id, { version: 2, gasFlow: null })).status).toBe(400);
+  });
+
   it('edits with the version seen, keeps a deactivated engineer, audits what changed', async () => {
     const { body: tu } = await add();
     await request(app)
@@ -336,7 +371,7 @@ describe('technical conditions of an application', () => {
   });
 
   it('is deleted for good by an admin only, with its payment and every scan', async () => {
-    const { body: tu } = await add();
+    const { body: tu } = await add({ connectionType: 'NON_STANDARD' });
     const attach = (path: string) =>
       request(app)
         .put(url(`/${tu.id}${path}`))

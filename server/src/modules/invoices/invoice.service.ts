@@ -7,6 +7,7 @@ import {
   EARTHWORKS_CONNECTION_POINT,
   INVOICE_NO_NUMBER,
   INVOICE_DEADLINE_DAYS,
+  invoiceTermApplies,
   type InvoiceDto,
   invoiceTotals,
   type InvoiceWorkGroup,
@@ -28,6 +29,7 @@ import type { ScanRecord } from '../documents/document.dto';
 import { assertDocumentDate, fieldError, regNumberOf } from '../documents/document.rules';
 import { Project } from '../projects/project.model';
 import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
+import { recomputeProcessing } from '../processing/processing.summary';
 import { deleteStoredFile } from '../scans/scan.storage';
 import { findUserSummaries } from '../users/user.service';
 import { Invoice } from './invoice.model';
@@ -154,7 +156,9 @@ async function toDtos(app: ApplicationDocument, rows: InvoiceRecord[]): Promise<
     const invoiceDate = toIsoDate(row.invoiceDate);
     // A project deleted since: its date is unknown, so is the term.
     const approval = approvals.get(String(row.projectId));
-    const workingDays = approval ? countWorkingDaysInclusive(approval, invoiceDate, exceptions) : 0;
+    const counted = invoiceTermApplies(row.agreementNumber ?? null);
+    const workingDays =
+      counted && approval ? countWorkingDaysInclusive(approval, invoiceDate, exceptions) : null;
     return {
       id: String(row._id),
       applicationId: String(row.applicationId),
@@ -166,7 +170,7 @@ async function toDtos(app: ApplicationDocument, rows: InvoiceRecord[]): Promise<
       works,
       totals: invoiceTotals(works),
       workingDays,
-      overdueBy: Math.max(0, workingDays - INVOICE_DEADLINE_DAYS),
+      overdueBy: Math.max(0, (workingDays ?? 0) - INVOICE_DEADLINE_DAYS),
       basis: fileDto(row.basis),
       cancellation: row.cancellation
         ? {
@@ -361,6 +365,8 @@ export async function updateInvoice(
     context,
     { changes },
   );
+  // Its works are the sums of its bill: the stage follows them (2026-11-26).
+  await recomputeProcessing(app._id);
   return invoiceDto(app, id);
 }
 
@@ -383,6 +389,8 @@ export async function cancelInvoice(
   );
   if (matchedCount === 0) throw invoiceConflict();
   await auditInvoice('INVOICE_CANCELLED', actor, app, invoice, context);
+  // Its works are the sums of its bill: the stage follows them (2026-11-26).
+  await recomputeProcessing(app._id);
   return invoiceDto(app, id);
 }
 
@@ -404,6 +412,8 @@ export async function restoreInvoice(
   );
   if (matchedCount === 0) throw invoiceConflict();
   await auditInvoice('INVOICE_RESTORED', actor, app, invoice, context);
+  // Its works are the sums of its bill: the stage follows them (2026-11-26).
+  await recomputeProcessing(app._id);
   return invoiceDto(app, id);
 }
 
@@ -427,4 +437,5 @@ export async function deleteInvoice(
   await Promise.all(
     invoiceFiles([invoice]).map(({ fileId, type }) => deleteStoredFile(fileId, type)),
   );
+  await recomputeProcessing(app._id);
 }

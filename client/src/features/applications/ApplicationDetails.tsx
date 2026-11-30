@@ -42,11 +42,26 @@ export function ApplicationDetails({ app }: { app: ApplicationDto }) {
         <DataList labels="fixed">
           <DataRow label="Замовник">{app.customer}</DataRow>
           <DataRow label="Представник замовника">{app.customerRepresentative}</DataRow>
-          <DataRow label="Телефон">
-            <a href={`tel:${app.phone}`}>{formatPhone(app.phone)}</a>
+          {/* The main one first, the others after it, one per line (2026-11-26). */}
+          <DataRow label={app.extraPhones.length > 0 ? 'Телефони' : 'Телефон'}>
+            <span className={styles.contactList}>
+              {[app.phone, ...app.extraPhones].map((phone) => (
+                <a key={phone} href={`tel:${phone}`}>
+                  {formatPhone(phone)}
+                </a>
+              ))}
+            </span>
           </DataRow>
           <DataRow label="Email">
-            {app.email && <a href={`mailto:${app.email}`}>{app.email}</a>}
+            {(app.email || app.extraEmails.length > 0) && (
+              <span className={styles.contactList}>
+                {[...(app.email ? [app.email] : []), ...app.extraEmails].map((email) => (
+                  <a key={email} href={`mailto:${email}`}>
+                    {email}
+                  </a>
+                ))}
+              </span>
+            )}
           </DataRow>
         </DataList>
       </div>

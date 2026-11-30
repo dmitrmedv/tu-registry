@@ -11,8 +11,10 @@ test('filters and the result bar stay under the header; paging starts from the t
 
   await page.goto('/');
   const table = page.getByRole('table', { name: 'Реєстр заяв' });
+  // The table scrolls in its own box under the filters (2026-11-26).
+  const box = table.locator('xpath=..');
   await table.getByRole('row').last().scrollIntoViewIfNeeded();
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  expect(await box.evaluate((element) => element.scrollTop)).toBeGreaterThan(300);
 
   // Right under the header, not scrolled away and not hidden behind it.
   const header = await page.getByRole('banner').boundingBox();
@@ -20,10 +22,15 @@ test('filters and the result bar stay under the header; paging starts from the t
   expect(filters!.y).toBeGreaterThanOrEqual(header!.y + header!.height - 1);
   expect(filters!.y).toBeLessThan(header!.y + header!.height + 20);
   await expect(page.getByRole('status').filter({ hasText: /^Знайдено: \d+$/ })).toBeInViewport();
+  // The table's header stays in view, right under the result bar.
+  const columnHeader = table.getByRole('columnheader').first();
+  await expect(columnHeader).toBeInViewport();
+  expect((await columnHeader.boundingBox())!.y).toBeGreaterThan(filters!.y + filters!.height);
 
   await page.getByRole('button', { name: 'Наступна сторінка' }).click();
   await expect(page.getByText(/^Сторінка 2 з \d+$/)).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(await box.evaluate((element) => element.scrollTop)).toBe(0);
 });
 
 test('sorts by any column in Ukrainian alphabetical order', async ({ page }) => {

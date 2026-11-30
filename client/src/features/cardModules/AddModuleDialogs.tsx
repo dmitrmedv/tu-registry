@@ -1,4 +1,6 @@
 import { type ApplicationDto, invoiceNumberText } from '@tu-registry/shared';
+import { BillDialog } from '@/features/bills';
+import { billTitle } from '@/features/bills/billForm';
 import { InvoiceDialog } from '@/features/invoices';
 import { ProjectDialog } from '@/features/projects';
 import { ResponseDialog } from '@/features/responses';
@@ -48,6 +50,16 @@ export function AddInvoiceDialog({ app, onClose, onAdded }: AddDialogProps) {
       app={app}
       onClose={onClose}
       onSaved={(saved) => onAdded(`Розрахунок ${invoiceNumberText(saved.invoiceNumber)} додано`)}
+    />
+  );
+}
+
+export function AddBillDialog({ app, onClose, onAdded }: AddDialogProps) {
+  return (
+    <BillDialog
+      app={app}
+      onClose={onClose}
+      onSaved={(saved) => onAdded(`Рахунок ${billTitle(saved)} додано`)}
     />
   );
 }

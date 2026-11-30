@@ -24,10 +24,12 @@ const technicalConditionsSchema = new Schema(
     // As it was when chosen: renaming or deactivating the engineer changes no history.
     engineerName: { type: String, required: true },
     // m³/h.
-    gasFlow: { type: Number, required: true, min: 0.001, max: GAS_FLOW_MAX },
+    // Gas flow, pressure and point may be null for a reconstruction (2026-11-26); the schemas in
+    // packages/shared and the service require them for the other connection types.
+    gasFlow: { type: Number, default: null, min: 0.001, max: GAS_FLOW_MAX },
     connectionType: { type: String, enum: CONNECTION_TYPES, required: true },
-    gasPressure: { type: String, enum: GAS_PRESSURES, required: true },
-    connectionPoint: { type: String, enum: CONNECTION_POINTS, required: true },
+    gasPressure: { type: String, enum: GAS_PRESSURES, default: null },
+    connectionPoint: { type: String, enum: CONNECTION_POINTS, default: null },
     // «Замовник за ТУ», «Адреса за ТУ»: as written in the conditions (stage 19).
     customer: { type: String, required: true, trim: true, maxlength: TU_CUSTOMER_MAX },
     address: { type: String, required: true, trim: true, maxlength: TU_ADDRESS_MAX },

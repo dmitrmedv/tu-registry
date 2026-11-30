@@ -11,14 +11,14 @@ test('registers an application under the next number and finds it in the registr
 
   await page.getByLabel('Замовник', { exact: true }).fill(customer);
   await page.getByLabel('Телефон').fill('067 123 45 67');
-  await page.getByLabel('Населений пункт').fill('м. Київ');
-  await page.getByLabel('Адреса обʼєкта').fill('вул. Тестова, 1');
+  await page.getByLabel('Адреса', { exact: true }).fill('м. Київ, вул. Тестова, 1');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
   await page.getByRole('radio', { name: 'Побутовий', exact: true }).check();
-  await page.getByRole('radio', { name: 'Житловий будинок' }).check();
-  await page.getByLabel('Коментар (необовʼязково)').fill('Подано особисто');
-  await page.getByRole('button', { name: 'Зареєструвати заяву' }).click();
+  await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Житловий будинок' });
+  await page.getByRole('button', { name: 'Коментар' }).click();
+  await page.getByLabel('Коментар', { exact: true }).fill('Подано особисто');
+  await page.getByRole('button', { name: 'Внести заяву' }).click();
 
   // The registry opens with a notification of the number (agreed 2026-11-18).
   const result = page.getByText('Заяву зареєстровано:');
@@ -49,14 +49,13 @@ test('enters a back-dated application under the number typed by hand', async ({ 
 
   await page.getByLabel('Замовник', { exact: true }).fill(uniqueName('ТОВ Архів'));
   await page.getByLabel('Телефон').fill('+380 50 111 22 33');
-  await page.getByLabel('Населений пункт').fill('м. Одеса');
-  await page.getByLabel('Адреса обʼєкта').fill('вул. Архівна, 7');
+  await page.getByLabel('Адреса', { exact: true }).fill('м. Одеса, вул. Архівна, 7');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
   await page.getByRole('radio', { name: 'Непобутовий' }).check();
-  await page.getByRole('radio', { name: 'Інше' }).check();
+  await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Інше' });
   await page.getByLabel('Уточніть категорію').fill('Котельня');
-  await page.getByLabel('Ручне встановлення дати та номера реєстрації').check();
+  await page.getByRole('button', { name: 'Ручне встановлення дати' }).click();
   await page.getByLabel('Дата реєстрації').fill('2024-05-10');
   await page.getByLabel('Порядковий номер').fill('14');
 
@@ -79,16 +78,15 @@ test('registers an application with a scan of the documents and opens it from th
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << >>\n%%EOF\n'),
   });
-  await expect(page.getByText('Скан додано')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Скан додано' })).toBeVisible();
   await page.getByLabel('Замовник', { exact: true }).fill(customer);
   await page.getByLabel('Телефон').fill('067 123 45 67');
-  await page.getByLabel('Населений пункт').fill('м. Київ');
-  await page.getByLabel('Адреса обʼєкта').fill('вул. Сканова, 1');
+  await page.getByLabel('Адреса', { exact: true }).fill('м. Київ, вул. Сканова, 1');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
   await page.getByRole('radio', { name: 'Побутовий', exact: true }).check();
-  await page.getByRole('radio', { name: 'Квартира' }).check();
-  await page.getByRole('button', { name: 'Зареєструвати заяву' }).click();
+  await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Квартира' });
+  await page.getByRole('button', { name: 'Внести заяву' }).click();
 
   await expect(page.getByText(/^Заяву зареєстровано: .+\. Скан додано\.$/)).toBeVisible();
 

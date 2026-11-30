@@ -10,7 +10,7 @@ import {
 } from '@tu-registry/shared';
 import type { FieldPath, UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
-import { formatAmountInput } from '@/features/tuPayments';
+import { formatAmountInput } from '@/shared/lib/format';
 import { toApiError } from '@/shared/api/apiError';
 import { notifyError } from '@/shared/lib/notify';
 
@@ -132,16 +132,6 @@ export function toInput(values: FormData): CreateInvoiceData {
       ...values.earthworks.map((work) => ({ ...work, group: 'EARTHWORKS' as const })),
     ],
   };
-}
-
-/** A sum as typed, for the running total; 0 until it is one. */
-export function typedAmount(typed: unknown) {
-  const value = Number(
-    String(typed ?? '')
-      .replace(/\s/g, '')
-      .replace(',', '.'),
-  );
-  return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
 /** The server's refusal next to its fields, or above the form. */

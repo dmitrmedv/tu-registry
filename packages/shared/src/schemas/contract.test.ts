@@ -2,22 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { formatContractNumber, parseContractNumber, saveContractSchema } from './contract';
 
 describe('contract number', () => {
-  it('writes the sequence, the department code and «Р» for a reconstruction', () => {
-    expect(formatContractNumber(125, 15, false)).toBe('125-15');
-    expect(formatContractNumber(126, 15, true)).toBe('126-15-Р');
+  it('writes the sequence and «Р» for a reconstruction, without the department code', () => {
+    expect(formatContractNumber(125, false)).toBe('125');
+    expect(formatContractNumber(126, true)).toBe('126-Р');
   });
 
   it('reads back numbers in our format only', () => {
-    expect(parseContractNumber(' 126-15-Р ')).toEqual({
-      sequence: 126,
-      departmentCode: 15,
-      reconstruction: true,
-    });
-    expect(parseContractNumber('125-15')).toEqual({
-      sequence: 125,
-      departmentCode: 15,
-      reconstruction: false,
-    });
+    expect(parseContractNumber(' 126-Р ')).toEqual({ sequence: 126, reconstruction: true });
+    expect(parseContractNumber('6513')).toEqual({ sequence: 6513, reconstruction: false });
+    // The old format with the department code is no longer ours.
+    expect(parseContractNumber('125-15')).toBeNull();
     expect(parseContractNumber('125/15')).toBeNull();
     expect(parseContractNumber('Д-7')).toBeNull();
   });
@@ -41,6 +35,7 @@ describe('saveContractSchema', () => {
       signedDate: null,
       representative: null,
       comment: null,
+      connectionCost: null,
     });
   });
 

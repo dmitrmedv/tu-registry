@@ -154,6 +154,7 @@ export function RegistryTable({
       getRowId={(row) => row.id}
       widths={widths}
       onWidthsChange={onWidthsChange}
+      scrollClassName={styles.tableScroll}
       // Only the columns after «№» move, and those ids are RegistryColumn ids.
       onColumnMove={(id, targetId) =>
         onColumnMove(id as RegistryColumn['id'], targetId as RegistryColumn['id'])

@@ -4,6 +4,7 @@ import {
   formatHryvnias,
   EARTHWORKS_CONNECTION_POINT,
   INVOICE_DEADLINE_DAYS,
+  invoiceTermApplies,
   type InvoiceDto,
   type InvoiceFileKind,
   kyivCalendarDate,
@@ -18,7 +19,7 @@ import { documentStyles } from '@/features/documents';
 import { useEstimates } from '@/features/estimates';
 import { useInvoiceTerm, useProjects } from '@/features/projects';
 import { useTechnicalConditions } from '@/features/technicalConditions';
-import { formatAmountInput, tidyAmount } from '@/features/tuPayments';
+import { formatAmountInput, tidyAmount, typedAmount } from '@/shared/lib/format';
 import { formatCalendarDate } from '@/shared/lib/format';
 import { notifySuccess } from '@/shared/lib/notify';
 import { openPdf } from '@/shared/lib/pdf';
@@ -36,7 +37,6 @@ import {
   nextInvoiceNumber,
   showServerError,
   toInput,
-  typedAmount,
   WORK_PLAN_SUGGESTIONS,
 } from './invoiceForm';
 import {
@@ -75,6 +75,7 @@ function dateNote(
   project: ProjectDto | undefined,
   workingDays?: number,
   dayOff?: string,
+  counted = true,
 ) {
   // A day off by the calendar, said in the note's place as soon as it is picked (2026-11-22).
   if (dayOff) return { tone: 'error' as const, text: dayOff };
@@ -85,12 +86,15 @@ function dateNote(
       text: `Раніше дати узгодження проєкту (${formatCalendarDate(project.approvalDate)})`,
     };
   }
+  // A later queue's agreement has no term (2026-11-29).
+  if (!counted) return null;
   return {
     tone:
       workingDays !== undefined && workingDays > INVOICE_DEADLINE_DAYS
         ? ('error' as const)
         : ('ok' as const),
-    text: `Кількість днів з дня узгодження — ${workingDays ?? '…'}`,
+    // With the approval's date: the user need not look it up (asked 2026-11-29).
+    text: `Кількість днів з дня узгодження (${formatCalendarDate(project.approvalDate)}) — ${workingDays ?? '…'}`,
   };
 }
 
@@ -205,14 +209,21 @@ function InvoiceForm({
   ].reduce<number>((sum, work) => sum + Math.round(typedAmount(work.amount) * 100), 0);
   const date = String(typed.invoiceDate ?? '');
   const dateOff = dayOff(date);
+  // The term is agreement № 1's only (2026-11-29); an unreadable number keeps the note.
+  const typedNumber = Number(String(typed.agreementNumber ?? '').trim());
+  const counted = !Number.isInteger(typedNumber) || invoiceTermApplies(typedNumber || 1);
   const term = useInvoiceTerm(
     app.id,
     project?.id,
-    project && !dateOff && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= project.approvalDate
+    counted &&
+      project &&
+      !dateOff &&
+      /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+      date >= project.approvalDate
       ? date
       : undefined,
   );
-  const note = dateNote(date, project, term.data?.workingDays, dateOff);
+  const note = dateNote(date, project, term.data?.workingDays, dateOff, counted);
 
   const save = (values: FormData) => {
     const input = toInput(values);

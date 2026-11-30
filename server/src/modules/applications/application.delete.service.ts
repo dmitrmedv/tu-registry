@@ -7,6 +7,9 @@ import { Contract } from '../contracts/contract.model';
 import { Estimate } from '../estimates/estimate.model';
 import { estimateFiles } from '../estimates/estimate.service';
 import { Invoice } from '../invoices/invoice.model';
+import { Bill } from '../bills/bill.model';
+import { Agreement } from '../agreements/agreement.model';
+import { billFiles, type BillRecord } from '../bills/bill.service';
 import { invoiceFiles } from '../invoices/invoice.service';
 import { Project } from '../projects/project.model';
 import { PROJECT_FILE_FIELDS, type ProjectRecord, projectFiles } from '../projects/project.service';
@@ -24,7 +27,7 @@ import { ApplicationChange } from './applicationChange.model';
 
 /**
  * Admin only (enforced by the route). Removes the application with its change history and
- * its responses, technical conditions, payments, contracts, projects, estimates and invoices (with every file they ever had); the
+ * its responses, technical conditions, payments, contracts, projects, estimates, invoices and bills (with every file they ever had); the
  * number becomes free for manual entry (the automatic counter never goes back). The audit
  * entry keeps the number and date only — customer data does not belong in the audit log.
  */
@@ -50,6 +53,7 @@ export async function deleteApplication(
     .lean<ProjectRecord[]>();
   const estimates = await Estimate.find(byApplication).select('scan imd').lean();
   const invoices = await Invoice.find(byApplication).select('scan basis').lean();
+  const bills = await Bill.find(byApplication).select('lines').lean<BillRecord[]>();
   const files = [...(current.scan ? [current.scan.fileId] : []), ...documentFileIds(documents)];
 
   await inTransaction(async (session) => {
@@ -66,6 +70,8 @@ export async function deleteApplication(
     await Project.deleteMany({ applicationId: current._id }, { session });
     await Estimate.deleteMany({ applicationId: current._id }, { session });
     await Invoice.deleteMany({ applicationId: current._id }, { session });
+    await Bill.deleteMany({ applicationId: current._id }, { session });
+    await Agreement.deleteMany({ applicationId: current._id }, { session });
     await recordAudit(
       {
         action: 'APPLICATION_DELETED',
@@ -90,6 +96,7 @@ export async function deleteApplication(
       ...projectFiles(projects),
       ...estimateFiles(estimates),
       ...invoiceFiles(invoices),
+      ...billFiles(bills),
     ].map(({ fileId, type }) => deleteStoredFile(fileId, type)),
   ]);
 }

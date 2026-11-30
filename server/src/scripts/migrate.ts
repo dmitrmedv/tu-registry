@@ -1,6 +1,10 @@
 import { connectDb, disconnectDb } from '../config/db';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
+import {
+  addAgreementKinds,
+  backfillAgreementSigners,
+} from '../modules/agreements/agreement.migration';
 import { ensureInitialDepartments } from '../modules/departments/department.service';
 import {
   assignDefaultDepartment,
@@ -15,7 +19,7 @@ import {
 } from '../modules/applications/application.migration';
 import { moveProjectEstimates } from '../modules/estimates/estimate.migration';
 import { dropInvoiceScans } from '../modules/invoices/invoice.migration';
-import { moveActTransferDateToMonth } from '../modules/tuPayments/tuPayment.migration';
+import { dropBillAgreementIndex } from '../modules/bills/bill.migration';
 
 /** Data changes required by new schema rules. Safe to run repeatedly (and on every deploy). */
 async function main() {
@@ -44,12 +48,16 @@ async function main() {
     // After the settlements: the address of the conditions includes it.
     const tuCustomers = await backfillTechnicalConditionsCustomer();
     logger.info({ tuCustomers }, 'Technical conditions given the application customer and address');
-    const actMonths = await moveActTransferDateToMonth();
-    logger.info({ actMonths }, 'Act transfer dates of TU payments turned into months');
     const estimates = await moveProjectEstimates();
     logger.info({ estimates }, 'Estimates moved out of projects into their own collection');
     const invoiceScans = await dropInvoiceScans();
     logger.info({ invoiceScans }, 'Invoice scans deleted');
+    const billIndex = await dropBillAgreementIndex();
+    logger.info({ billIndex }, 'Bill index per agreement replaced: standard bills left out');
+    const signers = await backfillAgreementSigners();
+    logger.info(signers, 'Agreement signers: Одеське given the template signer, agreements a copy');
+    const agreementKinds = await addAgreementKinds();
+    logger.info({ agreementKinds }, 'Agreements made ordinary; one valid of each kind per calculation');
   } finally {
     await disconnectDb();
   }

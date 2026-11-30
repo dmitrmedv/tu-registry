@@ -60,7 +60,8 @@ export function NewApplicationPage() {
 
   return (
     <section className={pageStyles.centered}>
-      <h1>Нова заява</h1>
+      {/* The mock-up shows no title; the page keeps its h1 for screen readers. */}
+      <h1 className="visually-hidden">Нова заява</h1>
       {created ? (
         <div className={styles.result}>
           <p>
@@ -83,13 +84,16 @@ export function NewApplicationPage() {
           </div>
         </div>
       ) : (
-        <div className={pageStyles.withSide}>
-          <div className={pageStyles.side}>
+        <ApplicationForm
+          onCreated={handleCreated}
+          // In the registration block, beside the number (mock-up of 2026-11-28).
+          scan={
             <ScanDropzone
-              title="Скан пакета документів"
+              title={scan ? 'Скан додано' : 'Додати скан заяви'}
               file={scan}
               onChange={setScan}
               disabled={progress !== null}
+              wordy
             >
               {progress !== null && (
                 <p role="status" className={pageStyles.muted}>
@@ -97,9 +101,8 @@ export function NewApplicationPage() {
                 </p>
               )}
             </ScanDropzone>
-          </div>
-          <ApplicationForm onCreated={handleCreated} />
-        </div>
+          }
+        />
       )}
     </section>
   );

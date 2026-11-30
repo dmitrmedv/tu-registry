@@ -1,4 +1,5 @@
 import {
+  billLineName,
   type ApplicationChangeAction,
   type ApplicationStatus,
   AREA_TYPE_LABELS,
@@ -131,6 +132,15 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   INVOICE_CANCELLED: 'Скасовано розрахунок',
   INVOICE_RESTORED: 'Відновлено розрахунок',
   INVOICE_DELETED: 'Видалено розрахунок',
+  BILL_CREATED: 'Додано рахунок',
+  BILL_UPDATED: 'Змінено рахунок',
+  BILL_CANCELLED: 'Скасовано рахунок',
+  BILL_RESTORED: 'Відновлено рахунок',
+  BILL_DELETED: 'Видалено рахунок',
+  AGREEMENT_CREATED: 'Додано додаткову угоду',
+  AGREEMENT_UPDATED: 'Змінено додаткову угоду',
+  AGREEMENT_CANCELLED: 'Скасовано додаткову угоду',
+  AGREEMENT_DELETED: 'Видалено додаткову угоду',
   ACCESS_DENIED: 'Відмовлено в доступі',
 };
 
@@ -140,6 +150,8 @@ export const APPLICATION_FIELD_LABELS: Record<string, string> = {
   customerRepresentative: 'Представник замовника',
   phone: 'Телефон',
   email: 'Email',
+  extraPhones: 'Додаткові телефони',
+  extraEmails: 'Додаткові email',
   settlement: 'Населений пункт',
   objectAddress: 'Адреса обʼєкта',
   areaType: 'Місцевість',
@@ -185,6 +197,7 @@ export const CONTRACT_FIELD_LABELS: Record<string, string> = {
   signedDate: 'дата укладання',
   representative: 'представник замовника',
   comment: 'коментар',
+  connectionCost: 'вартість приєднання',
   document: 'документ договору',
   scan: 'скан укладеного договору',
 };
@@ -234,6 +247,34 @@ export const INVOICE_WORK_GROUP_LABELS: Record<InvoiceWorkGroup, string> = {
   EARTHWORKS: 'Дозволи на земляні роботи',
 };
 
+/** Fields of the bill (2026-11-23); its lines come as «line:<key>» and «scan:<key>». */
+export const BILL_FIELD_LABELS: Record<string, string> = {
+  invoice: 'додаткова угода',
+  contract: 'договір',
+};
+
+/** Fields of the additional agreement (2026-11-27). */
+export const AGREEMENT_FIELD_LABELS: Record<string, string> = {
+  contract: 'договір',
+  invoice: 'розрахунок',
+  agreementNumber: '№ додаткової угоди',
+  agreementDate: 'дата додаткової угоди',
+  amount: 'вартість приєднання',
+  term: 'строк приєднання',
+  customerParty: 'в особі',
+  customerDetails: 'реквізити замовника',
+  // A tripartite agreement's payer (2026-11-29).
+  payer: 'платник',
+  payerParty: 'платник в особі',
+  payerDetails: 'реквізити платника',
+  // The operator's signer, a copy of the department's (2026-11-27).
+  'signer.person': 'підписант: в особі',
+  'signer.basis': 'підписант: на підставі',
+  'signer.position': 'підписант: посада',
+  'signer.name': 'підписант: підпис',
+  'signer.city': 'місто укладання',
+};
+
 /** Fields of responses and technical conditions, in the journal and the history. */
 export const DOCUMENT_FIELD_LABELS: Record<string, string> = {
   outgoingNumber: 'номер',
@@ -267,6 +308,9 @@ export const HISTORY_DOCUMENT_LABELS: Record<HistoryDocumentKind, string> = {
   PROJECT: 'Проєкт',
   ESTIMATE: 'Кошторис до проєкту',
   INVOICE: 'Розрахунок',
+  // «Рахунок до дод. угоди № 2»: the number is the agreement's (2026-11-23).
+  BILL: 'Рахунок до дод. угоди',
+  AGREEMENT: 'Додаткова угода',
 };
 
 /** What was done to a document: added rather than registered. */
@@ -285,6 +329,8 @@ const FIELD_LABELS: Partial<Record<HistoryDocumentKind, Record<string, string>>>
   PROJECT: PROJECT_FIELD_LABELS,
   ESTIMATE: ESTIMATE_FIELD_LABELS,
   INVOICE: INVOICE_FIELD_LABELS,
+  BILL: BILL_FIELD_LABELS,
+  AGREEMENT: AGREEMENT_FIELD_LABELS,
 };
 const DOCUMENT_SCAN_FIELDS = new Set([
   'scan',
@@ -299,6 +345,12 @@ const DOCUMENT_SCAN_FIELDS = new Set([
   'basis',
 ]);
 
+/** «line:EARTHWORKS:Дозвіл» → [«line», «EARTHWORKS:Дозвіл»]; no key without «:». */
+function splitOnce(field: string): [string, string | null] {
+  const at = field.indexOf(':');
+  return at < 0 ? [field, null] : [field.slice(0, at), field.slice(at + 1)];
+}
+
 /**
  * A changed field of a document in the history: «Номер: 125/01 → 126/01», «Скан: додано».
  * `departmentName`: a contract's department is stored by id.
@@ -309,9 +361,17 @@ export function describeDocumentChange(
   departmentName?: (id: string) => string,
 ) {
   const labels = FIELD_LABELS[kind] ?? DOCUMENT_FIELD_LABELS;
-  const name = labels[field] ?? field;
+  // A bill's line, by its key: «Врізання», «Скан рахунку: Врізання», «Скан квитанції: Врізання».
+  const [part, key] = kind === 'BILL' ? splitOnce(field) : [field, null];
+  const lineScan = key !== null && (part === 'scan' || part === 'receipt');
+  const name =
+    key === null
+      ? (labels[field] ?? field)
+      : lineScan
+        ? `${part === 'scan' ? 'скан рахунку' : 'скан квитанції'}: ${billLineName(key)}`
+        : billLineName(key);
   const label = name.charAt(0).toUpperCase() + name.slice(1);
-  if (DOCUMENT_SCAN_FIELDS.has(field) || (kind === 'CONTRACT' && field === 'document')) {
+  if (lineScan || DOCUMENT_SCAN_FIELDS.has(part) || (kind === 'CONTRACT' && field === 'document')) {
     // Never a file name: only what happened to the scan.
     return {
       label,
@@ -338,6 +398,13 @@ export function formatFieldValue(
   departmentName?: (id: string) => string,
 ): string {
   if (value === null || value === undefined || value === '') return '—';
+  // The lists of contacts (2026-11-26): one after another; an emptied list shows as «—».
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '—';
+    return value
+      .map((item) => (field === 'extraPhones' ? formatPhone(String(item)) : String(item)))
+      .join(', ');
+  }
   const text = String(value);
   switch (field) {
     case 'phone':

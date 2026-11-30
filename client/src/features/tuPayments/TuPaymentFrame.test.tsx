@@ -40,8 +40,12 @@ const scan = (name: string) => ({
   uploadedBy: { id: owner.id, fullName: 'Олена Коваль' },
 });
 
-function openCard(payment: TuPaymentDto | null, user: UserDto = owner) {
-  const current = { tu: makeTechnicalConditions({ payment }) };
+function openCard(
+  payment: TuPaymentDto | null,
+  user: UserDto = owner,
+  connectionType: TechnicalConditionsDto['connectionType'] = 'NON_STANDARD',
+) {
+  const current = { tu: makeTechnicalConditions({ connectionType, payment }) };
   server.use(
     signedInAs(user),
     mock.get(`*/api/v1/applications/${APP.id}`, () => HttpResponse.json(APP)),
@@ -63,11 +67,17 @@ const MONTH = 'Місяць здачі акта';
 const setMonth = (dialog: HTMLElement, value: string) =>
   fireEvent.change(within(dialog).getByLabelText(MONTH), { target: { value } });
 const withPayment = (current: { tu: TechnicalConditionsDto }, payment: TuPaymentDto) => {
-  current.tu = makeTechnicalConditions({ payment });
+  current.tu = makeTechnicalConditions({ connectionType: 'NON_STANDARD', payment });
   return HttpResponse.json(current.tu);
 };
 
 describe('payment for technical conditions', () => {
+  it('is not offered for a standard connection: its cost covers the TU (2026-11-29)', async () => {
+    openCard(null, owner, 'STANDARD');
+    expect(await screen.findByRole('region', { name: /^Технічні умови/ })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Оплата за технічні умови' })).toBeNull();
+  });
+
   it('enters the invoice, then the payment with its receipt, in one dialog', async () => {
     const { user, current } = openCard(null);
     const saved: unknown[] = [];
@@ -326,7 +336,7 @@ describe('payment for technical conditions', () => {
     server.use(
       mock.delete(PAYMENT, ({ request }) => {
         deleted = new URL(request.url).searchParams.get('version');
-        current.tu = makeTechnicalConditions({ payment: null });
+        current.tu = makeTechnicalConditions({ connectionType: 'NON_STANDARD', payment: null });
         return HttpResponse.json(current.tu);
       }),
     );

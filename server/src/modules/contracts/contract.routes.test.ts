@@ -72,7 +72,7 @@ describe('contracts', () => {
   const draft = (who = owner, query: Record<string, string> = {}) =>
     request(app).get(url('/draft')).query(query).set(who.auth);
   const contract = {
-    contractNumber: '1-8',
+    contractNumber: '1',
     contractDate: '2026-11-16',
     department: 'ODESA',
     customer: 'Франко Іван Якович',
@@ -93,7 +93,7 @@ describe('contracts', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       connectionType: 'NON_STANDARD',
-      contractNumber: '1-8',
+      contractNumber: '1',
       contractDate: '2026-11-16',
       department: 'ODESA',
       customer: 'Франко Іван Якович',
@@ -109,7 +109,7 @@ describe('contracts', () => {
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({
       connectionType: 'NON_STANDARD',
-      contractNumber: '1-8',
+      contractNumber: '1',
       contractDate: '2026-11-16',
       signedDate: null,
       representative: 'Франко Тарас',
@@ -124,27 +124,27 @@ describe('contracts', () => {
     const entry = await AuditLog.findOne({ action: 'CONTRACT_CREATED' }).lean();
     expect(entry).toMatchObject({
       entityType: 'Contract',
-      details: { regNumber: '1т/26-8', contractNumber: '1-8', contractDate: '2026-11-16' },
+      details: { regNumber: '1т/26-8', contractNumber: '1', contractDate: '2026-11-16' },
     });
     expect(JSON.stringify(entry!.details)).not.toContain('Франко');
     expect(await ApplicationChange.findOne({ 'document.kind': 'CONTRACT' }).lean()).toMatchObject({
       action: 'CREATED',
-      document: { number: '1-8' },
+      document: { number: '1' },
     });
   });
 
   it('numbers after the largest number of the department, with «Р» for a reconstruction', async () => {
     await addTu('RECONSTRUCTION');
-    await create({ contractNumber: '41-8' });
+    await create({ contractNumber: '41' });
     await request(app)
       .post(url(`/${(await Contract.findOne().lean())!._id}/cancel`))
       .set(owner.auth)
       .send({ reason: 'Помилка в даних', version: 1 });
 
     // The cancelled contract keeps its number: the next one follows it.
-    expect((await draft()).body).toMatchObject({ contractNumber: '42-8-Р' });
+    expect((await draft()).body).toMatchObject({ contractNumber: '42-Р' });
     // Another department has its own sequence.
-    expect((await draft(admin, { department: 'RENI' })).body.contractNumber).toMatch(/^1-\d+-Р$/);
+    expect((await draft(admin, { department: 'RENI' })).body.contractNumber).toBe('1-Р');
   });
 
   it('leaves the number and the date to the user while a valid contract exists', async () => {
@@ -153,10 +153,10 @@ describe('contracts', () => {
 
     expect((await draft()).body).toMatchObject({ contractNumber: null, contractDate: null });
     // A number of the sequence is taken once per department, «Р» or not.
-    const taken = await create({ contractNumber: '1-8-Р' });
+    const taken = await create({ contractNumber: '1-Р' });
     expect(taken.status).toBe(409);
     expect(taken.body.error.details.fieldErrors.contractNumber).toEqual([
-      'Договір № 1-8-Р уже є в цьому управлінні',
+      'Договір № 1-Р уже є в цьому управлінні',
     ]);
     // A number written another way is not in the sequence.
     expect((await create({ contractNumber: 'Д-7/2026' })).status).toBe(201);
@@ -196,33 +196,104 @@ describe('contracts', () => {
     });
   });
 
+  it('keeps the cost of a standard connection only, journalled as a sum (2026-11-29)', async () => {
+    await addTu();
+    const other = await create({ connectionCost: '1 000' });
+    expect(other.body.connectionCost).toBeNull();
+
+    // Another application, registered on 02.11.2026 too, with standard TU.
+    vi.mocked(clock.now).mockReturnValue(new Date('2026-11-02T09:00:00Z'));
+    const sameDay = (await registerApplication(app, owner)).id;
+    vi.mocked(clock.now).mockReturnValue(new Date('2026-11-20T09:00:00Z'));
+    await addTu('STANDARD', sameDay);
+    const standard = await create(
+      { contractNumber: '2', connectionCost: '18 450,6' },
+      owner,
+      sameDay,
+    );
+    expect(standard.body.connectionCost).toBe(18450.6);
+
+    const changed = await request(app)
+      .patch(url(`/${standard.body.id}`, sameDay))
+      .set(owner.auth)
+      .send({ ...contract, contractNumber: '2', connectionCost: '19 000', version: 1 });
+    expect(changed.body.connectionCost).toBe(19000);
+    const entry = await AuditLog.findOne({ action: 'CONTRACT_UPDATED' }).lean();
+    expect(entry!.details).toMatchObject({
+      changes: [
+        {
+          field: 'connectionCost',
+          from: expect.stringMatching(/^18\s450,60 грн$/),
+          to: expect.stringMatching(/^19\s000,00 грн$/),
+        },
+      ],
+    });
+  });
+
   it('is found in the registry by its number until cancelled (2026-11-22)', async () => {
     await addTu();
     const found = async (q: string) =>
       (await request(app).get(APPLICATIONS).query({ q }).set(owner.auth)).body.data.map(
         (row: { id: string }) => row.id,
       );
-    const { id } = (await create({ contractNumber: '777-8' })).body;
-    expect(await found('777-8')).toEqual([applicationId]);
+    const { id } = (await create({ contractNumber: '777' })).body;
+    expect(await found('777')).toEqual([applicationId]);
     // And in its column of the registry.
     const listed = await request(app).get(APPLICATIONS).set(owner.auth);
-    expect(listed.body.data[0].contractNumber).toBe('777-8');
+    expect(listed.body.data[0].contractNumber).toBe('777');
 
     await request(app)
       .patch(url(`/${id}`))
       .set(owner.auth)
-      .send({ ...contract, contractNumber: '778-8', version: 1 });
-    expect(await found('777-8')).toEqual([]);
+      .send({ ...contract, contractNumber: '778', version: 1 });
+    expect(await found('777')).toEqual([]);
     expect(await found('778')).toEqual([applicationId]);
 
     await request(app)
       .post(url(`/${id}/cancel`))
       .set(owner.auth)
       .send({ reason: 'Помилка в номері', version: 2 });
-    expect(await found('778-8')).toEqual([]);
+    expect(await found('778')).toEqual([]);
     expect((await request(app).get(APPLICATIONS).set(owner.auth)).body.data[0].contractNumber).toBe(
       null,
     );
+  });
+
+  it('is found by its customer and address, and so is the TU, as they name them (2026-11-27)', async () => {
+    await addTu();
+    const found = async (q: string) =>
+      (await request(app).get(APPLICATIONS).query({ q }).set(owner.auth)).body.data.map(
+        (row: { id: string }) => row.id,
+      );
+    // The TU's customer and address, as written in it.
+    expect(await found('Франко Іван')).toEqual([applicationId]);
+    expect(await found('Лесі Українки')).toEqual([applicationId]);
+
+    const { id } = (
+      await create({ customer: 'Шевчук Марія Петрівна', address: 'м. Одеса, вул. Садова, 9' })
+    ).body;
+    expect(await found('Шевчук')).toEqual([applicationId]);
+    expect(await found('Садова')).toEqual([applicationId]);
+
+    await request(app)
+      .patch(url(`/${id}`))
+      .set(owner.auth)
+      .send({
+        ...contract,
+        customer: 'Коваль Ганна',
+        address: 'м. Одеса, вул. Липова, 2',
+        version: 1,
+      });
+    expect(await found('Шевчук')).toEqual([]);
+    expect(await found('Садова')).toEqual([]);
+    expect(await found('Коваль Ганна')).toEqual([applicationId]);
+    expect(await found('Липова')).toEqual([applicationId]);
+
+    await request(app)
+      .post(url(`/${id}/cancel`))
+      .set(owner.auth)
+      .send({ reason: 'Помилка', version: 2 });
+    expect(await found('Липова')).toEqual([]);
   });
 
   it('keeps the Word document and the signed scan, checking what they are', async () => {

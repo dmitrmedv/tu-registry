@@ -21,6 +21,8 @@
   th {
     position: sticky;
     top: 0;
+    // Above the rows' content (badges, links) scrolling under it.
+    z-index: 1;
     background: var(--color-surface-muted);
     color: var(--color-text-muted);
     font-weight: 600;

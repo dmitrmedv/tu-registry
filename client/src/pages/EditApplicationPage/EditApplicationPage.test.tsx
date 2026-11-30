@@ -53,7 +53,7 @@ describe('EditApplicationPage', () => {
     expect(screen.getByRole('button', { name: 'Зберегти' })).toBeDisabled();
     await user.clear(customer);
     await user.type(customer, 'ТОВ «Нова назва»');
-    await user.clear(screen.getByLabelText('Представник замовника (необовʼязково)'));
+    await user.clear(screen.getByLabelText('Представник замовника'));
     await user.click(screen.getByRole('button', { name: 'Зберегти' }));
 
     await screen.findByText('Зміни збережено');
@@ -68,7 +68,7 @@ describe('EditApplicationPage', () => {
 
     await screen.findByLabelText('Замовник');
     expect(screen.queryByLabelText('Порядковий номер')).not.toBeInTheDocument();
-    expect(screen.getByText(/Змінювати дату й номер можуть лише уповноважені/)).toBeInTheDocument();
+    expect(screen.getByText(/^Заява \S+ від /)).toBeInTheDocument();
   });
 
   it('asks for confirmation before changing the registration number', async () => {
@@ -134,9 +134,10 @@ describe('EditApplicationPage', () => {
     const sent = captureUpdates();
     const { user } = openEdit(owner, [makeApplication({ comment: 'Старий коментар' })]);
 
-    await user.click(await screen.findByRole('radio', { name: 'Інше' }));
+    await user.selectOptions(await screen.findByLabelText('Категорія обʼєкта'), 'Інше');
     await user.type(screen.getByLabelText('Уточніть категорію'), 'Котельня');
-    await user.clear(screen.getByLabelText('Коментар (необовʼязково)'));
+    // A comment already there: its block is open.
+    await user.clear(screen.getByLabelText('Коментар'));
     await user.click(screen.getByRole('button', { name: 'Зберегти' }));
 
     await screen.findByText('Зміни збережено');
@@ -151,7 +152,7 @@ describe('EditApplicationPage', () => {
     const { user } = openEdit(owner, [legacy]);
 
     const phone = await screen.findByLabelText('Телефон');
-    expect(screen.getByRole('radio', { name: 'Інше' })).toBeChecked();
+    expect(screen.getByLabelText('Категорія обʼєкта')).toHaveValue('OTHER');
     await user.clear(phone);
     await user.type(phone, '050 111 22 33');
     await user.click(screen.getByRole('button', { name: 'Зберегти' }));
@@ -160,18 +161,28 @@ describe('EditApplicationPage', () => {
     expect(sent).toEqual([{ phone: '+380501112233', version: 3 }]);
   });
 
-  it('sends the settlement and the area type', async () => {
+  it('shows an older settlement within the address; an edited address takes it in', async () => {
     const sent = captureUpdates();
     const { user } = openEdit(owner);
 
-    const settlement = await screen.findByLabelText('Населений пункт');
-    await user.clear(settlement);
-    await user.type(settlement, 'с. Гора');
+    // No separate settlement any more (2026-11-28).
+    const address = await screen.findByLabelText('Адреса');
+    expect(address).toHaveValue('м. Київ, вул. Прикладна, 1');
+    expect(screen.queryByLabelText('Населений пункт')).not.toBeInTheDocument();
+    await user.clear(address);
+    await user.type(address, 'с. Гора, вул. Садова, 2');
     await user.click(screen.getByRole('radio', { name: 'Сільська' }));
     await user.click(screen.getByRole('button', { name: 'Зберегти' }));
 
     await screen.findByText('Зміни збережено');
-    expect(sent).toEqual([{ settlement: 'с. Гора', areaType: 'RURAL', version: 3 }]);
+    expect(sent).toEqual([
+      {
+        objectAddress: 'с. Гора, вул. Садова, 2',
+        settlement: '',
+        areaType: 'RURAL',
+        version: 3,
+      },
+    ]);
   });
 
   it('asks an older record without an area type to choose one before saving', async () => {
@@ -243,8 +254,8 @@ describe('EditApplicationPage — scan', () => {
     await user.type(customer, 'ТОВ «Нова назва»');
     await user.upload(screen.getByLabelText('PDF-файл скану'), makePdf('новий.pdf'));
     // The zone says only that a file is there; it can be taken back until «Зберегти».
-    expect(screen.getByText('Скан додано')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Прибрати файл' })).toBeVisible();
+    const zone = screen.getByRole('region', { name: 'Скан додано' });
+    expect(within(zone).getByRole('button', { name: 'Видалити скан' })).toBeVisible();
     expect(screen.queryByText('новий.pdf')).toBeNull();
     expect(calls).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Зберегти' }));
@@ -291,7 +302,7 @@ describe('EditApplicationPage — scan', () => {
     await user.click(screen.getByRole('button', { name: 'Зберегти' }));
 
     expect(await screen.findByText('Скан не завантажено: Це не PDF')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Прибрати файл' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Видалити скан' })).toBeVisible();
     expect(router.state.location.pathname).toBe('/applications/app00000000000000000001/edit');
   });
 });

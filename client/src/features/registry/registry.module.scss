@@ -23,6 +23,17 @@
   }
 }
 
+// The table scrolls in its own box under the filters (2026-11-26): its header stays in view.
+// The box scrolls sideways too, so the header cannot stick to the page itself.
+.tableScroll {
+  @include up(md) {
+    max-height: calc(
+      100dvh - var(--app-header-height, 0px) - var(--registry-bar-height, 0px) - var(--space-4)
+    );
+    overflow-y: auto;
+  }
+}
+
 // Search, department (admins), period and the «Ще фільтри» button in one row on wide screens.
 .mainFilters {
   display: flex;

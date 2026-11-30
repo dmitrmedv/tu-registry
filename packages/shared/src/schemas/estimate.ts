@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ScanDto } from '../scan';
-import { amountField } from './tuPayment';
+import { amountField } from '../money';
 
 /**
  * «Кошторис» (agreed 2026-11-21): split from the project, like the payment from its technical

@@ -5,6 +5,8 @@ import type { z } from 'zod';
 import { toApiError } from '@/shared/api/apiError';
 import { Alert, Button, Dialog, TextField } from '@/shared/ui';
 import { useCreateDepartment, useUpdateDepartment } from './queries';
+import { SignerFields } from './SignerFields';
+import { signerInput } from './signerInput';
 import styles from './departments.module.scss';
 import { notifyError } from '@/shared/lib/notify';
 
@@ -37,6 +39,7 @@ export function DepartmentDialog({ department, suggestedCode, onClose, onSaved }
     defaultValues: {
       name: department?.name ?? '',
       code: String(department?.code ?? suggestedCode),
+      signer: signerInput(department?.signer),
     },
   });
   const code = Number(watch('code'));
@@ -62,6 +65,7 @@ export function DepartmentDialog({ department, suggestedCode, onClose, onSaved }
     <Dialog
       busy={isSubmitting}
       open
+      size="lg"
       title={department ? `Редагування: ${department.name}` : 'Нове управління'}
       onClose={onClose}
       footer={
@@ -89,6 +93,15 @@ export function DepartmentDialog({ department, suggestedCode, onClose, onSaved }
           error={errors.code?.message}
           {...register('code')}
         />
+        {/* Copied into each new additional agreement of its contracts (2026-11-27). */}
+        <fieldset className={styles.signer}>
+          <legend>Підписант додаткових угод</legend>
+          <p className={styles.signerNote}>
+            Підставляється в кожну нову додаткову угоду договорів управління. Уже внесені угоди
+            зберігають підписанта, з яким їх уклали.
+          </p>
+          <SignerFields register={register} errors={errors.signer} />
+        </fieldset>
         {department && (
           <Alert variant="info">
             Після зміни коду номери всіх заяв цього управління показуватимуться з новим кодом.

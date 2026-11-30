@@ -30,6 +30,8 @@ export default defineConfig({
             { name: 'exceljs', test: /node_modules[\\/]exceljs[\\/]/, priority: 3 },
             // Only for the calculation's PDF (2026-11-23).
             { name: 'pdfmake', test: /node_modules[\\/]pdfmake[\\/]/, priority: 3 },
+            // Only for the additional agreement's Word document (2026-11-27).
+            { name: 'docx', test: /node_modules[\\/]docx[\\/]/, priority: 3 },
             { name: 'vendor', test: /node_modules[\\/]/, priority: 1 },
           ],
         },

@@ -1,3 +1,6 @@
+// The form's labels and buttons (mock-up of 2026-11-28), self-hosted: the registry may run offline.
+import '@fontsource/inter/700.css';
+import '@fontsource/jetbrains-mono/400.css';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   type ApplicationDto,
@@ -9,7 +12,7 @@ import {
   type ManualApplicationData,
   manualApplicationSchema,
 } from '@tu-registry/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   type FieldErrors,
   type FieldPath,
@@ -22,15 +25,7 @@ import { useDepartments } from '@/features/departments';
 import { toApiError } from '@/shared/api/apiError';
 import { useFormDraft } from '@/shared/hooks/useFormDraft';
 import { formatCalendarDate, formatDateTime } from '@/shared/lib/format';
-import {
-  Alert,
-  Button,
-  CheckboxField,
-  LinkButton,
-  SelectField,
-  Spinner,
-  TextField,
-} from '@/shared/ui';
+import { Button, LinkButton, SelectField, Spinner, TextField } from '@/shared/ui';
 import { ApplicationContentFields } from './ApplicationContentFields';
 import styles from './ApplicationForm.module.scss';
 import { ManualNumberStatus } from './ManualNumberStatus';
@@ -62,22 +57,19 @@ function useApplicationResolver(today: string): Resolver<FormValues, unknown, Su
   }, [today]);
 }
 
+/** «28.11.2026» → «28.11.26», as in the mock-up. */
+const shortDate = (iso: string) => formatCalendarDate(iso).replace(/\.\d{2}(\d{2})$/, '.$1');
+
 function RegistrationPreview({ next }: { next: ReturnType<typeof useNextNumber> }) {
   if (next.isPending) return <Spinner label="Визначення наступного номера…" />;
   if (next.isError) {
-    return <p className={styles.muted}>Дату й номер буде присвоєно під час збереження.</p>;
+    return <p className={styles.preview}>Дату й номер буде присвоєно під час збереження.</p>;
   }
+  // Orientational: another registration may take it first; the number is given on saving.
   return (
-    <dl className={styles.preview}>
-      <div>
-        <dt>Дата реєстрації</dt>
-        <dd>{formatCalendarDate(next.data.regDate)}</dd>
-      </div>
-      <div>
-        <dt>Номер (орієнтовно)</dt>
-        <dd>{next.data.regNumber}</dd>
-      </div>
-    </dl>
+    <p className={styles.preview}>
+      Заяву буде зареєстровано за номером {next.data.regNumber} від {shortDate(next.data.regDate)}
+    </p>
   );
 }
 
@@ -86,7 +78,8 @@ const EMPTY_VALUES: FormValues = {
   customerRepresentative: '',
   phone: '',
   email: '',
-  settlement: '',
+  extraPhones: [],
+  extraEmails: [],
   objectAddress: '',
   areaType: '' as FormValues['areaType'],
   gasificationType: '' as FormValues['gasificationType'],
@@ -103,9 +96,13 @@ const EMPTY_VALUES: FormValues = {
 };
 
 /** `onCreated` may be async (the page uploads the scan): the form stays busy until it ends. */
-type Props = { onCreated: (app: ApplicationDto) => void | Promise<void> };
+type Props = {
+  onCreated: (app: ApplicationDto) => void | Promise<void>;
+  /** The scan's zone, in the registration block beside the number (mock-up of 2026-11-28). */
+  scan?: ReactNode;
+};
 
-export function ApplicationForm({ onCreated }: Props) {
+export function ApplicationForm({ onCreated, scan }: Props) {
   const user = useCurrentUser();
   const canRegisterManually = hasRegistrationRights(user);
   const chooseDepartment = user.role === 'ADMIN';
@@ -140,6 +137,7 @@ export function ApplicationForm({ onCreated }: Props) {
     setError,
     watch,
     reset,
+    setValue,
     formState: { errors, isSubmitting },
   } = form;
   const manual = watch('manual');
@@ -187,88 +185,91 @@ export function ApplicationForm({ onCreated }: Props) {
     }
   });
 
+  const departmentField = chooseDepartment && !departments.isPending && (
+    // Rendered once the departments are loaded: an uncontrolled select takes its value from the
+    // form when it mounts, and must have that option by then.
+    <SelectField
+      label="Управління"
+      aria-required
+      options={departments.activeOptions}
+      title="Заява отримає номер цього управління й буде видна його працівникам"
+      {...register('department')}
+    />
+  );
+
   return (
     <FormProvider {...form}>
-      <form className={styles.form} onSubmit={onSubmit} noValidate>
+      <form className={`${styles.form} ${styles.applicationForm}`} onSubmit={onSubmit} noValidate>
         {draftNoticeVisible && draft.restoredAt && (
-          <Alert variant="info">
-            <div className={styles.draftNotice}>
-              <span>Відновлено незбережені дані від {formatDateTime(draft.restoredAt)}.</span>
-              <Button size="sm" onClick={discardDraft}>
-                Очистити форму
-              </Button>
-            </div>
-          </Alert>
+          <div className={styles.notice} role="status">
+            <span>Відновлено незбережені дані від {formatDateTime(draft.restoredAt)}.</span>
+            <Button className={styles.secondary} onClick={discardDraft}>
+              Очистити форму
+            </Button>
+          </div>
         )}
 
-        <ApplicationContentFields />
+        <ApplicationContentFields department={departmentField} />
 
         <fieldset className={styles.section}>
-          <legend>Реєстрація</legend>
-          {/* Rendered once the departments are loaded: an uncontrolled select takes its value from the form when it mounts, and must have that option by then. */}
-          {chooseDepartment && !departments.isPending && (
-            <SelectField
-              label="Управління"
-              options={departments.activeOptions}
-              hint="Заява отримає номер цього управління й буде видна його працівникам"
-              {...register('department')}
-            />
-          )}
-          {canRegisterManually && (
-            <CheckboxField
-              variant="switch"
-              label="Ручне встановлення дати та номера реєстрації"
-              hint="Для заяв, які були зареєстровані раніше, але ще не внесені до електронного реєстру"
-              {...register('manual')}
-            />
-          )}
-          {manual ? (
-            <>
-              <div className={styles.grid}>
-                <TextField
-                  label="Дата реєстрації"
-                  type="date"
-                  max={today}
-                  error={errors.regDate?.message ?? dayOff(watch('regDate'))}
-                  {...register('regDate')}
-                />
-                <TextField
-                  label="Порядковий номер"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder="14"
-                  hint="Лише цифри; «т» і рік додаються автоматично"
-                  error={errors.regSeq?.message}
-                  {...register('regSeq')}
-                />
-              </div>
-              <ManualNumberStatus
-                regDate={watch('regDate')}
-                regSeq={watch('regSeq')}
-                next={next.data}
-                department={department}
-              />
-            </>
-          ) : (
-            <>
-              <RegistrationPreview next={next} />
-              <p className={styles.muted}>
-                Дата й номер присвоюються автоматично під час збереження. Номер може відрізнятися
-                від орієнтовного, якщо інший працівник зареєструє заяву раніше.
-              </p>
-            </>
-          )}
+          {/* <legend className={styles.heading}>Реєстрація</legend> */}
+          <div className={styles.registration}>
+            <div className={styles.registrationMain}>
+              {manual ? (
+                <>
+                  <div className={styles.grid}>
+                    <TextField
+                      label="Дата реєстрації"
+                      type="date"
+                      aria-required
+                      max={today}
+                      error={errors.regDate?.message ?? dayOff(watch('regDate'))}
+                      {...register('regDate')}
+                    />
+                    <TextField
+                      label="Порядковий номер"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      aria-required
+                      placeholder="14"
+                      title="Лише цифри; «т» і рік додаються автоматично"
+                      error={errors.regSeq?.message}
+                      {...register('regSeq')}
+                    />
+                  </div>
+                  <ManualNumberStatus
+                    regDate={watch('regDate')}
+                    regSeq={watch('regSeq')}
+                    next={next.data}
+                    department={department}
+                  />
+                </>
+              ) : (
+                <RegistrationPreview next={next} />
+              )}
+              {canRegisterManually && (
+                // For applications registered earlier but not yet in the electronic registry.
+                <Button
+                  className={styles.secondary}
+                  aria-pressed={manual}
+                  onClick={() => setValue('manual', !manual)}
+                >
+                  {manual ? 'Автоматична реєстрація' : 'Ручне встановлення дати'}
+                </Button>
+              )}
+            </div>
+            {scan && <div className={styles.registrationScan}>{scan}</div>}
+          </div>
+          <div className={styles.actions}>
+            {/* Leaving on purpose drops what was typed: the draft is for an unexpected reload. */}
+            <LinkButton className={styles.secondary} to="/" onClick={draft.clear}>
+              Скасувати
+            </LinkButton>
+            <Button type="submit" className={styles.submit} loading={isSubmitting}>
+              Внести заяву
+            </Button>
+          </div>
         </fieldset>
-
-        <div className={styles.actions}>
-          {/* Leaving on purpose drops what was typed: the draft is for an unexpected reload. */}
-          <LinkButton to="/" onClick={draft.clear}>
-            Скасувати
-          </LinkButton>
-          <Button type="submit" variant="primary" loading={isSubmitting}>
-            {manual ? 'Внести заяву' : 'Зареєструвати заяву'}
-          </Button>
-        </div>
       </form>
     </FormProvider>
   );

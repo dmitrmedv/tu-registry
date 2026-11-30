@@ -1,6 +1,12 @@
-import { type ApplicationDto, type ContractDto, type ContractFileKind } from '@tu-registry/shared';
+import {
+  type ApplicationDto,
+  type ContractDto,
+  type ContractFileKind,
+  formatHryvnias,
+} from '@tu-registry/shared';
 import clsx from 'clsx';
 import { useState } from 'react';
+import { AgreementFrame } from '@/features/agreements';
 import { canDeleteDocument, canManageDocuments } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
 import {
@@ -14,7 +20,6 @@ import { formatCalendarDate } from '@/shared/lib/format';
 import { notifyError, notifySuccess } from '@/shared/lib/notify';
 import {
   Badge,
-  Button,
   CardFooter,
   ConfirmDialog,
   DataList,
@@ -171,22 +176,17 @@ export function ContractTab({ app }: { app: ApplicationDto }) {
                 {main.signedDate && formatCalendarDate(main.signedDate)}
               </DataRow>
               <DataRow label="Представник замовника">{main.representative}</DataRow>
+              {main.connectionType === 'STANDARD' && (
+                <DataRow label="Вартість приєднання з ПДВ">
+                  {main.connectionCost !== null && formatHryvnias(main.connectionCost)}
+                </DataRow>
+              )}
               {main.comment && <DataRow label="Коментар">{main.comment}</DataRow>}
             </DataList>
             {main.cancellation && <CancellationNote cancellation={main.cancellation} />}
           </DocumentFrame>
-          {/* A place for the additional agreements, coming in a later stage (agreed 2026-11-20). */}
-          <DocumentFrame title="Додаткова угода">
-            <div className={styles.frameEmpty}>
-              {manage ? (
-                <Button disabled title="Додаткові угоди з’являться згодом">
-                  Додати додаткову угоду
-                </Button>
-              ) : (
-                <p className={styles.muted}>Додаткових угод немає.</p>
-              )}
-            </div>
-          </DocumentFrame>
+          {/* The contract's additional agreements (2026-11-27). */}
+          <AgreementFrame app={app} contract={main} />
         </div>
       ) : (
         <p className={styles.muted}>Договорів ще немає.</p>
@@ -228,7 +228,10 @@ export function ContractTab({ app }: { app: ApplicationDto }) {
             }
           }}
         >
-          <p>Договір, його документ і скан буде видалено назавжди. Цю дію не можна скасувати.</p>
+          <p>
+            Договір, його документ, скан і додаткові угоди буде видалено назавжди. Цю дію не можна
+            скасувати.
+          </p>
         </ConfirmDialog>
       )}
     </>

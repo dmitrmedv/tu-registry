@@ -14,6 +14,8 @@ type Props<Id extends string> = {
   children: ReactNode;
   /** E.g. a fixed height, so that every tab looks the same. */
   panelClassName?: string;
+  /** E.g. sticky, so that the tabs stay in view while the page scrolls. */
+  listClassName?: string;
 };
 
 /**
@@ -27,6 +29,7 @@ export function Tabs<Id extends string>({
   onSelect,
   children,
   panelClassName,
+  listClassName,
 }: Props<Id>) {
   const baseId = useId();
   const listRef = useRef<HTMLDivElement>(null);
@@ -54,7 +57,7 @@ export function Tabs<Id extends string>({
         ref={listRef}
         role="tablist"
         aria-label={label}
-        className={styles.list}
+        className={clsx(styles.list, listClassName)}
         onKeyDown={onKeyDown}
       >
         {tabs.map((tab) => {

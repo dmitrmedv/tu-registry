@@ -252,6 +252,36 @@ describe('the «Договір» module', () => {
     expect(await screen.findByText('Договір № 125-8 видалено')).toBeInTheDocument();
   });
 
+  it('keeps a standard connection’s cost, with the TU’s gas flow beside it (2026-11-29)', async () => {
+    const standard = { connectionType: 'STANDARD' as const, contractNumber: '127' };
+    const current = stubCard([makeContract(standard)]);
+    const patches: unknown[] = [];
+    server.use(
+      mock.patch(`${CONTRACTS}/:cid`, async ({ request }) => {
+        patches.push(await request.json());
+        current.rows = [makeContract({ ...standard, connectionCost: 24000.5, version: 2 })];
+        return HttpResponse.json(current.rows[0]);
+      }),
+    );
+    const { user } = renderApp(`/applications/${APP.id}/contracts/ct000000000000000000001/edit`);
+
+    const cost = await screen.findByLabelText('Вартість приєднання з ПДВ, грн');
+    expect(screen.getByText(/Витрати газу за ТУ: 2,5 м³\/год/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Калькулятор вартості приєднання НКРЕКП' }),
+    ).toHaveAttribute('href', 'https://www.nerc.gov.ua/calculator-gas');
+    await user.type(cost, '24000,5');
+    await user.tab();
+    expect((cost as HTMLInputElement).value).toMatch(/^24\s000,50$/);
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }));
+
+    expect(await screen.findByText('Договір № 127 збережено')).toBeInTheDocument();
+    expect(patches).toEqual([expect.objectContaining({ connectionCost: 24000.5 })]);
+    expect(
+      await screen.findByText('Вартість приєднання з ПДВ').then((label) => label.parentElement),
+    ).toHaveTextContent(/24\s000,50\sгрн/);
+  });
+
   it('edits a contract on its page: the fields, then the chosen scan', async () => {
     const current = stubCard([makeContract()]);
     const patches: unknown[] = [];

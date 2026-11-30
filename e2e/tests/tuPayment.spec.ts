@@ -26,7 +26,7 @@ test('enters the payment for technical conditions over time; an admin deletes it
       preparedDate: today,
       engineer: engineer.id,
       gasFlow: 3,
-      connectionType: 'STANDARD',
+      connectionType: 'NON_STANDARD',
       gasPressure: 'LOW',
       connectionPoint: 'UNDERGROUND',
     },

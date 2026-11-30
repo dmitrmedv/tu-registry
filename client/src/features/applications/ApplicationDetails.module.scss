@@ -124,3 +124,10 @@
   color: var(--color-text-muted);
   text-decoration: line-through;
 }
+
+// Several phones or emails, one per line (2026-11-26).
+.contactList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}

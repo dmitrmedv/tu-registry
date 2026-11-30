@@ -19,6 +19,7 @@ import {
   useUploadContractFile,
 } from '@/features/contracts';
 import { useDepartments } from '@/features/departments';
+import { useTechnicalConditions } from '@/features/technicalConditions';
 import { notifyInfo, notifySuccess } from '@/shared/lib/notify';
 import { LinkButton, LoadFailed, Spinner } from '@/shared/ui';
 import pageStyles from '../page.module.scss';
@@ -40,6 +41,8 @@ export function EditContractPage() {
   const navigate = useNavigate();
   const application = useApplication(id);
   const list = useContracts(id);
+  // A standard connection's cost goes with the valid TU's gas flow (2026-11-29).
+  const tus = useTechnicalConditions(id);
   const departments = useDepartments();
   const update = useUpdateContract(id);
   const documentChange = useFileChange(id, cid, 'document');
@@ -102,6 +105,11 @@ export function EditContractPage() {
         // A new version (saved fields, then a failed file) rebuilds the form from fresh data.
         key={contract.version}
         defaultValues={formDefaults(contract)}
+        standard={
+          contract.connectionType === 'STANDARD'
+            ? { gasFlow: tus.data?.find((tu) => !tu.cancellation)?.gasFlow ?? null }
+            : undefined
+        }
         documentZone={panel('document', 'Документ договору (DOCX)', contract.document)}
         scanZone={panel('scan', 'Скан укладеного договору', contract.scan)}
         submitLabel="Зберегти"

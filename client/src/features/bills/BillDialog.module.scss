@@ -1,0 +1,138 @@
+// The bill's form (2026-11-23): the agreement and the contract on top, a block per line, the
+// totals at the bottom. Laid out by the form's own width.
+.form {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+// «Рахунок до додаткової угоди № [ ] договору № [ ]» as one heading line where it fits.
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-6);
+}
+
+.choice {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+
+  > label {
+    font-size: var(--text-lg);
+    font-weight: 700;
+  }
+
+  > select {
+    width: auto;
+    min-width: 11rem;
+  }
+
+  > p {
+    flex-basis: 100%;
+  }
+}
+
+.line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+// The line's name and its sum on one line.
+.lineTitle {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+
+  > :first-child {
+    max-width: 390px;
+    overflow-wrap: anywhere;
+  }
+
+  > :last-child {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+// A work dropped from the calculation: its data kept, no sum.
+.gone {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+// The bill and the payment: two by two, four in a row where they fit.
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+
+  @container (min-width: 420px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @container (min-width: 760px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+// The line's scans, saved at once (2026-11-25).
+.scans {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--color-border);
+}
+
+.totals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 2px solid var(--color-border);
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  dt {
+    color: var(--color-text-muted);
+  }
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}
+
+.grandTotal {
+  font-size: var(--text-md);
+  font-weight: 700;
+
+  > dt {
+    color: var(--color-text);
+  }
+}
+
+.error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}

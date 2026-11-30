@@ -29,3 +29,29 @@ export function shortName(fullName: string) {
   const initials = names.map((name) => `${name[0]!.toLocaleUpperCase('uk')}.`).join('');
   return initials ? `${surname} ${initials}` : surname;
 }
+
+/** 2750 → «2 750,00»: thousands apart, as sums are shown everywhere (2026-11-19). */
+export const formatAmountInput = (amount: number) =>
+  amount.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * What was typed, tidied up the same way once the field is left: «2750» → «2 750,00». Left
+ * as typed when it is not a sum in kopecks, so the error names the problem.
+ */
+export function tidyAmount(typed: string) {
+  const value = Number(typed.replace(/\s/g, '').replace(',', '.'));
+  const inKopecks = Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
+  return typed.trim() !== '' && Number.isFinite(value) && value > 0 && inKopecks
+    ? formatAmountInput(value)
+    : typed;
+}
+
+/** A sum as typed, for the running total; 0 until it is one. */
+export function typedAmount(typed: unknown) {
+  const value = Number(
+    String(typed ?? '')
+      .replace(/\s/g, '')
+      .replace(',', '.'),
+  );
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}

@@ -53,6 +53,9 @@ async function insertRegistration(
     [
       {
         ...rest,
+        // Stored as null, not left out: the settlement-splitting migration takes a missing one
+        // for a record from before the field.
+        settlement: rest.settlement ?? null,
         // The wording belongs to OTHER only; a leftover from a switched category is dropped.
         ...(fields.objectCategory === 'OTHER' && { objectCategoryOther }),
         // Likewise the account / contract number belongs to a reconstruction only.

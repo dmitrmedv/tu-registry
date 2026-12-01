@@ -1,9 +1,11 @@
 import { useId } from 'react';
 import { Button, Dialog } from '@/shared/ui';
-import { CARD_MODULES, type CardModuleId } from './cardModules';
+import { type CARD_MODULES, type CardModuleId } from './cardModules';
 import styles from './cardModules.module.scss';
 
 type Props = {
+  /** In the order of the application's processing. */
+  modules: readonly (typeof CARD_MODULES)[number][];
   /** Modules the application already has: shown, but not offered again. */
   added: (id: CardModuleId) => boolean;
   onChoose: (id: CardModuleId) => void;
@@ -11,12 +13,12 @@ type Props = {
 };
 
 /** «Додати модуль»: every module of the card as a tile; the ones already added are disabled. */
-export function ChooseModuleDialog({ added, onChoose, onClose }: Props) {
+export function ChooseModuleDialog({ modules, added, onChoose, onClose }: Props) {
   const idPrefix = useId();
   return (
     <Dialog open title="Додати модуль" size="lg" onClose={onClose}>
       <ul className={styles.modules} aria-label="Модулі">
-        {CARD_MODULES.map((module) => {
+        {modules.map((module) => {
           const isAdded = added(module.id);
           const noteId = `${idPrefix}-${module.id}`;
           return (

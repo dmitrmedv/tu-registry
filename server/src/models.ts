@@ -10,6 +10,8 @@ import { Engineer } from './modules/engineers/engineer.model';
 import { RefreshSession } from './modules/auth/refreshSession.model';
 import { Counter } from './modules/numbering/counter.model';
 import { UserPreference } from './modules/preferences/userPreference.model';
+import { Subcontract } from './modules/subcontracts/subcontract.model';
+import { Subcontractor } from './modules/subcontractors/subcontractor.model';
 import { User } from './modules/users/user.model';
 
 /** Every model, for index synchronization and test setup. */
@@ -27,4 +29,7 @@ export const allModels = [
   AuditLog,
   RefreshSession,
   UserPreference,
+  // New collections of 2026-12-01: their unique indexes come from `db:indexes`.
+  Subcontractor,
+  Subcontract,
 ] as const;

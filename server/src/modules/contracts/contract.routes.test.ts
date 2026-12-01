@@ -196,40 +196,6 @@ describe('contracts', () => {
     });
   });
 
-  it('keeps the cost of a standard connection only, journalled as a sum (2026-11-29)', async () => {
-    await addTu();
-    const other = await create({ connectionCost: '1 000' });
-    expect(other.body.connectionCost).toBeNull();
-
-    // Another application, registered on 02.11.2026 too, with standard TU.
-    vi.mocked(clock.now).mockReturnValue(new Date('2026-11-02T09:00:00Z'));
-    const sameDay = (await registerApplication(app, owner)).id;
-    vi.mocked(clock.now).mockReturnValue(new Date('2026-11-20T09:00:00Z'));
-    await addTu('STANDARD', sameDay);
-    const standard = await create(
-      { contractNumber: '2', connectionCost: '18 450,6' },
-      owner,
-      sameDay,
-    );
-    expect(standard.body.connectionCost).toBe(18450.6);
-
-    const changed = await request(app)
-      .patch(url(`/${standard.body.id}`, sameDay))
-      .set(owner.auth)
-      .send({ ...contract, contractNumber: '2', connectionCost: '19 000', version: 1 });
-    expect(changed.body.connectionCost).toBe(19000);
-    const entry = await AuditLog.findOne({ action: 'CONTRACT_UPDATED' }).lean();
-    expect(entry!.details).toMatchObject({
-      changes: [
-        {
-          field: 'connectionCost',
-          from: expect.stringMatching(/^18\s450,60 грн$/),
-          to: expect.stringMatching(/^19\s000,00 грн$/),
-        },
-      ],
-    });
-  });
-
   it('is found in the registry by its number until cancelled (2026-11-22)', async () => {
     await addTu();
     const found = async (q: string) =>

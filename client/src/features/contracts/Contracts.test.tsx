@@ -1,5 +1,11 @@
-import type { ContractDraftDto, ContractDto, SaveContractInput } from '@tu-registry/shared';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  type BillDto,
+  type ContractDraftDto,
+  type ContractDto,
+  kyivCalendarDate,
+  type SaveContractInput,
+} from '@tu-registry/shared';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http as mock, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import {
@@ -252,34 +258,59 @@ describe('the «Договір» module', () => {
     expect(await screen.findByText('Договір № 125-8 видалено')).toBeInTheDocument();
   });
 
-  it('keeps a standard connection’s cost, with the TU’s gas flow beside it (2026-11-29)', async () => {
-    const standard = { connectionType: 'STANDARD' as const, contractNumber: '127' };
-    const current = stubCard([makeContract(standard)]);
-    const patches: unknown[] = [];
-    server.use(
-      mock.patch(`${CONTRACTS}/:cid`, async ({ request }) => {
-        patches.push(await request.json());
-        current.rows = [makeContract({ ...standard, connectionCost: 24000.5, version: 2 })];
-        return HttpResponse.json(current.rows[0]);
-      }),
-    );
-    const { user } = renderApp(`/applications/${APP.id}/contracts/ct000000000000000000001/edit`);
+  it('takes no agreement for a standard connection; its term follows the paid bill (2026-12-01)', async () => {
+    const today = kyivCalendarDate();
+    const contract = makeContract({ connectionType: 'STANDARD', contractNumber: '127' });
+    stubCard([contract]);
+    const billOf = (paidAmount: number): BillDto => ({
+      id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+      applicationId: APP.id,
+      invoiceId: 'inv000000000000000000001',
+      standard: true,
+      agreementNumber: null,
+      payer: null,
+      contractId: contract.id,
+      contractNumber: contract.contractNumber,
+      contractDate: contract.contractDate,
+      lines: [
+        {
+          key: 'STANDARD',
+          name: 'Стандартне приєднання',
+          amount: 24000,
+          billNumber: '31',
+          billDate: today,
+          scan: null,
+          payments: [
+            { id: 'aaaaaaaaaaaaaaaaaaaaaa01', amount: paidAmount, date: today, receipt: null },
+          ],
+          paid: paidAmount,
+        },
+      ],
+      totals: { net: 20000, vat: 4000, total: 24000 },
+      cancellation: null,
+      createdBy: { id: owner.id, fullName: 'Олена Коваль' },
+      createdAt: '2026-03-25T10:00:00.000Z',
+      version: 1,
+    });
+    let bills = [billOf(23999.99)];
+    server.use(mock.get(`*/api/v1/applications/${APP.id}/bills`, () => HttpResponse.json(bills)));
+    renderApp(`/applications/${APP.id}?tab=contract`);
 
-    const cost = await screen.findByLabelText('Вартість приєднання з ПДВ, грн');
-    expect(screen.getByText(/Витрати газу за ТУ: 2,5 м³\/год/)).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Калькулятор вартості приєднання НКРЕКП' }),
-    ).toHaveAttribute('href', 'https://www.nerc.gov.ua/calculator-gas');
-    await user.type(cost, '24000,5');
-    await user.tab();
-    expect((cost as HTMLInputElement).value).toMatch(/^24\s000,50$/);
-    await user.click(screen.getByRole('button', { name: 'Зберегти' }));
+    expect(await screen.findByText(/^№ 127 від/)).toBeVisible();
+    // No agreements, no payment block: the cost is the calculation's, paid by its bill.
+    expect(screen.queryByRole('button', { name: 'Додати додаткову угоду' })).toBeNull();
+    expect(screen.queryByText('Додаткова угода')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Оплата приєднання' })).toBeNull();
+    expect(screen.queryByText('Вартість приєднання з ПДВ')).toBeNull();
+    // Not paid in full: no term yet.
+    expect(screen.queryByText('Строк виконання робіт')).toBeNull();
+    cleanup();
 
-    expect(await screen.findByText('Договір № 127 збережено')).toBeInTheDocument();
-    expect(patches).toEqual([expect.objectContaining({ connectionCost: 24000.5 })]);
-    expect(
-      await screen.findByText('Вартість приєднання з ПДВ').then((label) => label.parentElement),
-    ).toHaveTextContent(/24\s000,50\sгрн/);
+    bills = [billOf(24000)];
+    renderApp(`/applications/${APP.id}?tab=contract`);
+    // Paid in full: 90 calendar days from the next day.
+    const term = await screen.findByText('Строк виконання робіт');
+    expect(term.parentElement).toHaveTextContent('залишилось 90 дн.');
   });
 
   it('edits a contract on its page: the fields, then the chosen scan', async () => {

@@ -1,6 +1,5 @@
 import type {
   BillDto,
-  BillScanKind,
   CancelDocumentInput,
   CreateBillInput,
   UpdateBillInput,
@@ -9,9 +8,17 @@ import { http } from '@/shared/api/http';
 import { fetchPdf } from '@/shared/lib/pdf';
 
 const base = (applicationId: string) => `/applications/${applicationId}/bills`;
+/**
+ * A line's bill scan, or the receipt of one of its payments (2026-12-01: a bill may be paid in
+ * parts, each payment with its receipt).
+ */
+export type BillScanTarget = { key: string; paymentId?: string };
+
 /** A line's key may hold any name (an earthworks permit): encoded in the path. */
-const scanUrl = (applicationId: string, id: string, key: string, kind: BillScanKind) =>
-  `${base(applicationId)}/${id}/lines/${encodeURIComponent(key)}/${kind}`;
+const scanUrl = (applicationId: string, id: string, { key, paymentId }: BillScanTarget) =>
+  `${base(applicationId)}/${id}/lines/${encodeURIComponent(key)}/${
+    paymentId ? `payments/${paymentId}/receipt` : 'scan'
+  }`;
 
 export const billsApi = {
   list: (applicationId: string) => http.get<BillDto[]>(base(applicationId)).then((r) => r.data),
@@ -27,14 +34,14 @@ export const billsApi = {
   remove: async (applicationId: string, id: string, version: number) => {
     await http.delete(`${base(applicationId)}/${id}`, { params: { version } });
   },
-  /** A line's scan of `kind` (the bill's or the receipt's), PDF, in the "scan" field. */
-  uploadScan: (applicationId: string, id: string, key: string, kind: BillScanKind, file: File) => {
+  /** The target's scan (the bill's or a payment's receipt), PDF, in the "scan" field. */
+  uploadScan: (applicationId: string, id: string, target: BillScanTarget, file: File) => {
     const form = new FormData();
     form.append('scan', file);
-    return http.put<BillDto>(scanUrl(applicationId, id, key, kind), form).then((r) => r.data);
+    return http.put<BillDto>(scanUrl(applicationId, id, target), form).then((r) => r.data);
   },
-  removeScan: (applicationId: string, id: string, key: string, kind: BillScanKind) =>
-    http.delete<BillDto>(scanUrl(applicationId, id, key, kind)).then((r) => r.data),
-  scan: (applicationId: string, id: string, key: string, kind: BillScanKind) =>
-    fetchPdf(scanUrl(applicationId, id, key, kind)),
+  removeScan: (applicationId: string, id: string, target: BillScanTarget) =>
+    http.delete<BillDto>(scanUrl(applicationId, id, target)).then((r) => r.data),
+  scan: (applicationId: string, id: string, target: BillScanTarget) =>
+    fetchPdf(scanUrl(applicationId, id, target)),
 };

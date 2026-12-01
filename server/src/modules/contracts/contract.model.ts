@@ -41,8 +41,6 @@ const contractSchema = new Schema(
       maxlength: CONTRACT_REPRESENTATIVE_MAX,
     },
     comment: { type: String, default: null, trim: true, maxlength: CONTRACT_COMMENT_MAX },
-    // A standard connection's fixed cost with VAT, in kopecks (2026-11-29); null for the others.
-    connectionCostKopecks: { type: Number, default: null, min: 1 },
     // The Word document of the contract; the scan of the signed one.
     document: { type: scanRecordSchema, default: undefined },
     scan: { type: scanRecordSchema, default: undefined },

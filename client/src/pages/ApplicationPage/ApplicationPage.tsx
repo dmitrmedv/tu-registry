@@ -22,6 +22,7 @@ import {
   CARD_MODULES,
   type CardModuleId,
   ChooseModuleDialog,
+  useCardModules,
   useModulePresence,
 } from '@/features/cardModules';
 import { useContracts } from '@/features/contracts';
@@ -72,6 +73,7 @@ export function ApplicationPage() {
   const application = useApplication(id);
   const restore = useRestoreApplication(id);
   const presence = useModulePresence(id);
+  const modules = useCardModules(id);
   // The valid TU's connection names the case in the header (mock-up of 2026-11-20).
   const connection = useTechnicalConditions(id).data?.find(
     (tu) => !tu.cancellation,
@@ -104,7 +106,7 @@ export function ApplicationPage() {
   }
 
   const app = application.data;
-  const present = CARD_MODULES.filter((module) => presence[module.id]);
+  const present = modules.filter((module) => presence[module.id]);
   const tabs = [
     { id: 'application' as TabId, label: 'Заява' },
     ...present.map((module) => ({ id: module.id as TabId, label: module.tabLabel })),
@@ -263,6 +265,7 @@ export function ApplicationPage() {
       )}
       {dialog === 'module' && (
         <ChooseModuleDialog
+          modules={modules}
           added={(module) => presence[module] !== false}
           onClose={closeDialog}
           onChoose={(module) => {

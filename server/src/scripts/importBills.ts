@@ -103,7 +103,7 @@ type Plan = {
     invoiceDate: string;
     works: { group: 'CONSTRUCTION' | 'TIE_IN'; name: string; amount: number }[];
   };
-  lines: { key: string; billDate: string; paidAmount: number | null; paidDate: string | null }[];
+  lines: { key: string; billDate: string; payments: { amount: number; date: string }[] }[];
   hasProject?: boolean;
   invoiceId?: string;
   hasBill?: boolean;
@@ -218,8 +218,7 @@ async function planRow(
   ].map((line) => ({
     key: line.key,
     billDate,
-    paidAmount: paidDate ? line.amount : null,
-    paidDate,
+    payments: paidDate ? [{ amount: line.amount, date: paidDate }] : [],
   }));
   const bill = createBillSchema.safeParse({
     invoiceId: plan.contractId,

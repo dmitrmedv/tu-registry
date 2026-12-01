@@ -71,8 +71,9 @@
   font-weight: 400;
 }
 
-// The bill and the payment: two by two, four in a row where they fit.
-.fields {
+// The bill's number and date: side by side where they fit.
+.bill,
+.paymentFields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3) var(--space-4);
@@ -81,19 +82,42 @@
   @container (min-width: 420px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  @container (min-width: 760px) {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
 }
 
-// The line's scans, saved at once (2026-11-25).
-.scans {
+// The line's payments (2026-12-01): a bill may be paid in parts, each with its receipt.
+.payments {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding-top: var(--space-2);
-  border-top: 1px dashed var(--color-border);
+  gap: var(--space-3);
+}
+
+.payment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.paymentTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+
+.paymentsFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .totals {

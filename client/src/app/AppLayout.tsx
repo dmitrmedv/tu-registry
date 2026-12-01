@@ -26,6 +26,7 @@ export function AppLayout() {
           { label: 'Журнал', to: '/audit' },
           { label: 'Управління', to: '/departments' },
           { label: 'Інженери', to: '/engineers' },
+          { label: 'Субпідрядники', to: '/subcontractors' },
           { label: 'Календар', to: '/calendar' },
         ]
       : []),

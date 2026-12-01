@@ -15,6 +15,7 @@ const invoice = (id: string, agreementNumber: number | null, total: number): Inv
   id,
   applicationId: APP.id,
   projectId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+  standard: false,
   invoiceNumber: null,
   agreementNumber,
   invoiceDate: '2026-03-25',

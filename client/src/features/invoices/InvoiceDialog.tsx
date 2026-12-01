@@ -47,6 +47,7 @@ import {
   useUploadInvoiceFile,
 } from './queries';
 import styles from './InvoiceDialog.module.scss';
+import { StandardInvoiceDialog } from './StandardInvoiceDialog';
 import { useDayOff } from '@/features/calendar';
 
 const FORM_ID = 'invoice-form';
@@ -122,6 +123,11 @@ export function InvoiceDialog(props: Props) {
         <Spinner label="Завантаження проєкту…" />
       </Dialog>
     );
+  }
+  // A standard connection's calculation is one sum, before the project (2026-12-01).
+  const validTu = tus.data?.find((row) => !row.cancellation);
+  if (props.invoice ? props.invoice.standard : validTu?.connectionType === 'STANDARD') {
+    return <StandardInvoiceDialog {...props} gasFlow={validTu?.gasFlow ?? null} />;
   }
   const project = props.invoice
     ? projects.data?.find((row) => row.id === props.invoice!.projectId)

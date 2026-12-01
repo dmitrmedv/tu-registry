@@ -59,6 +59,12 @@
   font-size: var(--text-sm);
 }
 
+// One payment of a line in its cell (2026-12-01): a row each.
+.payment {
+  display: block;
+  white-space: nowrap;
+}
+
 .muted {
   color: var(--color-text-muted);
 }

@@ -1,6 +1,5 @@
 import {
-  BILL_STANDARD,
-  billLineSums,
+  invoiceBillSums,
   type ConnectionType,
   fromKopecks,
   type InvoiceWorkGroup,
@@ -111,62 +110,57 @@ export function summarize(
 
 type BillFacts = {
   invoiceId?: Types.ObjectId | null;
-  contractId: Types.ObjectId;
-  lines: { key: string; paidAmountKopecks?: number | null }[];
+  lines: { key: string; payments?: { amountKopecks?: number | null }[] }[];
 };
 type InvoiceFacts = {
   _id: Types.ObjectId;
+  standard?: boolean;
   works: { group: InvoiceWorkGroup; name: string; amountKopecks: number }[];
 };
 
 /**
  * The project, the bills and their payment (2026-11-26). A bill is paid when each of its lines
  * with a sum (from the calculation, as the bill shows it) has at least that sum paid. A standard
- * connection's bill has one line, the contract's cost (2026-11-29).
+ * connection's bill has one line, its calculation's one sum (2026-12-01).
  */
 async function laterFacts(applicationId: Types.ObjectId, session?: ClientSession) {
   const [project, bills] = await Promise.all([
     Project.exists({ applicationId, active: true }).session(session ?? null),
     Bill.find({ applicationId, active: true })
-      .select('invoiceId contractId lines')
+      .select('invoiceId lines')
       .session(session ?? null)
       .lean<BillFacts[]>(),
   ]);
   if (bills.length === 0) return { project: Boolean(project) };
-  const [invoices, contracts] = await Promise.all([
-    Invoice.find({
-      _id: mongoose.trusted({ $in: bills.flatMap((bill) => bill.invoiceId ?? []) }),
-    })
-      .select('works')
-      .session(session ?? null)
-      .lean<InvoiceFacts[]>(),
-    Contract.find({
-      _id: mongoose.trusted({
-        $in: bills.filter((bill) => !bill.invoiceId).map((bill) => bill.contractId),
-      }),
-    })
-      .select('connectionCostKopecks')
-      .session(session ?? null)
-      .lean<{ _id: Types.ObjectId; connectionCostKopecks?: number | null }[]>(),
-  ]);
-  const works = new Map(invoices.map((invoice) => [String(invoice._id), invoice.works]));
-  const costs = new Map(contracts.map((row) => [String(row._id), row.connectionCostKopecks]));
+  const invoices = await Invoice.find({
+    _id: mongoose.trusted({ $in: bills.flatMap((bill) => bill.invoiceId ?? []) }),
+  })
+    .select('standard works')
+    .session(session ?? null)
+    .lean<InvoiceFacts[]>();
+  const invoiceById = new Map(invoices.map((invoice) => [String(invoice._id), invoice]));
   const sumsOf = (bill: BillFacts) => {
-    if (!bill.invoiceId) {
-      const cost = costs.get(String(bill.contractId));
-      return cost ? [{ key: BILL_STANDARD, amount: fromKopecks(cost) }] : [];
-    }
-    return billLineSums(
-      (works.get(String(bill.invoiceId)) ?? []).map((work) => ({
-        group: work.group,
-        name: work.name,
-        amount: fromKopecks(work.amountKopecks),
-      })),
-    );
+    const invoice = bill.invoiceId ? invoiceById.get(String(bill.invoiceId)) : undefined;
+    return invoice
+      ? invoiceBillSums({
+          standard: invoice.standard,
+          works: invoice.works.map((work) => ({
+            group: work.group,
+            name: work.name,
+            amount: fromKopecks(work.amountKopecks),
+          })),
+        })
+      : [];
   };
   const paid = bills.every((bill) => {
     const sums = sumsOf(bill);
-    const lines = new Map(bill.lines.map((line) => [line.key, line.paidAmountKopecks ?? 0]));
+    // Paid in parts (2026-12-01): what the line's payments add up to.
+    const lines = new Map(
+      bill.lines.map((line) => [
+        line.key,
+        (line.payments ?? []).reduce((sum, payment) => sum + (payment.amountKopecks ?? 0), 0),
+      ]),
+    );
     return (
       sums.length > 0 &&
       sums.every((sum) => (lines.get(sum.key) ?? 0) >= Math.round(sum.amount * 100))

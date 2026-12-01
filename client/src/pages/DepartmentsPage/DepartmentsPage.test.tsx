@@ -56,7 +56,9 @@ describe('DepartmentsPage', () => {
 
     expect(await screen.findByText('Управління «Тестове» додано')).toBeInTheDocument();
     // No signer typed: every field empty (2026-11-27).
-    expect(sent).toEqual([{ name: 'Тестове', code: 15, signer: EMPTY_SIGNER }]);
+    expect(sent).toEqual([
+      { name: 'Тестове', code: 15, signer: EMPTY_SIGNER, subcontractSigner: EMPTY_SIGNER },
+    ]);
   });
 
   it('shows a taken code next to the field', async () => {

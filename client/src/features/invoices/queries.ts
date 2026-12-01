@@ -2,6 +2,7 @@ import type {
   CancelDocumentInput,
   CreateInvoiceInput,
   InvoiceFileKind,
+  SaveStandardInvoiceInput,
   UpdateInvoiceInput,
 } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -34,6 +35,12 @@ export const useCreateInvoice = (applicationId: string) =>
 export const useUpdateInvoice = (applicationId: string) =>
   useInvoiceMutation(({ id, input }: { id: string; input: UpdateInvoiceInput }) =>
     api.update(applicationId, id, input),
+  );
+
+/** Adds a standard connection's calculation, or changes the one given (`id`). */
+export const useSaveStandardInvoice = (applicationId: string) =>
+  useInvoiceMutation(({ id, input }: { id?: string; input: SaveStandardInvoiceInput }) =>
+    id ? api.updateStandard(applicationId, id, input) : api.createStandard(applicationId, input),
   );
 
 export const useCancelInvoice = (applicationId: string) =>

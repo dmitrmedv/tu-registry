@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { canDeleteDocument, canManageDocuments, canRestoreDocument } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
 import { EstimateFrame } from '@/features/estimates';
+import { useTechnicalConditions } from '@/features/technicalConditions';
 import {
   CancelDocumentDialog,
   DocumentFrame,
@@ -48,6 +49,8 @@ const titleOf = (project: ProjectDto) =>
 export function ProjectTab({ app }: { app: ApplicationDto }) {
   const user = useCurrentUser();
   const list = useProjects(app.id);
+  // A standard connection's project is made without an estimate (2026-12-01).
+  const tus = useTechnicalConditions(app.id);
   const cancel = useCancelProject(app.id);
   const restore = useRestoreProject(app.id);
   const remove = useDeleteProject(app.id);
@@ -171,7 +174,8 @@ export function ProjectTab({ app }: { app: ApplicationDto }) {
               onOpenScan={(scan) => openScanOf(shown, scan.id, scan.name)}
             />
           </DocumentFrame>
-          <EstimateFrame key={shown.id} app={app} project={shown} />
+          {tus.data?.find((tu) => tu.id === shown.technicalConditionsId)?.connectionType !==
+            'STANDARD' && <EstimateFrame key={shown.id} app={app} project={shown} />}
         </div>
       ) : (
         <>

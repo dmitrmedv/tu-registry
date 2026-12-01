@@ -8,6 +8,8 @@ import {
   INVOICE_NO_NUMBER,
   INVOICE_DEADLINE_DAYS,
   invoiceTermApplies,
+  type SaveStandardInvoiceData,
+  STANDARD_INVOICE_WORK,
   type InvoiceDto,
   invoiceTotals,
   type InvoiceWorkGroup,
@@ -17,7 +19,7 @@ import mongoose, { type ClientSession, type Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError';
 import { clock } from '../../utils/clock';
 import { inTransaction } from '../../utils/db';
-import { fromIsoDate, toIsoDate } from '../../utils/kyivDate';
+import { fromIsoDate, kyivToday, toIsoDate } from '../../utils/kyivDate';
 import type { Actor } from '../applications/application.access';
 import type { ApplicationDocument } from '../applications/application.dto';
 import { loadApplication, loadEditableApplication } from '../applications/application.edit.service';
@@ -27,6 +29,7 @@ import { loadExceptions } from '../calendar/calendar.service';
 import { countWorkingDaysInclusive } from '../calendar/workingDays';
 import type { ScanRecord } from '../documents/document.dto';
 import { assertDocumentDate, fieldError, regNumberOf } from '../documents/document.rules';
+import { Contract } from '../contracts/contract.model';
 import { Project } from '../projects/project.model';
 import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
 import { recomputeProcessing } from '../processing/processing.summary';
@@ -37,7 +40,8 @@ import { Invoice } from './invoice.model';
 export type InvoiceRecord = {
   _id: Types.ObjectId;
   applicationId: Types.ObjectId;
-  projectId: Types.ObjectId;
+  projectId?: Types.ObjectId | null;
+  standard?: boolean;
   invoiceNumber: string | null;
   agreementNumber?: number | null;
   invoiceDate: Date;
@@ -123,7 +127,9 @@ export async function auditInvoice(
 
 /** The API shape: the totals, and the working days from the project's approval. */
 async function toDtos(app: ApplicationDocument, rows: InvoiceRecord[]): Promise<InvoiceDto[]> {
-  const projectIds = [...new Set(rows.map((row) => String(row.projectId)))];
+  const projectIds = [
+    ...new Set(rows.flatMap((row) => (row.projectId ? [String(row.projectId)] : []))),
+  ];
   const [projects, exceptions, names] = await Promise.all([
     Project.find({ _id: mongoose.trusted({ $in: projectIds }) })
       .select('approvalDate')
@@ -155,14 +161,15 @@ async function toDtos(app: ApplicationDocument, rows: InvoiceRecord[]): Promise<
     const works = worksOf(row);
     const invoiceDate = toIsoDate(row.invoiceDate);
     // A project deleted since: its date is unknown, so is the term.
-    const approval = approvals.get(String(row.projectId));
+    const approval = row.projectId ? approvals.get(String(row.projectId)) : undefined;
     const counted = invoiceTermApplies(row.agreementNumber ?? null);
     const workingDays =
       counted && approval ? countWorkingDaysInclusive(approval, invoiceDate, exceptions) : null;
     return {
       id: String(row._id),
       applicationId: String(row.applicationId),
-      projectId: String(row.projectId),
+      projectId: row.projectId ? String(row.projectId) : null,
+      standard: !!row.standard,
       invoiceNumber: row.invoiceNumber,
       agreementNumber: row.agreementNumber ?? null,
       invoiceDate,
@@ -274,6 +281,7 @@ export async function createInvoice(
       'Розрахунок складається за чинним проєктом: спершу внесіть проєкт.',
     );
   }
+  await assertNotStandard(project.technicalConditionsId);
   await assertInvoiceDate(app, input.invoiceDate, project.approvalDate);
   await assertEarthworks(input, project.technicalConditionsId);
   const created = await Invoice.create({
@@ -304,6 +312,7 @@ export async function updateInvoice(
   context: RequestContext,
 ) {
   const { app, invoice } = await loadChangeableInvoice(applicationId, id, actor);
+  if (invoice.standard) throw standardOnly();
   if (input.version !== invoice.version) throw invoiceConflict();
   const changes: FieldChange[] = [];
   if (input.invoiceNumber !== invoice.invoiceNumber) {
@@ -370,6 +379,130 @@ export async function updateInvoice(
   return invoiceDto(app, id);
 }
 
+/**
+ * A standard connection (agreed 2026-12-01): the calculation is one sum, the cost from the
+ * regulator's calculation, made after the contract and before the project. One valid per
+ * application; changed by its own form.
+ */
+const standardOnly = () =>
+  new ApiError(
+    409,
+    'STANDARD_CONNECTION',
+    'Розрахунок стандартного приєднання — одна сума, вартість приєднання за розрахунком НКРЕКП.',
+  );
+const standardTaken = () =>
+  new ApiError(
+    409,
+    'DOCUMENT_TAKEN',
+    'Розрахунок стандартного приєднання вже є. Новий можна внести лише після скасування попереднього.',
+  );
+
+/** A calculation of works is not made for a standard connection (2026-12-01). */
+async function assertNotStandard(technicalConditionsId: Types.ObjectId) {
+  const tu = await TechnicalConditions.findById(technicalConditionsId)
+    .select('connectionType')
+    .lean<{ connectionType: string }>();
+  if (tu?.connectionType === 'STANDARD') throw standardOnly();
+}
+
+const validStandardInvoice = (app: ApplicationDocument) =>
+  Invoice.exists({ applicationId: app._id, standard: true, cancellation: null });
+
+const standardWorks = (input: SaveStandardInvoiceData) => [
+  {
+    group: 'CONSTRUCTION' as const,
+    name: STANDARD_INVOICE_WORK,
+    amountKopecks: toKopecks(input.amount),
+  },
+];
+
+/** After the contract, under the valid standard TU; one valid per application. */
+export async function createStandardInvoice(
+  applicationId: string,
+  input: SaveStandardInvoiceData,
+  actor: Actor,
+  context: RequestContext,
+) {
+  const app = await loadEditableApplication(applicationId, actor);
+  const tu = await TechnicalConditions.findOne({ applicationId: app._id, active: true })
+    .select('connectionType')
+    .lean<{ connectionType: string }>();
+  if (!tu) {
+    throw new ApiError(
+      409,
+      'NO_TECHNICAL_CONDITIONS',
+      'Розрахунок складається за чинними технічними умовами: спершу внесіть ТУ.',
+    );
+  }
+  if (tu.connectionType !== 'STANDARD') {
+    throw new ApiError(
+      409,
+      'NOT_STANDARD',
+      'Розрахунок однією сумою — лише для стандартного приєднання.',
+    );
+  }
+  if (!(await Contract.exists({ applicationId: app._id, cancellation: null }))) {
+    throw new ApiError(
+      409,
+      'NO_CONTRACT',
+      'Розрахунок стандартного приєднання вноситься після договору: спершу внесіть договір.',
+    );
+  }
+  if (await validStandardInvoice(app)) throw standardTaken();
+  // No number or date of its own: entered now, today's date for the timeline (2026-12-01).
+  const today = kyivToday();
+  const created = await Invoice.create({
+    applicationId: app._id,
+    standard: true,
+    invoiceNumber: null,
+    invoiceDate: today.date,
+    comment: input.comment,
+    works: standardWorks(input),
+    createdBy: actor.id,
+  });
+  const record = created.toObject() as unknown as InvoiceRecord;
+  await auditInvoice('INVOICE_CREATED', actor, app, record, context, {
+    invoiceDate: today.iso,
+    total: totalText(record),
+  });
+  return invoiceDto(app, String(created._id));
+}
+
+/** Changes the standard calculation the user saw (`version`): its sum and comment. */
+export async function updateStandardInvoice(
+  applicationId: string,
+  id: string,
+  input: SaveStandardInvoiceData & { version: number },
+  actor: Actor,
+  context: RequestContext,
+) {
+  const { app, invoice } = await loadChangeableInvoice(applicationId, id, actor);
+  if (!invoice.standard) {
+    throw new ApiError(409, 'NOT_STANDARD', 'Це розрахунок робіт, а не стандартного приєднання.');
+  }
+  if (input.version !== invoice.version) throw invoiceConflict();
+  const works = standardWorks(input);
+  const shown = { comment: invoice.comment ?? null, amount: totalText(invoice) };
+  const wanted = { comment: input.comment, amount: totalText({ works }) };
+  const changes = (Object.keys(shown) as (keyof typeof shown)[])
+    .filter((field) => shown[field] !== wanted[field])
+    .map((field) => ({ field, from: shown[field], to: wanted[field] }));
+  if (changes.length === 0) return invoiceDto(app, id);
+
+  const { matchedCount } = await Invoice.updateOne(
+    { _id: invoice._id, version: invoice.version },
+    {
+      $set: { comment: input.comment, works, updatedBy: actor.id },
+      $inc: { version: 1 },
+    },
+  );
+  if (matchedCount === 0) throw invoiceConflict();
+  await auditInvoice('INVOICE_UPDATED', actor, app, invoice, context, { changes });
+  // Its sum is its bill's: the stage follows it.
+  await recomputeProcessing(app._id);
+  return invoiceDto(app, id);
+}
+
 /** A cancelled invoice stays in the card (red frame) with its reason. */
 export async function cancelInvoice(
   applicationId: string,
@@ -406,6 +539,7 @@ export async function restoreInvoice(
   const invoice = await loadInvoice(app, id);
   if (!invoice.cancellation) throw new ApiError(409, 'NOT_CANCELLED', 'Розрахунок не скасовано');
   if (version !== invoice.version) throw invoiceConflict();
+  if (invoice.standard && (await validStandardInvoice(app))) throw standardTaken();
   const { matchedCount } = await Invoice.updateOne(
     { _id: invoice._id, version },
     { $unset: { cancellation: 1 }, $set: { updatedBy: actor.id }, $inc: { version: 1 } },

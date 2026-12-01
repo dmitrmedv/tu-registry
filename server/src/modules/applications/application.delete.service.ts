@@ -22,12 +22,14 @@ import { TechnicalConditions } from '../technicalConditions/technicalConditions.
 import { deleteScanFile, deleteStoredFile } from '../scans/scan.storage';
 import type { Actor } from './application.access';
 import { loadApplication, versionConflict } from './application.edit.service';
+import { Subcontract } from '../subcontracts/subcontract.model';
+import { SUBCONTRACT_FILE_FIELDS, subcontractFiles } from '../subcontracts/subcontract.service';
 import { Application } from './application.model';
 import { ApplicationChange } from './applicationChange.model';
 
 /**
  * Admin only (enforced by the route). Removes the application with its change history and
- * its responses, technical conditions, payments, contracts, projects, estimates, invoices and bills (with every file they ever had); the
+ * its responses, technical conditions, payments, contracts, projects, estimates, invoices, bills and subcontracts (with every file they ever had); the
  * number becomes free for manual entry (the automatic counter never goes back). The audit
  * entry keeps the number and date only — customer data does not belong in the audit log.
  */
@@ -54,6 +56,7 @@ export async function deleteApplication(
   const estimates = await Estimate.find(byApplication).select('scan imd').lean();
   const invoices = await Invoice.find(byApplication).select('scan basis').lean();
   const bills = await Bill.find(byApplication).select('lines').lean<BillRecord[]>();
+  const subcontracts = await Subcontract.find(byApplication).select(SUBCONTRACT_FILE_FIELDS).lean();
   const files = [...(current.scan ? [current.scan.fileId] : []), ...documentFileIds(documents)];
 
   await inTransaction(async (session) => {
@@ -72,6 +75,7 @@ export async function deleteApplication(
     await Invoice.deleteMany({ applicationId: current._id }, { session });
     await Bill.deleteMany({ applicationId: current._id }, { session });
     await Agreement.deleteMany({ applicationId: current._id }, { session });
+    await Subcontract.deleteMany({ applicationId: current._id }, { session });
     await recordAudit(
       {
         action: 'APPLICATION_DELETED',
@@ -97,6 +101,7 @@ export async function deleteApplication(
       ...estimateFiles(estimates),
       ...invoiceFiles(invoices),
       ...billFiles(bills),
+      ...subcontractFiles(subcontracts),
     ].map(({ fileId, type }) => deleteStoredFile(fileId, type)),
   ]);
 }

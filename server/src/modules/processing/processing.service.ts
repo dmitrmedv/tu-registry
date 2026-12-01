@@ -20,6 +20,8 @@ import type { ContractRecord } from '../contracts/contract.dto';
 import { Invoice } from '../invoices/invoice.model';
 import type { InvoiceRecord } from '../invoices/invoice.service';
 import { Project } from '../projects/project.model';
+import { Subcontract } from '../subcontracts/subcontract.model';
+import type { SubcontractRecord } from '../subcontracts/subcontract.service';
 import type { ProjectRecord } from '../projects/project.service';
 import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
 import type { TechnicalConditionsRecord } from '../technicalConditions/technicalConditions.service';
@@ -47,6 +49,7 @@ const TYPE_ORDER: Record<TimelineEventType, number> = {
   CONTRACT_SIGNED: 8,
   PROJECT: 9,
   INVOICE: 10,
+  SUBCONTRACT: 11,
 };
 
 /**
@@ -56,18 +59,29 @@ const TYPE_ORDER: Record<TimelineEventType, number> = {
 export async function getProcessing(applicationId: string, actor: Actor): Promise<ProcessingDto> {
   const app = await loadApplication(applicationId, actor);
   const regDate = toIsoDate(app.regDate);
-  const [responses, tus, payments, contracts, projects, invoices, exceptions, regNumber, names] =
-    await Promise.all([
-      ApplicationResponse.find({ applicationId: app._id }).lean<ResponseRecord[]>(),
-      TechnicalConditions.find({ applicationId: app._id }).lean<TechnicalConditionsRecord[]>(),
-      TuPayment.find({ applicationId: app._id }).lean<TuPaymentRecord[]>(),
-      Contract.find({ applicationId: app._id }).lean<ContractRecord[]>(),
-      Project.find({ applicationId: app._id }).lean<ProjectRecord[]>(),
-      Invoice.find({ applicationId: app._id }).lean<InvoiceRecord[]>(),
-      loadExceptions(regDate),
-      regNumberOf(app),
-      findUserSummaries([String(app.createdBy)]),
-    ]);
+  const [
+    responses,
+    tus,
+    payments,
+    contracts,
+    projects,
+    invoices,
+    subcontracts,
+    exceptions,
+    regNumber,
+    names,
+  ] = await Promise.all([
+    ApplicationResponse.find({ applicationId: app._id }).lean<ResponseRecord[]>(),
+    TechnicalConditions.find({ applicationId: app._id }).lean<TechnicalConditionsRecord[]>(),
+    TuPayment.find({ applicationId: app._id }).lean<TuPaymentRecord[]>(),
+    Contract.find({ applicationId: app._id }).lean<ContractRecord[]>(),
+    Project.find({ applicationId: app._id }).lean<ProjectRecord[]>(),
+    Invoice.find({ applicationId: app._id }).lean<InvoiceRecord[]>(),
+    Subcontract.find({ applicationId: app._id }).lean<SubcontractRecord[]>(),
+    loadExceptions(regDate),
+    regNumberOf(app),
+    findUserSummaries([String(app.createdBy)]),
+  ]);
   const days = (date: Date) => countWorkingDays(regDate, toIsoDate(date), exceptions);
   const inForce = responses.filter((r) => !r.cancellation).sort(byResponseOrder);
   const validTu = tus.find((tu) => !tu.cancellation) ?? null;
@@ -239,6 +253,17 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
         overdueBy: Math.max(0, used - INVOICE_DEADLINE_DAYS),
       });
     }),
+    // The subcontract on its date, with its subcontractor (2026-12-01); no stage of its own.
+    ...subcontracts.map((subcontract) =>
+      event('SUBCONTRACT', subcontract.contractDate, {
+        number: subcontract.contractNumber,
+        person: subcontract.subcontractor.name,
+        documentId: String(subcontract._id),
+        scanName: subcontract.scan?.name ?? null,
+        cancelled: !!subcontract.cancellation,
+        createdAt: subcontract.createdAt,
+      }),
+    ),
   ]
     .sort(
       (a, b) =>

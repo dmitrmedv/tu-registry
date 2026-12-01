@@ -30,8 +30,7 @@ function DocumentEntry({
           {document.kind === 'BILL' && document.number.startsWith('договору')
             ? `Рахунок до ${document.number}`
             : `${HISTORY_DOCUMENT_LABELS[document.kind]} № ${document.number}`}{' '}
-          —{' '}
-          {DOCUMENT_CHANGE_ACTION_LABELS[entry.action]}
+          — {DOCUMENT_CHANGE_ACTION_LABELS[entry.action]}
         </strong>
         <time dateTime={entry.changedAt}>{formatDateTime(entry.changedAt)}</time>
         <span>{entry.changedBy.fullName}</span>

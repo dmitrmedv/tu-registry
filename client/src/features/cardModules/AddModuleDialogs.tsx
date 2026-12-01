@@ -1,9 +1,10 @@
-import { type ApplicationDto, invoiceNumberText } from '@tu-registry/shared';
+import type { ApplicationDto } from '@tu-registry/shared';
 import { BillDialog } from '@/features/bills';
 import { billTitle } from '@/features/bills/billForm';
-import { InvoiceDialog } from '@/features/invoices';
+import { InvoiceDialog, invoiceName } from '@/features/invoices';
 import { ProjectDialog } from '@/features/projects';
 import { ResponseDialog } from '@/features/responses';
+import { SubcontractDialog } from '@/features/subcontracts';
 import { TechnicalConditionsDialog } from '@/features/technicalConditions';
 
 export type AddDialogProps = {
@@ -49,7 +50,7 @@ export function AddInvoiceDialog({ app, onClose, onAdded }: AddDialogProps) {
     <InvoiceDialog
       app={app}
       onClose={onClose}
-      onSaved={(saved) => onAdded(`Розрахунок ${invoiceNumberText(saved.invoiceNumber)} додано`)}
+      onSaved={(saved) => onAdded(`Розрахунок ${invoiceName(saved)} додано`)}
     />
   );
 }
@@ -60,6 +61,16 @@ export function AddBillDialog({ app, onClose, onAdded }: AddDialogProps) {
       app={app}
       onClose={onClose}
       onSaved={(saved) => onAdded(`Рахунок ${billTitle(saved)} додано`)}
+    />
+  );
+}
+
+export function AddSubcontractDialog({ app, onClose, onAdded }: AddDialogProps) {
+  return (
+    <SubcontractDialog
+      app={app}
+      onClose={onClose}
+      onSaved={(saved) => onAdded(`Договір субпідряду № ${saved.contractNumber} додано`)}
     />
   );
 }

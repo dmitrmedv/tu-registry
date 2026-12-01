@@ -40,6 +40,7 @@ export function DepartmentDialog({ department, suggestedCode, onClose, onSaved }
       name: department?.name ?? '',
       code: String(department?.code ?? suggestedCode),
       signer: signerInput(department?.signer),
+      subcontractSigner: signerInput(department?.subcontractSigner),
     },
   });
   const code = Number(watch('code'));
@@ -101,6 +102,19 @@ export function DepartmentDialog({ department, suggestedCode, onClose, onSaved }
             зберігають підписанта, з яким їх уклали.
           </p>
           <SignerFields register={register} errors={errors.signer} />
+        </fieldset>
+        {/* Copied into each new subcontract of the department (2026-12-01). */}
+        <fieldset className={styles.signer}>
+          <legend>Підписант договорів субпідряду</legend>
+          <p className={styles.signerNote}>
+            Підставляється в кожен новий договір субпідряду управління. Уже внесені договори
+            зберігають підписанта, з яким їх уклали.
+          </p>
+          <SignerFields
+            register={register}
+            errors={errors.subcontractSigner}
+            name="subcontractSigner"
+          />
         </fieldset>
         {department && (
           <Alert variant="info">

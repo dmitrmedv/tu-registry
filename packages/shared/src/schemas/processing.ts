@@ -18,6 +18,8 @@ export const TIMELINE_EVENT_TYPES = [
   'PROJECT',
   // The invoice for the connection (2026-11-21), with its term from the project's approval.
   'INVOICE',
+  // The subcontract (2026-12-01): chronology only, no stage of its own.
+  'SUBCONTRACT',
 ] as const;
 export type TimelineEventType = (typeof TIMELINE_EVENT_TYPES)[number];
 

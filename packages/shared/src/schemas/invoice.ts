@@ -114,6 +114,23 @@ export const updateInvoiceSchema = z
   .object({ ...fields, version: z.number('Відсутня версія документа').int().min(1) })
   .strict();
 
+/**
+ * A standard connection's «Розрахунок» (agreed 2026-12-01): the cost from the regulator's
+ * calculation — one sum, with VAT; no number, no date (the moment it is entered stands for
+ * them, 2026-12-01), no project, no works, no agreement. File: the certificate of the cost
+ * (`basis`). Without `version` it adds the calculation.
+ */
+export const STANDARD_INVOICE_WORK = 'Вартість стандартного приєднання';
+export const saveStandardInvoiceSchema = z
+  .object({
+    version: z.number('Відсутня версія документа').int().min(1).optional(),
+    comment: fields.comment,
+    amount: amountField,
+  })
+  .strict();
+export type SaveStandardInvoiceInput = z.input<typeof saveStandardInvoiceSchema>;
+export type SaveStandardInvoiceData = z.output<typeof saveStandardInvoiceSchema>;
+
 export type CreateInvoiceInput = z.input<typeof createInvoiceSchema>;
 export type CreateInvoiceData = z.output<typeof createInvoiceSchema>;
 export type UpdateInvoiceInput = z.input<typeof updateInvoiceSchema>;
@@ -141,8 +158,13 @@ type Person = { id: string; fullName: string };
 export type InvoiceDto = {
   id: string;
   applicationId: string;
-  /** The project valid when the invoice was made. */
-  projectId: string;
+  /** The project valid when the invoice was made; none for a standard connection's. */
+  projectId: string | null;
+  /**
+   * A standard connection's calculation (2026-12-01): one sum (its one work), made before the
+   * project; no agreement, no term.
+   */
+  standard: boolean;
   /** None until the accounts department gives it. */
   invoiceNumber: string | null;
   /** None in the invoices entered before the field (2026-11-22). */

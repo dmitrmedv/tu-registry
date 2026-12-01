@@ -2,11 +2,13 @@ import {
   type ApplicationDto,
   type ContractDto,
   type ContractFileKind,
-  formatHryvnias,
+  kyivCalendarDate,
+  standardTerm,
 } from '@tu-registry/shared';
 import clsx from 'clsx';
 import { useState } from 'react';
 import { AgreementFrame } from '@/features/agreements';
+import { standardPaymentOf, useBills } from '@/features/bills';
 import { canDeleteDocument, canManageDocuments } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
 import {
@@ -55,6 +57,8 @@ export function ContractTab({ app }: { app: ApplicationDto }) {
   const contracts = useContracts(app.id);
   const cancel = useCancelContract(app.id);
   const remove = useDeleteContract(app.id);
+  // A standard connection's bill and its payment, for the term of its works (2026-12-01).
+  const bills = useBills(app.id);
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
   // The contract paged to; the main one until the user pages (or after it is deleted).
   const [shownId, setShownId] = useState<string | null>(null);
@@ -78,6 +82,9 @@ export function ContractTab({ app }: { app: ApplicationDto }) {
   const list = contracts.data;
   const main = list.find((contract) => contract.id === shownId) ?? mainContract(list);
   const position = main ? list.indexOf(main) : -1;
+  // 90 calendar days from the payment of the whole cost, the calculation's (2026-12-01).
+  const payment = main?.connectionType === 'STANDARD' ? standardPaymentOf(bills.data, main) : null;
+  const term = payment ? standardTerm(payment.amount, payment.payments, kyivCalendarDate()) : null;
   const addLink = manage && (
     <IconLink icon="plus" label="Додати договір" to={`/applications/${app.id}/contracts/new`} />
   );
@@ -176,17 +183,27 @@ export function ContractTab({ app }: { app: ApplicationDto }) {
                 {main.signedDate && formatCalendarDate(main.signedDate)}
               </DataRow>
               <DataRow label="Представник замовника">{main.representative}</DataRow>
-              {main.connectionType === 'STANDARD' && (
-                <DataRow label="Вартість приєднання з ПДВ">
-                  {main.connectionCost !== null && formatHryvnias(main.connectionCost)}
+              {term && (
+                <DataRow label="Строк виконання робіт">
+                  до {formatCalendarDate(term.dueDate)}{' '}
+                  {term.daysLeft >= 0 ? (
+                    <Badge tone={term.daysLeft <= 10 ? 'info' : 'success'}>
+                      залишилось {term.daysLeft} дн.
+                    </Badge>
+                  ) : (
+                    <Badge tone="danger">прострочено на {-term.daysLeft} дн.</Badge>
+                  )}
                 </DataRow>
               )}
               {main.comment && <DataRow label="Коментар">{main.comment}</DataRow>}
             </DataList>
             {main.cancellation && <CancellationNote cancellation={main.cancellation} />}
           </DocumentFrame>
-          {/* The contract's additional agreements (2026-11-27). */}
-          <AgreementFrame app={app} contract={main} />
+          {/*
+            The contract's additional agreements (2026-11-27); none for a standard connection:
+            its cost is the calculation's, paid by its bill (2026-12-01).
+          */}
+          {main.connectionType !== 'STANDARD' && <AgreementFrame app={app} contract={main} />}
         </div>
       ) : (
         <p className={styles.muted}>Договорів ще немає.</p>

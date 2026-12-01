@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { departmentField } from '../departments';
-import { amountField } from '../money';
 import type { ConnectionType } from '../enums';
 import type { ScanDto } from '../scan';
 
@@ -80,12 +79,6 @@ export const saveContractSchema = z
       null,
     ),
     comment: optionalText('коментар', CONTRACT_COMMENT_MAX).default(null),
-    /**
-     * The fixed cost of a standard connection, with VAT (2026-11-29): entered by hand (the
-     * regulator's calculator gives it from the area and the TU's gas flow). It includes the TU,
-     * the design, the construction and the tie-in. Kept for standard contracts only.
-     */
-    connectionCost: z.preprocess(emptyToNull, amountField.nullable()).default(null),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -129,8 +122,6 @@ export type ContractDto = {
   signedDate: string | null;
   representative: string | null;
   comment: string | null;
-  /** The standard connection's cost, hryvnias with VAT; null for other contracts or not yet set. */
-  connectionCost: number | null;
   /** The contract as a Word document. */
   document: ScanDto | null;
   /** The scan of the signed contract. */

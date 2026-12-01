@@ -4,6 +4,7 @@ import {
   deleteDocumentQuerySchema,
   INVOICE_FILE_KINDS,
   restoreDocumentSchema,
+  saveStandardInvoiceSchema,
   updateInvoiceSchema,
 } from '@tu-registry/shared';
 import type { RequestHandler } from 'express';
@@ -36,6 +37,33 @@ export const create: RequestHandler = async (req, res) => {
   res
     .status(201)
     .json(await service.createInvoice(params.id, body, req.user!, requestContext(req)));
+};
+
+/** A standard connection's calculation, one sum (2026-12-01). */
+export const createStandard: RequestHandler = async (req, res) => {
+  const { params, body } = parseRequest(req, {
+    params: idParamsSchema,
+    body: saveStandardInvoiceSchema,
+  });
+  res
+    .status(201)
+    .json(await service.createStandardInvoice(params.id, body, req.user!, requestContext(req)));
+};
+
+export const updateStandard: RequestHandler = async (req, res) => {
+  const { params, body } = parseRequest(req, {
+    params: paramsSchema,
+    body: saveStandardInvoiceSchema.required({ version: true }),
+  });
+  res.json(
+    await service.updateStandardInvoice(
+      params.id,
+      params.iid,
+      body,
+      req.user!,
+      requestContext(req),
+    ),
+  );
 };
 
 export const update: RequestHandler = async (req, res) => {

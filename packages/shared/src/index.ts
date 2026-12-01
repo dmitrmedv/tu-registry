@@ -11,6 +11,8 @@ export * from './schemas/user';
 export * from './schemas/applicationList';
 export * from './schemas/audit';
 export * from './schemas/engineer';
+export * from './schemas/subcontractor';
+export * from './schemas/subcontract';
 export * from './schemas/calendar';
 export * from './schemas/response';
 export * from './schemas/technicalConditions';

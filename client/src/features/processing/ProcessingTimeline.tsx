@@ -16,6 +16,7 @@ const TITLES: Record<TimelineEventDto['type'], string> = {
   CONTRACT_SIGNED: 'Договір укладено',
   PROJECT: 'Проєкт',
   INVOICE: 'Розрахунок',
+  SUBCONTRACT: 'Договір субпідряду',
 };
 
 type Props = {

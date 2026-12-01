@@ -1,12 +1,11 @@
 import type {
   BillDto,
-  BillScanKind,
   CancelDocumentInput,
   CreateBillInput,
   UpdateBillInput,
 } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { billsApi as api } from './api';
+import { billsApi as api, type BillScanTarget } from './api';
 
 /** Under the application's key: whatever refreshes the application refreshes these too. */
 export const billsKeys = {
@@ -47,7 +46,7 @@ export const useRestoreBill = (applicationId: string) =>
     api.restore(applicationId, id, version),
   );
 
-type ScanTarget = { id: string; key: string; kind: BillScanKind };
+type ScanTarget = { id: string; target: BillScanTarget };
 
 /**
  * A scan bumps the bill's version: the changed bill goes into the list at once, so the edit form
@@ -70,13 +69,13 @@ function useBillScanMutation<TVariables>(
 }
 
 export const useUploadBillScan = (applicationId: string) =>
-  useBillScanMutation(applicationId, ({ id, key, kind, file }: ScanTarget & { file: File }) =>
-    api.uploadScan(applicationId, id, key, kind, file),
+  useBillScanMutation(applicationId, ({ id, target, file }: ScanTarget & { file: File }) =>
+    api.uploadScan(applicationId, id, target, file),
   );
 
 export const useRemoveBillScan = (applicationId: string) =>
-  useBillScanMutation(applicationId, ({ id, key, kind }: ScanTarget) =>
-    api.removeScan(applicationId, id, key, kind),
+  useBillScanMutation(applicationId, ({ id, target }: ScanTarget) =>
+    api.removeScan(applicationId, id, target),
   );
 
 export const useDeleteBill = (applicationId: string) =>

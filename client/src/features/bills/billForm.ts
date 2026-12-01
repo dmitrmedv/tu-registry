@@ -6,35 +6,60 @@ import {
   billLineSums,
   type ContractDto,
   type CreateBillData,
-  type CreateBillInput,
+  createBillSchema,
   type InvoiceDto,
 } from '@tu-registry/shared';
-import type { FieldPath, UseFormSetError } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import type { FieldPath, Resolver, UseFormSetError } from 'react-hook-form';
 import { formatAmountInput } from '@/shared/lib/format';
 import { toApiError } from '@/shared/api/apiError';
 import { formatCalendarDate } from '@/shared/lib/format';
 import { notifyError } from '@/shared/lib/notify';
 
-/** A line as typed: every field a string, the sums as «1 234,56». */
+/**
+ * What «Зберегти» does to a scan (2026-12-01): nothing, puts this file in, removes the one
+ * stored. Scans are sent after the bill's fields, a new bill's too.
+ */
+export type FileChange = 'keep' | File | null;
+
+/** A payment as typed (2026-12-01): `id` — one stored, '' — a new one. */
+export type FormPayment = { id: string; amount: string; date: string; receipt: FileChange };
+
+/** A line as typed: every field a string, the sums as «1 234,56»; the scans to change. */
 export type FormLine = {
   key: string;
   billNumber: string;
   billDate: string;
-  paidAmount: string;
-  paidDate: string;
+  scan: FileChange;
+  payments: FormPayment[];
 };
-/** As the schema takes it: the form's lines are `FormLine`s. */
-export type FormInput = CreateBillInput;
-type TypedLine = NonNullable<FormInput['lines']>[number];
+export type FormInput = { invoiceId: string; contractId: string; lines: FormLine[] };
 export type FormData = CreateBillData;
 
 const emptyLine = (key: string): FormLine => ({
   key,
   billNumber: '',
   billDate: '',
-  paidAmount: '',
-  paidDate: '',
+  scan: 'keep',
+  payments: [],
 });
+
+export const emptyPayment = (): FormPayment => ({ id: '', amount: '', date: '', receipt: 'keep' });
+
+const parseBill = zodResolver(createBillSchema);
+/** The schema's check of the fields; the scans to change are not sent with them. */
+export const billResolver: Resolver<FormInput, unknown, FormData> = (values, context, options) =>
+  parseBill(
+    {
+      ...values,
+      lines: values.lines.map(({ scan: _scan, payments, ...line }) => ({
+        ...line,
+        payments: payments.map(({ receipt: _receipt, ...payment }) => payment),
+      })),
+    },
+    context,
+    options as never,
+  ) as ReturnType<Resolver<FormInput, unknown, FormData>>;
 
 /** A standard connection's contract: its bill goes to it alone, one line (2026-11-29). */
 export const isStandard = (contract: ContractDto | undefined) =>
@@ -42,25 +67,20 @@ export const isStandard = (contract: ContractDto | undefined) =>
 
 /**
  * The lines with their sums, as the server counts them: of the calculation (2026-11-23) — or,
- * for a standard contract, its cost as the one line (none while the cost is not set).
+ * for a standard connection's calculation, its one sum as the one line (2026-12-01).
  */
-export function lineSumsOf(
-  invoice: InvoiceDto | undefined,
-  contract?: ContractDto | undefined,
-): BillLineSum[] {
-  if (isStandard(contract)) {
-    return contract!.connectionCost === null
-      ? []
-      : [{ key: BILL_STANDARD, amount: contract!.connectionCost }];
-  }
-  return invoice ? billLineSums(invoice.works) : [];
+export function lineSumsOf(invoice: InvoiceDto | undefined): BillLineSum[] {
+  if (!invoice) return [];
+  return invoice.standard
+    ? [{ key: BILL_STANDARD, amount: invoice.totals.total }]
+    : billLineSums(invoice.works);
 }
 
 /** «до дод. угоди № 2» or «до договору № 6441»: the bill as named in titles and messages. */
 export const billTitle = (
-  bill: Pick<BillDto, 'agreementNumber' | 'invoiceId' | 'contractNumber'>,
+  bill: Pick<BillDto, 'agreementNumber' | 'standard' | 'contractNumber'>,
 ) =>
-  bill.invoiceId === null
+  bill.standard
     ? `до договору № ${bill.contractNumber ?? '—'}`
     : `до дод. угоди № ${bill.agreementNumber ?? '—'}`;
 
@@ -79,10 +99,11 @@ export const choices = <T extends { id: string; cancellation: unknown }>(
 
 /**
  * The agreement of a new bill: the latest valid one without a valid bill yet, else the latest
- * valid one (the server then says it is taken).
+ * valid one (the server then says it is taken). A standard contract's: the standard calculation
+ * (2026-12-01).
  */
-export function defaultInvoiceId(invoices: InvoiceDto[], bills: BillDto[]) {
-  const valid = choices(invoices);
+export function defaultInvoiceId(invoices: InvoiceDto[], bills: BillDto[], standard = false) {
+  const valid = choices(invoices).filter((invoice) => invoice.standard === standard);
   const taken = new Set(bills.filter((bill) => !bill.cancellation).map((bill) => bill.invoiceId));
   return (valid.findLast((invoice) => !taken.has(invoice.id)) ?? valid.at(-1))?.id ?? '';
 }
@@ -99,8 +120,13 @@ const lineOf = (line: BillDto['lines'][number]): FormLine => ({
   key: line.key,
   billNumber: line.billNumber ?? '',
   billDate: line.billDate ?? '',
-  paidAmount: line.paidAmount === null ? '' : formatAmountInput(line.paidAmount),
-  paidDate: line.paidDate ?? '',
+  scan: 'keep',
+  payments: line.payments.map((payment) => ({
+    id: payment.id,
+    amount: payment.amount === null ? '' : formatAmountInput(payment.amount),
+    date: payment.date ?? '',
+    receipt: 'keep',
+  })),
 });
 
 /**
@@ -109,10 +135,10 @@ const lineOf = (line: BillDto['lines'][number]): FormLine => ({
  */
 export function formLines(
   sums: BillLineSum[],
-  typed: TypedLine[] | undefined,
+  typed: FormLine[] | undefined,
   bill?: BillDto,
-): TypedLine[] {
-  const byKey = new Map<string, TypedLine>([
+): FormLine[] {
+  const byKey = new Map<string, FormLine>([
     ...(bill?.lines ?? []).map((line) => [line.key, lineOf(line)] as const),
     ...(typed ?? []).map((line) => [line.key, line] as const),
   ]);
@@ -126,12 +152,10 @@ export function formDefaults(
   invoice: InvoiceDto | undefined,
   contract: ContractDto | undefined,
 ): FormInput {
-  const standard = isStandard(contract);
   return {
-    // A standard contract's bill has no agreement.
-    invoiceId: standard ? '' : (bill?.invoiceId ?? invoice?.id ?? ''),
+    invoiceId: bill?.invoiceId ?? invoice?.id ?? '',
     contractId: bill?.contractId ?? contract?.id ?? '',
-    lines: formLines(lineSumsOf(standard ? undefined : invoice, contract), [], bill),
+    lines: formLines(lineSumsOf(invoice), [], bill),
   };
 }
 
@@ -148,8 +172,18 @@ export function showServerError(error: unknown, setError: UseFormSetError<FormIn
   if (fields.length === 0) notifyError(apiError.message);
 }
 
-/** «скан рахунку», «скан квитанції»: how each of a line's scans is named (2026-11-25). */
+/** «скан рахунку», «скан квитанції»: how each kind of scan is named (2026-11-25). */
 export const SCAN_KIND_LABELS: Record<BillScanKind, string> = {
   scan: 'скан рахунку',
   receipt: 'скан квитанції',
 };
+
+/**
+ * The standard line of a standard contract's valid bill (2026-12-01): its sum — the
+ * calculation's — and its payment.
+ */
+export const standardPaymentOf = (bills: BillDto[] | undefined, contract: ContractDto) =>
+  bills
+    ?.filter((bill) => bill.contractId === contract.id && !bill.cancellation)
+    .flatMap((bill) => bill.lines)
+    .find((line) => line.key === BILL_STANDARD);

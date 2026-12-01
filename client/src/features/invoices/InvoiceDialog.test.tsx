@@ -15,6 +15,7 @@ const saved: InvoiceDto = {
   id: 'inv000000000000000000001',
   applicationId: APP.id,
   projectId: PROJECT_ID,
+  standard: false,
   invoiceNumber: '6442/1',
   agreementNumber: 1,
   invoiceDate: '2026-03-25',
@@ -198,11 +199,15 @@ describe('invoice in the application card', () => {
     await user.type(number, '1');
     await user.clear(date);
     await user.type(date, '2026-04-02');
-    await waitFor(() => expect(note).toHaveTextContent('Кількість днів з дня узгодження (20.03.2026) — 10'));
+    await waitFor(() =>
+      expect(note).toHaveTextContent('Кількість днів з дня узгодження (20.03.2026) — 10'),
+    );
     expect(note.className).toMatch(/ok/);
     await user.clear(date);
     await user.type(date, '2026-04-03');
-    await waitFor(() => expect(note).toHaveTextContent('Кількість днів з дня узгодження (20.03.2026) — 11'));
+    await waitFor(() =>
+      expect(note).toHaveTextContent('Кількість днів з дня узгодження (20.03.2026) — 11'),
+    );
     expect(note.className).toMatch(/error/);
     // A Saturday: said at once, in the note's place (2026-11-22).
     await user.clear(date);

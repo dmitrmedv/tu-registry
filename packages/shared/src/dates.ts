@@ -38,3 +38,16 @@ export function kyivCalendarDate(now: Date = new Date()) {
   const parts = Object.fromEntries(kyivDateParts.formatToParts(now).map((p) => [p.type, p.value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const utcDay = (isoDate: string) => Date.parse(`${isoDate}T00:00:00Z`);
+
+/** "YYYY-MM-DD" plus `days` calendar days. */
+export function addCalendarDays(isoDate: string, days: number) {
+  return new Date(utcDay(isoDate) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Calendar days from `from` to `to` ("YYYY-MM-DD"); negative when `to` is earlier. */
+export function calendarDaysBetween(from: string, to: string) {
+  return Math.round((utcDay(to) - utcDay(from)) / DAY_MS);
+}

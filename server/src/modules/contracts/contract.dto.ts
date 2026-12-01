@@ -1,9 +1,4 @@
-import {
-  type ConnectionType,
-  type ContractDto,
-  fromKopecks,
-  type ScanDto,
-} from '@tu-registry/shared';
+import { type ConnectionType, type ContractDto, type ScanDto } from '@tu-registry/shared';
 import type { Types } from 'mongoose';
 import { toIsoDate } from '../../utils/kyivDate';
 import type { ScanRecord } from '../documents/document.dto';
@@ -23,7 +18,6 @@ export type ContractRecord = {
   signedDate: Date | null;
   representative: string | null;
   comment: string | null;
-  connectionCostKopecks?: number | null;
   document?: ScanRecord | null;
   scan?: ScanRecord | null;
   cancellation?: { reason: string; at: Date; by: Types.ObjectId } | null;
@@ -74,8 +68,6 @@ export async function contractDtos(rows: ContractRecord[]): Promise<ContractDto[
     signedDate: row.signedDate ? toIsoDate(row.signedDate) : null,
     representative: row.representative,
     comment: row.comment,
-    connectionCost:
-      typeof row.connectionCostKopecks === 'number' ? fromKopecks(row.connectionCostKopecks) : null,
     document: file(row.document),
     scan: file(row.scan),
     cancellation: row.cancellation

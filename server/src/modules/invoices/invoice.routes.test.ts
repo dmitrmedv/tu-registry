@@ -129,6 +129,92 @@ describe('invoices', () => {
     });
   });
 
+  it('is one sum for a standard connection: after the contract, before the project (2026-12-01)', async () => {
+    await TechnicalConditions.updateOne({}, { $set: { connectionType: 'STANDARD' } });
+    const standard = (body: Record<string, unknown> = {}) =>
+      request(app)
+        .post(url('/standard'))
+        .set(owner.auth)
+        .send({ amount: '18 450,60', ...body });
+
+    expect((await standard()).body.error.code).toBe('NO_CONTRACT');
+    await request(app).post(`${APPLICATIONS}/${applicationId}/contracts`).set(owner.auth).send({
+      contractNumber: '1',
+      contractDate: '2026-11-16',
+      department: 'ODESA',
+      customer: 'Франко Іван Якович',
+      address: 'м. Одеса, вул. Лесі Українки, 34',
+    });
+    expect((await standard({ amount: '' })).status).toBe(400);
+    const res = await standard();
+    expect(res.status).toBe(201);
+    // No number or date of its own: the day it is entered.
+    expect(res.body).toMatchObject({
+      standard: true,
+      invoiceNumber: null,
+      invoiceDate: '2026-11-23',
+      projectId: null,
+      agreementNumber: null,
+      workingDays: null,
+      overdueBy: 0,
+      works: [{ group: 'CONSTRUCTION', name: 'Вартість стандартного приєднання', amount: 18450.6 }],
+    });
+    expect(res.body.totals.total).toBe(18450.6);
+    // One valid per application.
+    expect((await standard()).body.error.code).toBe('DOCUMENT_TAKEN');
+    // The certificate of the cost is its basis (PDF).
+    const certificate = await request(app)
+      .put(url(`/${res.body.id}/files/basis`))
+      .set(owner.auth)
+      .attach('scan', pdf('д'), { filename: 'Довідка.pdf', contentType: 'application/pdf' });
+    expect(certificate.body.basis).toMatchObject({ name: 'Довідка.pdf' });
+
+    // Changed by its own form only, the sum journalled.
+    const asWorks = await request(app)
+      .patch(url(`/${res.body.id}`))
+      .set(owner.auth)
+      .send({ agreementNumber: 1, invoiceDate: '2026-11-20', works, version: 1 });
+    expect(asWorks.body.error.code).toBe('STANDARD_CONNECTION');
+    const changed = await request(app)
+      .patch(url(`/${res.body.id}/standard`))
+      .set(owner.auth)
+      .send({ amount: '19 000', version: certificate.body.version });
+    expect(changed.status).toBe(200);
+    expect(changed.body.totals.total).toBe(19000);
+    const entry = (await AuditLog.findOne({ action: 'INVOICE_UPDATED' }).sort({ _id: -1 }).lean())!;
+    expect(entry.details).toMatchObject({
+      changes: [
+        {
+          field: 'amount',
+          from: expect.stringMatching(/^18\s450,60 грн$/),
+          to: expect.stringMatching(/^19\s000,00 грн$/),
+        },
+      ],
+    });
+
+    // No calculation of works for it, and its project takes no estimate.
+    await addProject();
+    expect((await create()).body.error.code).toBe('STANDARD_CONNECTION');
+    const estimate = await request(app)
+      .post(`${APPLICATIONS}/${applicationId}/estimates`)
+      .set(owner.auth)
+      .send({ amount: '1 000' });
+    expect(estimate.status).toBe(409);
+    expect(estimate.body.error.code).toBe('STANDARD_CONNECTION');
+
+    // Cancelled, another may be made; the first is not restored while it stands.
+    await request(app)
+      .post(url(`/${res.body.id}/cancel`))
+      .set(owner.auth)
+      .send({ reason: 'Помилка', version: changed.body.version });
+    expect((await standard()).status).toBe(201);
+    const restored = await request(app)
+      .post(url(`/${res.body.id}/restore`))
+      .set(admin.auth)
+      .send({ version: changed.body.version + 1 });
+    expect(restored.body.error.code).toBe('DOCUMENT_TAKEN');
+  });
+
   it('takes several invoices, shows a late one as overdue, checks the works and dates', async () => {
     await addProject();
     // 06.11 → 19.11: the tenth working day, the last of the term.

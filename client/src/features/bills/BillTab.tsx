@@ -48,12 +48,12 @@ function billText(line: BillLineDto) {
   return date ? `від ${date}` : 'скан';
 }
 
-/** What a line's payment amounts to: nothing, part of its sum with VAT, all of it. */
+/** What a line's payments amount to: nothing, part of its sum with VAT, all of it. */
 function paymentStatus(line: BillLineDto) {
-  if (line.paidAmount === null || line.paidAmount === 0) {
+  if (line.paid === 0) {
     return <Badge>Не сплачено</Badge>;
   }
-  if (line.amount !== null && toKopecks(line.paidAmount) < toKopecks(line.amount)) {
+  if (line.amount !== null && toKopecks(line.paid) < toKopecks(line.amount)) {
     return <Badge tone="info">Частково</Badge>;
   }
   return <Badge tone="success">Сплачено</Badge>;
@@ -72,12 +72,12 @@ function BillView({
   bill: BillDto;
   footer: ReactNode;
 }) {
-  const paid = bill.lines.reduce((sum, line) => sum + toKopecks(line.paidAmount ?? 0), 0);
+  const paid = bill.lines.reduce((sum, line) => sum + toKopecks(line.paid), 0);
   const left = toKopecks(bill.totals.total) - paid;
   return (
     <div className={tabStyles.view}>
       <h3 className={tabStyles.summary}>
-        {bill.invoiceId === null
+        {bill.standard
           ? `Стандартне приєднання, договір № ${bill.contractNumber ?? '—'}`
           : `Додаткова угода ${bill.agreementNumber === null ? '—' : `№ ${bill.agreementNumber}`}`}
       </h3>
@@ -109,7 +109,13 @@ function BillView({
                 </td>
                 <td>
                   {line.billNumber || line.billDate || line.scan ? (
-                    <ScanCell app={app} bill={bill} line={line} kind="scan">
+                    <ScanCell
+                      app={app}
+                      bill={bill}
+                      target={{ key: line.key }}
+                      name={line.name}
+                      scan={line.scan}
+                    >
                       {billText(line)}
                     </ScanCell>
                   ) : (
@@ -119,17 +125,37 @@ function BillView({
                 <td className={tabStyles.num}>
                   {line.amount === null ? '—' : formatHryvnias(line.amount)}
                 </td>
+                {/* Paid in parts (2026-12-01): a payment a row; its sum opens its receipt. */}
                 <td className={tabStyles.num}>
-                  {line.paidAmount === null && !line.receipt ? (
-                    '—'
-                  ) : (
-                    <ScanCell app={app} bill={bill} line={line} kind="receipt">
-                      {line.paidAmount === null ? '—' : formatHryvnias(line.paidAmount)}
-                    </ScanCell>
+                  {line.payments.length === 0
+                    ? '—'
+                    : line.payments.map((payment, at) => (
+                        <span key={payment.id} className={tabStyles.payment}>
+                          <ScanCell
+                            app={app}
+                            bill={bill}
+                            target={{ key: line.key, paymentId: payment.id }}
+                            name={`${line.name}, оплата ${at + 1}`}
+                            scan={payment.receipt}
+                          >
+                            {payment.amount === null ? '—' : formatHryvnias(payment.amount)}
+                          </ScanCell>
+                        </span>
+                      ))}
+                  {line.payments.length > 1 && (
+                    <span className={tabStyles.sub}>разом {formatHryvnias(line.paid)}</span>
                   )}
                 </td>
                 {/* Plain text (2026-11-26): the sum paid opens the receipt. */}
-                <td>{line.paidDate ? formatCalendarDate(line.paidDate) : '—'}</td>
+                <td>
+                  {line.payments.length === 0
+                    ? '—'
+                    : line.payments.map((payment) => (
+                        <span key={payment.id} className={tabStyles.payment}>
+                          {payment.date ? formatCalendarDate(payment.date) : '—'}
+                        </span>
+                      ))}
+                </td>
                 <td>{paymentStatus(line)}</td>
               </tr>
             ))}

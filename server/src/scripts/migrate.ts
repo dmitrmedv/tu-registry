@@ -19,7 +19,7 @@ import {
 } from '../modules/applications/application.migration';
 import { moveProjectEstimates } from '../modules/estimates/estimate.migration';
 import { dropInvoiceScans } from '../modules/invoices/invoice.migration';
-import { dropBillAgreementIndex } from '../modules/bills/bill.migration';
+import { dropBillAgreementIndex, moveBillPaymentsToList } from '../modules/bills/bill.migration';
 
 /** Data changes required by new schema rules. Safe to run repeatedly (and on every deploy). */
 async function main() {
@@ -43,6 +43,9 @@ async function main() {
     logger.info({ counters }, 'Year counters moved to Одеське');
     const droppedIndex = await dropYearWideUniqueNumberIndex();
     logger.info({ droppedIndex }, 'Year-wide unique number index dropped');
+    // Before the summaries: they count the payments in the lists.
+    const billPayments = await moveBillPaymentsToList();
+    logger.info({ billPayments }, 'Bills: the single payment of a line moved into its list');
     const processing = await backfillProcessing();
     logger.info({ processing }, 'Processing summaries filled in');
     // After the settlements: the address of the conditions includes it.
@@ -57,7 +60,10 @@ async function main() {
     const signers = await backfillAgreementSigners();
     logger.info(signers, 'Agreement signers: Одеське given the template signer, agreements a copy');
     const agreementKinds = await addAgreementKinds();
-    logger.info({ agreementKinds }, 'Agreements made ordinary; one valid of each kind per calculation');
+    logger.info(
+      { agreementKinds },
+      'Agreements made ordinary; one valid of each kind per calculation',
+    );
   } finally {
     await disconnectDb();
   }

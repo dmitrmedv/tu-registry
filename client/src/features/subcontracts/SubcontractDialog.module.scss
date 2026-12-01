@@ -1,0 +1,45 @@
+@use '@/styles/mixins' as *;
+
+// The fields, then the files: side by side on a wide screen, one under another on a phone.
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+
+  @include up(md) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+
+  @include up(lg) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+// The general contractor's signer, under the fields and files (2026-12-01).
+.signer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+
+  > legend {
+    margin-bottom: var(--space-2);
+    padding: 0;
+    font-weight: 700;
+  }
+}

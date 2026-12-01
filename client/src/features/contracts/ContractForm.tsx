@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { kyivCalendarDate } from '@tu-registry/shared';
 import clsx from 'clsx';
-import type { FocusEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useForm, type UseFormReturn, type UseFormSetError } from 'react-hook-form';
 import { applicationFormStyles as formStyles } from '@/features/applications';
 import { useDepartments } from '@/features/departments';
@@ -9,10 +9,6 @@ import { Button, LinkButton, SelectField, TextAreaField, TextField } from '@/sha
 import { type FormData, type FormInput, formSchema } from './contractFormValues';
 import styles from './ContractForm.module.scss';
 import { useDayOff } from '@/features/calendar';
-import { tidyAmount } from '@/shared/lib/format';
-
-/** The regulator's calculator of a standard connection's cost (named by the user, 2026-11-29). */
-const NERC_CALCULATOR = 'https://www.nerc.gov.ua/calculator-gas';
 
 type Props = {
   defaultValues: FormInput;
@@ -22,11 +18,6 @@ type Props = {
   scanZone: ReactNode;
   submitLabel: string;
   cancelTo: string;
-  /**
-   * A standard connection (2026-11-29): its fixed cost is entered here, with the TU's gas flow
-   * beside it — the regulator's calculator gives the cost from it and the area.
-   */
-  standard?: { gasFlow: number | null };
   /**
    * Editing a saved contract: «Зберегти» waits for a change of the fields or of a file
    * (`filesChanged`). A new contract is saved as it comes.
@@ -51,7 +42,6 @@ export function ContractForm({
   scanZone,
   submitLabel,
   cancelTo,
-  standard,
   editing,
   onDepartmentChange,
   onSubmit,
@@ -124,36 +114,6 @@ export function ContractForm({
           </div>
         </div>
       </fieldset>
-
-      {standard && (
-        <fieldset className={formStyles.section}>
-          <legend>Вартість стандартного приєднання</legend>
-          <div className={styles.fields}>
-            <TextField
-              label="Вартість приєднання з ПДВ, грн"
-              amount
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="1 234,56"
-              hint={`Витрати газу за ТУ: ${
-                standard.gasFlow === null
-                  ? 'не вказано'
-                  : `${String(standard.gasFlow).replace('.', ',')} м³/год`
-              }. Входить вартість ТУ, проєктування, будівельних робіт і врізання.`}
-              error={errors.connectionCost?.message}
-              {...register('connectionCost', {
-                onBlur: (event: FocusEvent<HTMLInputElement>) =>
-                  setValue('connectionCost', tidyAmount(event.target.value)),
-              })}
-            />
-            <p className={styles.calculator}>
-              <a href={NERC_CALCULATOR} target="_blank" rel="noreferrer">
-                Калькулятор вартості приєднання НКРЕКП
-              </a>
-            </p>
-          </div>
-        </fieldset>
-      )}
 
       <fieldset className={formStyles.section}>
         <legend className="visually-hidden">Укладання договору</legend>

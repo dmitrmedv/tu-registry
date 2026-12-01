@@ -1,14 +1,10 @@
 import {
   type AuditAction,
   type CancelDocumentInput,
-  type ConnectionType,
   type ContractDraftDto,
   formatContractNumber,
-  formatHryvnias,
-  fromKopecks,
   parseContractNumber,
   type SaveContractData,
-  toKopecks,
 } from '@tu-registry/shared';
 import mongoose, { type ClientSession } from 'mongoose';
 import { ApiError } from '../../utils/ApiError';
@@ -195,17 +191,7 @@ async function assertDates(app: ApplicationDocument, input: SaveContractData) {
   }
 }
 
-/** «2 750,00 грн» in the journals; null when there is none. */
-const costText = (kopecks?: number | null) =>
-  typeof kopecks === 'number' ? formatHryvnias(fromKopecks(kopecks)) : null;
-
-/** The cost a contract keeps: a standard connection's only (2026-11-29). */
-const costOf = (input: SaveContractData, connectionType: ConnectionType) =>
-  connectionType === 'STANDARD' && input.connectionCost !== null
-    ? toKopecks(input.connectionCost)
-    : null;
-
-const valuesOf = async (input: SaveContractData, connectionType: ConnectionType) => ({
+const valuesOf = async (input: SaveContractData) => ({
   contractNumber: input.contractNumber,
   sequence: sequenceOf(input.contractNumber),
   contractDate: fromIsoDate(input.contractDate),
@@ -215,7 +201,6 @@ const valuesOf = async (input: SaveContractData, connectionType: ConnectionType)
   signedDate: input.signedDate ? fromIsoDate(input.signedDate) : null,
   representative: input.representative,
   comment: input.comment,
-  connectionCostKopecks: costOf(input, connectionType),
 });
 
 /** Adds a contract after the valid technical conditions (`version` is ignored). */
@@ -233,7 +218,7 @@ export async function createContract(
   let created;
   try {
     created = await Contract.create({
-      ...(await valuesOf(input, tu.connectionType)),
+      ...(await valuesOf(input)),
       applicationId: app._id,
       technicalConditionsId: tu._id,
       connectionType: tu.connectionType,
@@ -273,19 +258,17 @@ export async function updateContract(
     signedDate: contract.signedDate ? toIsoDate(contract.signedDate) : null,
     representative: contract.representative,
     comment: contract.comment,
-    connectionCost: costText(contract.connectionCostKopecks),
   };
-  const next = { ...input, connectionCost: costText(costOf(input, contract.connectionType)) };
   const changes = (Object.keys(shown) as (keyof typeof shown)[])
-    .filter((field) => shown[field] !== next[field])
-    .map((field) => ({ field, from: shown[field], to: next[field] }));
+    .filter((field) => shown[field] !== input[field])
+    .map((field) => ({ field, from: shown[field], to: input[field] }));
   if (changes.length === 0) return contractDto(app, id);
 
   try {
     const { matchedCount } = await Contract.updateOne(
       { _id: contract._id, version: contract.version },
       {
-        $set: { ...(await valuesOf(input, contract.connectionType)), updatedBy: actor.id },
+        $set: { ...(await valuesOf(input)), updatedBy: actor.id },
         $inc: { version: 1 },
       },
     );
@@ -306,9 +289,7 @@ export async function updateContract(
   if (
     input.contractNumber !== contract.contractNumber ||
     input.customer !== contract.customer ||
-    input.address !== contract.address ||
-    // A standard connection's bill is paid against the cost (2026-11-29).
-    changes.some((change) => change.field === 'connectionCost')
+    input.address !== contract.address
   ) {
     await recomputeProcessing(app._id);
   }

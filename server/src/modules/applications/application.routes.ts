@@ -13,6 +13,7 @@ import { agreementRouter } from '../agreements/agreement.routes';
 import { billRouter } from '../bills/bill.routes';
 import { projectRouter } from '../projects/project.routes';
 import { responseRouter } from '../responses/response.routes';
+import { subcontractRouter } from '../subcontracts/subcontract.routes';
 import { technicalConditionsRouter } from '../technicalConditions/technicalConditions.routes';
 import * as controller from './application.controller';
 
@@ -46,3 +47,4 @@ applicationRouter.use('/:id/estimates', estimateRouter);
 applicationRouter.use('/:id/invoices', invoiceRouter);
 applicationRouter.use('/:id/bills', billRouter);
 applicationRouter.use('/:id/agreements', agreementRouter);
+applicationRouter.use('/:id/subcontracts', subcontractRouter);

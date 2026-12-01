@@ -99,6 +99,9 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   ENGINEER_CREATED: 'Додано інженера',
   ENGINEER_UPDATED: 'Змінено інженера',
   ENGINEER_DEACTIVATED: 'Деактивовано інженера',
+  SUBCONTRACTOR_CREATED: 'Додано субпідрядника',
+  SUBCONTRACTOR_UPDATED: 'Змінено субпідрядника',
+  SUBCONTRACTOR_DEACTIVATED: 'Деактивовано субпідрядника',
   CALENDAR_DAY_CREATED: 'Додано день у календар',
   CALENDAR_DAY_UPDATED: 'Змінено день календаря',
   CALENDAR_DAY_DELETED: 'Видалено день з календаря',
@@ -141,6 +144,11 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   AGREEMENT_UPDATED: 'Змінено додаткову угоду',
   AGREEMENT_CANCELLED: 'Скасовано додаткову угоду',
   AGREEMENT_DELETED: 'Видалено додаткову угоду',
+  SUBCONTRACT_CREATED: 'Додано договір субпідряду',
+  SUBCONTRACT_UPDATED: 'Змінено договір субпідряду',
+  SUBCONTRACT_CANCELLED: 'Скасовано договір субпідряду',
+  SUBCONTRACT_RESTORED: 'Відновлено договір субпідряду',
+  SUBCONTRACT_DELETED: 'Видалено договір субпідряду',
   ACCESS_DENIED: 'Відмовлено в доступі',
 };
 
@@ -197,7 +205,6 @@ export const CONTRACT_FIELD_LABELS: Record<string, string> = {
   signedDate: 'дата укладання',
   representative: 'представник замовника',
   comment: 'коментар',
-  connectionCost: 'вартість приєднання',
   document: 'документ договору',
   scan: 'скан укладеного договору',
 };
@@ -234,6 +241,8 @@ export const INVOICE_FIELD_LABELS: Record<string, string> = {
   invoiceDate: 'дата розрахунку',
   comment: 'коментар',
   works: 'загальна вартість робіт',
+  // A standard connection's one sum (2026-12-01).
+  amount: 'вартість приєднання',
   // Dropped 2026-11-22: kept for the history.
   scan: 'скан рахунку',
   basis: 'підстава розрахунку',
@@ -276,6 +285,18 @@ export const AGREEMENT_FIELD_LABELS: Record<string, string> = {
 };
 
 /** Fields of responses and technical conditions, in the journal and the history. */
+/** Fields of the subcontract (2026-12-01). */
+export const SUBCONTRACT_FIELD_LABELS: Record<string, string> = {
+  contractNumber: '№ договору',
+  contractDate: 'дата договору',
+  amount: 'сума договору',
+  workDays: 'кількість днів на виконання робіт',
+  subcontractor: 'субпідрядник',
+  scan: 'скан договору',
+  estimate: 'кошторис (.imd)',
+  estimateScan: 'скан кошторису',
+};
+
 export const DOCUMENT_FIELD_LABELS: Record<string, string> = {
   outgoingNumber: 'номер',
   responseDate: 'дата',
@@ -311,6 +332,7 @@ export const HISTORY_DOCUMENT_LABELS: Record<HistoryDocumentKind, string> = {
   // «Рахунок до дод. угоди № 2»: the number is the agreement's (2026-11-23).
   BILL: 'Рахунок до дод. угоди',
   AGREEMENT: 'Додаткова угода',
+  SUBCONTRACT: 'Договір субпідряду',
 };
 
 /** What was done to a document: added rather than registered. */
@@ -331,6 +353,7 @@ const FIELD_LABELS: Partial<Record<HistoryDocumentKind, Record<string, string>>>
   INVOICE: INVOICE_FIELD_LABELS,
   BILL: BILL_FIELD_LABELS,
   AGREEMENT: AGREEMENT_FIELD_LABELS,
+  SUBCONTRACT: SUBCONTRACT_FIELD_LABELS,
 };
 const DOCUMENT_SCAN_FIELDS = new Set([
   'scan',

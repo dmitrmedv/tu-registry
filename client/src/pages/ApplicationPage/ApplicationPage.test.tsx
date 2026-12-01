@@ -58,6 +58,7 @@ function openCard(
     mock.get(`*/api/v1/applications/${app.id}/projects`, () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}/invoices`, () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}/bills`, () => HttpResponse.json([])),
+    mock.get(`*/api/v1/applications/${app.id}/subcontracts`, () => HttpResponse.json([])),
     mock.get('*/api/v1/engineers', () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}/processing`, () =>
       HttpResponse.json(makeProcessing()),
@@ -101,7 +102,7 @@ describe('ApplicationPage', () => {
     });
     const contract = await screen.findByText('Договір № 5994 від 10.11.2025');
     // Above the valid TU's connection, in the same block.
-    const connection = await screen.findByText('Стандартне приєднання');
+    const connection = await screen.findByText('Нестандартне приєднання');
     expect(contract.nextElementSibling).toBe(connection);
     expect(screen.queryByText(/Договір № 6001/)).not.toBeInTheDocument();
   });
@@ -294,6 +295,7 @@ describe('ApplicationPage', () => {
       'Проєкт',
       'Розрахунок',
       'Рахунок',
+      'Договір субпідряду',
     ]);
     expect(choices[2]).toBeEnabled();
     for (const choice of choices.slice(0, 2)) {

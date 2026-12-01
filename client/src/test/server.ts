@@ -24,6 +24,7 @@ export function departmentsList(overrides: Record<string, Record<string, unknown
     ...department,
     archived: false,
     signer: EMPTY_SIGNER,
+    subcontractSigner: EMPTY_SIGNER,
     usersCount: 0,
     applicationsCount: 0,
     ...overrides[department.id],

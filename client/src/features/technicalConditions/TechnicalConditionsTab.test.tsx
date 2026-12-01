@@ -59,7 +59,10 @@ const validSet = () => screen.findByRole('region', { name: /^Технічні у
 
 describe('technical conditions in the application card', () => {
   it('shows the valid set first, pages to a cancelled one; no second «Додати»', async () => {
-    const { user } = openCard([cancelled(), makeTechnicalConditions({ workingDays: 12 })]);
+    const { user } = openCard([
+      cancelled(),
+      makeTechnicalConditions({ workingDays: 12, connectionType: 'STANDARD' }),
+    ]);
 
     const valid = await validSet();
     expect(valid).toHaveAccessibleName('Технічні умови № 0032/ТУ від 20.03.2026');

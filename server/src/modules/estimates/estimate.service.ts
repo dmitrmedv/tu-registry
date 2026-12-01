@@ -20,6 +20,7 @@ import { type RequestContext, recordAudit } from '../audit/audit.service';
 import type { ScanRecord } from '../documents/document.dto';
 import { assertDocumentDate, regNumberOf } from '../documents/document.rules';
 import { Project } from '../projects/project.model';
+import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
 import { deleteStoredFile } from '../scans/scan.storage';
 import { findUserSummaries } from '../users/user.service';
 import { Estimate } from './estimate.model';
@@ -220,13 +221,24 @@ export async function createEstimate(
 ) {
   const app = await loadEditableApplication(applicationId, actor);
   const project = await Project.findOne({ applicationId: app._id, active: true })
-    .select('approvalNumber active')
-    .lean<ProjectRef>();
+    .select('approvalNumber active technicalConditionsId')
+    .lean<ProjectRef & { technicalConditionsId: Types.ObjectId }>();
   if (!project) {
     throw new ApiError(
       409,
       'NO_PROJECT',
       'Кошторис вносять за чинним проєктом: спершу внесіть проєкт.',
+    );
+  }
+  // A standard connection's project is made without an estimate (2026-12-01).
+  const tu = await TechnicalConditions.findById(project.technicalConditionsId)
+    .select('connectionType')
+    .lean<{ connectionType: string }>();
+  if (tu?.connectionType === 'STANDARD') {
+    throw new ApiError(
+      409,
+      'STANDARD_CONNECTION',
+      'Проєкт стандартного приєднання розробляється без кошторису.',
     );
   }
   const checkDate = await checkDateOf(app, input.checkDate);

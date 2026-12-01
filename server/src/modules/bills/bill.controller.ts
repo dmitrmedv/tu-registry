@@ -1,5 +1,4 @@
 import {
-  BILL_SCAN_KINDS,
   cancelDocumentSchema,
   createBillSchema,
   deleteDocumentQuerySchema,
@@ -21,8 +20,21 @@ const paramsSchema = idParamsSchema.extend({
 });
 const lineParamsSchema = paramsSchema.extend({
   key: z.string().min(1, 'Невідомий рядок рахунку').max(400, 'Невідомий рядок рахунку'),
-  kind: z.enum(BILL_SCAN_KINDS, { error: 'Невідомий вид скану' }),
+  // A payment's receipt (2026-12-01); none — the line's bill.
+  pid: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, 'Некоректний ідентифікатор')
+    .optional(),
 });
+
+/** The line's bill scan, or — under `payments/:pid` — that payment's receipt. */
+function scanTarget(req: Parameters<RequestHandler>[0]) {
+  const { params } = parseRequest(req, { params: lineParamsSchema });
+  const target: scans.BillScanTarget = params.pid
+    ? { key: params.key, kind: 'receipt', paymentId: params.pid }
+    : { key: params.key, kind: 'scan' };
+  return { params, target };
+}
 
 export const list: RequestHandler = async (req, res) => {
   const { params } = parseRequest(req, { params: idParamsSchema });
@@ -64,20 +76,19 @@ export const remove: RequestHandler = async (req, res) => {
 };
 
 export const checkScanEditable: RequestHandler = async (req, _res, next) => {
-  const { params } = parseRequest(req, { params: lineParamsSchema });
-  await scans.assertScanEditable(params.id, params.bid, params.key, req.user!);
+  const { params, target } = scanTarget(req);
+  await scans.assertScanEditable(params.id, params.bid, target, req.user!);
   next();
 };
 
 export const uploadScan: RequestHandler = async (req, res) => {
-  const { params } = parseRequest(req, { params: lineParamsSchema });
+  const { params, target } = scanTarget(req);
   if (!req.file) throw ApiError.badRequest('Оберіть PDF-файл');
   res.json(
     await scans.attachBillScan(
       params.id,
       params.bid,
-      params.key,
-      params.kind,
+      target,
       req.file,
       req.user!,
       requestContext(req),
@@ -86,24 +97,13 @@ export const uploadScan: RequestHandler = async (req, res) => {
 };
 
 export const removeScan: RequestHandler = async (req, res) => {
-  const { params } = parseRequest(req, { params: lineParamsSchema });
+  const { params, target } = scanTarget(req);
   res.json(
-    await scans.removeBillScan(
-      params.id,
-      params.bid,
-      params.key,
-      params.kind,
-      req.user!,
-      requestContext(req),
-    ),
+    await scans.removeBillScan(params.id, params.bid, target, req.user!, requestContext(req)),
   );
 };
 
 export const downloadScan: RequestHandler = async (req, res, next) => {
-  const { params } = parseRequest(req, { params: lineParamsSchema });
-  sendScanFile(
-    res,
-    next,
-    await scans.billScan(params.id, params.bid, params.key, params.kind, req.user!),
-  );
+  const { params, target } = scanTarget(req);
+  sendScanFile(res, next, await scans.billScan(params.id, params.bid, target, req.user!));
 };

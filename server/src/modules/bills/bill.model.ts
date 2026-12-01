@@ -1,7 +1,19 @@
-import { BILL_LINES_MAX, BILL_NUMBER_MAX } from '@tu-registry/shared';
+import { BILL_LINES_MAX, BILL_NUMBER_MAX, BILL_PAYMENTS_MAX } from '@tu-registry/shared';
 import { type InferSchemaType, Schema, model } from 'mongoose';
 import { cancellationSchema } from '../documents/document.model';
 import { scanRecordSchema } from '../scans/scanRecord.schema';
+
+/**
+ * One payment of a line (2026-12-01): a bill may be paid in parts. Its `_id` names it to its
+ * receipt. The sum and date are required on input; a payment moved over from the single one of
+ * before may lack either.
+ */
+const paymentSchema = new Schema({
+  amountKopecks: { type: Number, default: null, min: 1 },
+  date: { type: Date, default: null },
+  // The payment receipt's scan (2026-11-25).
+  receipt: { type: scanRecordSchema, default: undefined },
+});
 
 /**
  * What was entered for one line; its sum is the calculation's, never stored (2026-11-23).
@@ -12,11 +24,12 @@ const lineSchema = new Schema(
     key: { type: String, required: true },
     billNumber: { type: String, default: null, trim: true, maxlength: BILL_NUMBER_MAX },
     billDate: { type: Date, default: null },
-    paidAmountKopecks: { type: Number, default: null, min: 1 },
-    paidDate: { type: Date, default: null },
     scan: { type: scanRecordSchema, default: undefined },
-    // The payment receipt's scan (2026-11-25).
-    receipt: { type: scanRecordSchema, default: undefined },
+    payments: {
+      type: [paymentSchema],
+      default: [],
+      validate: (payments: unknown[]) => payments.length <= BILL_PAYMENTS_MAX,
+    },
   },
   { _id: false },
 );

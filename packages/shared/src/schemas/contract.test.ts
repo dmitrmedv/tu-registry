@@ -35,7 +35,6 @@ describe('saveContractSchema', () => {
       signedDate: null,
       representative: null,
       comment: null,
-      connectionCost: null,
     });
   });
 

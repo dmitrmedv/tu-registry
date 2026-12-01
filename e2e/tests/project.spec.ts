@@ -24,7 +24,7 @@ test('adds a project, then its estimate, and recalculates the estimate without t
       preparedDate: today,
       engineer: engineer.id,
       gasFlow: 3,
-      connectionType: 'STANDARD',
+      connectionType: 'NON_STANDARD',
       gasPressure: 'LOW',
       connectionPoint: 'UNDERGROUND',
     },

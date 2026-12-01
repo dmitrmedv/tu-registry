@@ -46,6 +46,9 @@ const departmentsPage = lazyPage(() =>
 const engineersPage = lazyPage(() =>
   import('@/pages/EngineersPage').then((m) => ({ default: m.EngineersPage })),
 );
+const subcontractorsPage = lazyPage(() =>
+  import('@/pages/SubcontractorsPage').then((m) => ({ default: m.SubcontractorsPage })),
+);
 const calendarPage = lazyPage(() =>
   import('@/pages/CalendarPage').then((m) => ({ default: m.CalendarPage })),
 );
@@ -80,6 +83,7 @@ export const routes: RouteObject[] = [
               { path: '/audit', element: auditPage },
               { path: '/departments', element: departmentsPage },
               { path: '/engineers', element: engineersPage },
+              { path: '/subcontractors', element: subcontractorsPage },
               { path: '/calendar', element: calendarPage },
             ],
           },

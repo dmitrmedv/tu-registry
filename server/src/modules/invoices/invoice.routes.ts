@@ -11,7 +11,9 @@ export const invoiceRouter = Router({ mergeParams: true });
 
 invoiceRouter.get('/', controller.list);
 invoiceRouter.post('/', controller.create);
+invoiceRouter.post('/standard', controller.createStandard);
 invoiceRouter.patch('/:iid', controller.update);
+invoiceRouter.patch('/:iid/standard', controller.updateStandard);
 invoiceRouter.post('/:iid/cancel', controller.cancel);
 invoiceRouter.post('/:iid/restore', requireRole('ADMIN'), controller.restore);
 invoiceRouter.delete('/:iid', requireRole('ADMIN'), controller.remove);

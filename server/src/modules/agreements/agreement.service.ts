@@ -221,11 +221,12 @@ async function loadSources(
 ) {
   const [contract, invoice] = await Promise.all([
     Contract.findOne({ _id: input.contractId, applicationId: app._id })
-      .select('contractNumber department cancellation')
+      .select('contractNumber department connectionType cancellation')
       .lean<{
         _id: Types.ObjectId;
         contractNumber: string;
         department: string;
+        connectionType: string;
         cancellation?: unknown;
       }>(),
     Invoice.findOne({ _id: input.invoiceId, applicationId: app._id })
@@ -236,6 +237,14 @@ async function loadSources(
     !previous || input[key] !== String(previous[key]);
   if (!contract || (changed('contractId') && contract.cancellation)) {
     throw fieldError('contractId', 'Договір не знайдено або його анульовано: оберіть чинний');
+  }
+  // A standard connection's cost is fixed in its contract: no additional agreement (2026-12-01).
+  if (contract.connectionType === 'STANDARD') {
+    throw new ApiError(
+      409,
+      'STANDARD_CONNECTION',
+      'До договору на стандартне приєднання додаткова угода не укладається: вартість приєднання вказано в договорі.',
+    );
   }
   if (!invoice || (changed('invoiceId') && invoice.cancellation)) {
     throw fieldError('invoiceId', 'Розрахунок не знайдено або його скасовано: оберіть чинний');

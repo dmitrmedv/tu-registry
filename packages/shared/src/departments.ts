@@ -63,6 +63,8 @@ export const createDepartmentSchema = z
     code: departmentCode,
     /** The signer of its additional agreements (2026-11-27). */
     signer: agreementSignerSchema.optional(),
+    /** The signer of its subcontracts (2026-12-01): another person, as a rule. */
+    subcontractSigner: agreementSignerSchema.optional(),
   })
   .strict();
 
@@ -82,6 +84,8 @@ export type DepartmentDto = {
   archived: boolean;
   /** Who signs its additional agreements; every field null until set (2026-11-27). */
   signer: AgreementSigner;
+  /** Who signs its subcontracts for the general contractor (2026-12-01). */
+  subcontractSigner: AgreementSigner;
 };
 
 /** What the admin's departments page shows: archiving vs deleting depends on these counts. */

@@ -78,8 +78,16 @@ test('adds a bill to the latest agreement: the lines of the calculation, VAT, pa
   const construction = dialog.getByRole('region', { name: 'Будівельно-монтажні роботи' });
   await construction.getByLabel('№ рахунку').fill('12');
   await construction.getByLabel('Дата рахунку').fill(today);
-  await construction.getByLabel('Оплачено, грн').fill('1200');
-  await construction.getByLabel('Дата оплати').fill(today);
+  // Paid in two parts (2026-12-01).
+  for (const [n, sum] of [
+    [1, '1000'],
+    [2, '200'],
+  ] as const) {
+    await construction.getByRole('button', { name: 'Додати оплату' }).click();
+    const payment = construction.getByRole('group', { name: `Оплата ${n}` });
+    await payment.getByLabel('Оплачено, грн').fill(sum);
+    await payment.getByLabel('Дата оплати').fill(today);
+  }
   await dialog.getByRole('button', { name: 'Додати', exact: true }).click();
   await expect(dialog).toBeHidden();
 
@@ -90,13 +98,15 @@ test('adds a bill to the latest agreement: the lines of the calculation, VAT, pa
   // A row per work: its sum with VAT, paid in full.
   const constructionRow = bill.getByRole('row', { name: /Будівельно-монтажні роботи/ });
   await expect(constructionRow).toContainText('№ 12');
-  await expect(constructionRow).toContainText(/1\s000,00 грн.*1\s200,00 грн/);
+  await expect(constructionRow).toContainText(
+    /1\s000,00 грн.*1\s000,00 грн.*200,00 грн.*разом 1\s200,00 грн/,
+  );
   await expect(constructionRow).toContainText('Сплачено');
   await expect(bill).toContainText(/Загальна вартість:\s*1\s280,50 грн/);
   await expect(bill).toContainText(/Залишок:\s*80,50 грн/);
 
-  // No scan yet: the cells are plain text. The scans are added in the edit dialog, then the
-  // number and the payment open them (2026-11-26).
+  // No scan yet: the cells are plain text. Scans chosen in the dialog are sent on «Зберегти»,
+  // then the number and each payment open theirs (2026-12-01).
   const work = 'Будівельно-монтажні роботи';
   await expect(constructionRow.getByRole('button')).toHaveCount(0);
   await bill.getByRole('button', { name: 'Редагувати' }).click();
@@ -105,19 +115,18 @@ test('adds a bill to the latest agreement: the lines of the calculation, VAT, pa
   await editLine
     .getByLabel(`PDF-файл (скан рахунку: ${work})`)
     .setInputFiles({ name: 'Рахунок 12.pdf', mimeType: 'application/pdf', buffer: pdf('р') });
-  await expect(page.getByText('Скан додано').first()).toBeVisible();
   await editLine
-    .getByLabel(`PDF-файл (скан квитанції: ${work})`)
+    .getByLabel(`PDF-файл (скан квитанції (оплата 2): ${work})`)
     .setInputFiles({ name: 'Квитанція.pdf', mimeType: 'application/pdf', buffer: pdf('к') });
-  await expect(editLine.getByRole('button', { name: /Відкрити скан квитанції/ })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await edit.getByRole('button', { name: 'Зберегти' }).click();
   await expect(edit).toBeHidden();
   await expect(
     constructionRow.getByRole('button', { name: `Відкрити скан рахунку: ${work}` }),
   ).toBeVisible();
   await expect(
-    constructionRow.getByRole('button', { name: `Відкрити скан квитанції: ${work}` }),
+    constructionRow.getByRole('button', { name: `Відкрити скан квитанції: ${work}, оплата 2` }),
   ).toBeVisible();
+  await expect(constructionRow.getByRole('button')).toHaveCount(2);
 
   // One valid bill per agreement: a second one is refused.
   await page.getByRole('button', { name: 'Додати рахунок' }).click();

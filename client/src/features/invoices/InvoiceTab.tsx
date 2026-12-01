@@ -2,8 +2,8 @@ import {
   type ApplicationDto,
   formatHryvnias,
   type InvoiceDto,
+  STANDARD_INVOICE_WORK,
   type InvoiceFileKind,
-  invoiceNumberText,
 } from '@tu-registry/shared';
 import clsx from 'clsx';
 import { type ReactNode, useState } from 'react';
@@ -33,7 +33,13 @@ import {
 } from '@/shared/ui';
 import { invoicesApi } from './api';
 import { InvoiceDialog } from './InvoiceDialog';
-import { contractInForce, invoiceDocument, invoiceSections, invoiceTitle } from './invoiceSections';
+import {
+  contractInForce,
+  invoiceDocument,
+  invoiceName,
+  invoiceSections,
+  invoiceTitle,
+} from './invoiceSections';
 import tabStyles from './InvoiceTab.module.scss';
 import { useCancelInvoice, useDeleteInvoice, useInvoices, useRestoreInvoice } from './queries';
 
@@ -67,9 +73,12 @@ function InvoiceView({
         <DocumentFrame title="Загальна інформація">
           <DataList labels="fixed">
             <DataRow label="Розрахунок">{titleOf(invoice)}</DataRow>
-            <DataRow label="Додаткова угода">
-              {invoice.agreementNumber === null ? '—' : `№ ${invoice.agreementNumber}`}
-            </DataRow>
+            {/* A standard connection's calculation goes to no agreement (2026-12-01). */}
+            {!invoice.standard && (
+              <DataRow label="Додаткова угода">
+                {invoice.agreementNumber === null ? '—' : `№ ${invoice.agreementNumber}`}
+              </DataRow>
+            )}
             {/* The term is agreement № 1's only (2026-11-29). */}
             {invoice.workingDays !== null && (
               <DataRow label="Від узгодження проєкту">
@@ -93,7 +102,11 @@ function InvoiceView({
           {note}
         </DocumentFrame>
         <div className={tabStyles.sections}>
-          {invoiceSections(invoice).map(({ label, sum, works }) => {
+          {/* A standard connection's: one sum, from the regulator's calculation (2026-12-01). */}
+          {(invoice.standard
+            ? [{ label: STANDARD_INVOICE_WORK, sum: invoice.totals.total, works: [] }]
+            : invoiceSections(invoice)
+          ).map(({ label, sum, works }) => {
             return (
               <section key={label} aria-label={label}>
                 <h4 className={tabStyles.groupTitle}>
@@ -214,20 +227,27 @@ export function InvoiceTab({ app }: { app: ApplicationDto }) {
                   {shown.basis && (
                     <IconButton
                       icon="eye"
-                      label="Відкрити підставу розрахунку"
+                      label={
+                        shown.standard
+                          ? 'Відкрити скан довідки про вартість'
+                          : 'Відкрити підставу розрахунку'
+                      }
                       title={shown.basis.name}
                       onClick={() => openFile(shown, 'basis')}
                     />
                   )}
-                  <MenuButton
-                    icon="download"
-                    label="Завантажити розрахунок"
-                    align="start"
-                    items={[
-                      { label: '.xlsx', onSelect: () => downloadExcel(shown) },
-                      { label: 'PDF', onSelect: () => openInvoicePdf(shown) },
-                    ]}
-                  />
+                  {/* The works' calculation only: a standard one is a single sum (2026-12-01). */}
+                  {!shown.standard && (
+                    <MenuButton
+                      icon="download"
+                      label="Завантажити розрахунок"
+                      align="start"
+                      items={[
+                        { label: '.xlsx', onSelect: () => downloadExcel(shown) },
+                        { label: 'PDF', onSelect: () => openInvoicePdf(shown) },
+                      ]}
+                    />
+                  )}
                 </div>
                 <div className={styles.frameFooterEnd}>
                   {invoices.length > 1 && (
@@ -274,7 +294,7 @@ export function InvoiceTab({ app }: { app: ApplicationDto }) {
                         onClick={() =>
                           run(
                             () => restore.mutateAsync({ id: shown.id, version: shown.version }),
-                            `Розрахунок ${invoiceNumberText(shown.invoiceNumber)} відновлено`,
+                            `Розрахунок ${invoiceName(shown)} відновлено`,
                           )
                         }
                       />
@@ -307,7 +327,7 @@ export function InvoiceTab({ app }: { app: ApplicationDto }) {
           onClose={close}
           onSaved={(saved) => {
             notifySuccess(
-              `Розрахунок ${invoiceNumberText(saved.invoiceNumber)} ${dialog.kind === 'edit' ? 'збережено' : 'додано'}`,
+              `Розрахунок ${invoiceName(saved)} ${dialog.kind === 'edit' ? 'збережено' : 'додано'}`,
             );
             setShownId(saved.id);
             close();
@@ -318,7 +338,7 @@ export function InvoiceTab({ app }: { app: ApplicationDto }) {
         <ConfirmDialog
           open
           danger
-          title={`Видалити розрахунок ${invoiceNumberText(dialog.invoice.invoiceNumber)}?`}
+          title={`Видалити розрахунок ${invoiceName(dialog.invoice)}?`}
           confirmLabel="Видалити"
           loading={remove.isPending}
           onCancel={close}
@@ -328,7 +348,7 @@ export function InvoiceTab({ app }: { app: ApplicationDto }) {
               await remove.mutateAsync({ id: invoice.id, version: invoice.version });
               close();
               setShownId(null);
-              notifySuccess(`Розрахунок ${invoiceNumberText(invoice.invoiceNumber)} видалено`);
+              notifySuccess(`Розрахунок ${invoiceName(invoice)} видалено`);
             } catch (e) {
               notifyError(toApiError(e).message);
             }
@@ -339,7 +359,7 @@ export function InvoiceTab({ app }: { app: ApplicationDto }) {
       )}
       {dialog.kind === 'cancel' && (
         <CancelDocumentDialog
-          title={`Скасувати розрахунок ${invoiceNumberText(dialog.invoice.invoiceNumber)}?`}
+          title={`Скасувати розрахунок ${invoiceName(dialog.invoice)}?`}
           onClose={close}
           onConfirm={(reason) =>
             cancel.mutateAsync({

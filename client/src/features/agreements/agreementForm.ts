@@ -45,16 +45,12 @@ export function defaultInvoice(
 ) {
   const valid = validInvoices(invoices);
   const ofKind = (wanted: AgreementKind) =>
-    new Set(
-      agreements.filter((a) => !a.cancellation && a.kind === wanted).map((a) => a.invoiceId),
-    );
+    new Set(agreements.filter((a) => !a.cancellation && a.kind === wanted).map((a) => a.invoiceId));
   const taken = ofKind(kind);
   const free = valid.filter((invoice) => !taken.has(invoice.id));
   const agreed = kind === 'TRIPARTITE' ? ofKind('REGULAR') : null;
   return (
-    (agreed && free.findLast((invoice) => agreed.has(invoice.id))) ??
-    free.at(-1) ??
-    valid.at(-1)
+    (agreed && free.findLast((invoice) => agreed.has(invoice.id))) ?? free.at(-1) ?? valid.at(-1)
   );
 }
 

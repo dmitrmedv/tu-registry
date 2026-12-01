@@ -37,6 +37,8 @@ export type AuditLogDto = {
     | 'Application'
     | 'Department'
     | 'Engineer'
+    | 'Subcontractor'
+    | 'Subcontract'
     | 'CalendarDay'
     | 'ApplicationResponse'
     | 'TechnicalConditions'

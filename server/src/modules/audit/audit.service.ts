@@ -17,6 +17,8 @@ type AuditEntry = {
     | 'Application'
     | 'Department'
     | 'Engineer'
+    | 'Subcontractor'
+    | 'Subcontract'
     | 'CalendarDay'
     | 'ApplicationResponse'
     | 'TechnicalConditions'

@@ -63,7 +63,7 @@ describe('estimates', () => {
         preparedDate: '2026-11-16',
         engineer: String(engineer._id),
         gasFlow: '2,5',
-        connectionType: 'STANDARD',
+        connectionType: 'NON_STANDARD',
         gasPressure: 'LOW',
         connectionPoint: 'UNDERGROUND',
       });

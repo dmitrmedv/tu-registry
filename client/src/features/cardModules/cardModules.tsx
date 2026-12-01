@@ -5,6 +5,7 @@ import { ContractTab, useContracts } from '@/features/contracts';
 import { InvoiceTab, useInvoices } from '@/features/invoices';
 import { ProjectTab, useProjects } from '@/features/projects';
 import { ResponsesTab, useResponses } from '@/features/responses';
+import { SubcontractTab, useSubcontracts } from '@/features/subcontracts';
 import { TechnicalConditionsTab, useTechnicalConditions } from '@/features/technicalConditions';
 import {
   type AddDialogProps,
@@ -12,6 +13,7 @@ import {
   AddInvoiceDialog,
   AddProjectDialog,
   AddResponseDialog,
+  AddSubcontractDialog,
   AddTechnicalConditionsDialog,
 } from './AddModuleDialogs';
 
@@ -87,9 +89,42 @@ export const CARD_MODULES = [
     Tab: BillTab,
     AddDialog: AddBillDialog,
   },
+  {
+    id: 'subcontract',
+    tabLabel: 'Субпідряд',
+    menuLabel: 'Договір субпідряду',
+    eventTypes: ['SUBCONTRACT'],
+    Tab: SubcontractTab,
+    AddDialog: AddSubcontractDialog,
+  },
 ] as const satisfies readonly CardModule[];
 
 export type CardModuleId = (typeof CARD_MODULES)[number]['id'];
+type Module = (typeof CARD_MODULES)[number];
+
+/**
+ * A standard connection (agreed 2026-12-01): after the contract its calculation (one sum) and
+ * its bill, and only then the project, without an estimate.
+ */
+const STANDARD_ORDER: readonly CardModuleId[] = [
+  'response',
+  'tu',
+  'contract',
+  'invoice',
+  'bill',
+  'project',
+  'subcontract',
+];
+
+/** The modules of the application in the order of its processing: the tabs and «Додати модуль». */
+export function useCardModules(applicationId: string): readonly Module[] {
+  const technicalConditions = useTechnicalConditions(applicationId);
+  const standard =
+    technicalConditions.data?.find((tu) => !tu.cancellation)?.connectionType === 'STANDARD';
+  return standard
+    ? STANDARD_ORDER.map((id) => CARD_MODULES.find((module) => module.id === id)!)
+    : CARD_MODULES;
+}
 
 const moduleOf = (id: CardModuleId) =>
   (CARD_MODULES as readonly CardModule[]).find((module) => module.id === id);
@@ -114,6 +149,7 @@ export function useModulePresence(
   const projects = useProjects(applicationId);
   const invoices = useInvoices(applicationId);
   const bills = useBills(applicationId);
+  const subcontracts = useSubcontracts(applicationId);
   return {
     response: responses.data && responses.data.length > 0,
     tu: technicalConditions.data && technicalConditions.data.length > 0,
@@ -121,5 +157,6 @@ export function useModulePresence(
     project: projects.data && projects.data.length > 0,
     invoice: invoices.data && invoices.data.length > 0,
     bill: bills.data && bills.data.length > 0,
+    subcontract: subcontracts.data && subcontracts.data.length > 0,
   };
 }

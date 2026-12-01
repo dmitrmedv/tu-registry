@@ -12,6 +12,7 @@ import { clock } from '../../utils/clock';
 import { ApplicationChange } from '../applications/applicationChange.model';
 import { AuditLog } from '../audit/auditLog.model';
 import { Engineer } from '../engineers/engineer.model';
+import { Contract } from '../contracts/contract.model';
 import { Agreement } from './agreement.model';
 
 const app = createApp();
@@ -196,6 +197,17 @@ describe('additional agreements (2026-11-27)', () => {
     expect(foreign.body.error.details.fieldErrors.invoiceId[0]).toMatch(/Розрахунок не знайдено/);
   });
 
+  it('is not made to a standard connection’s contract: its cost is in it (2026-12-01)', async () => {
+    await Contract.updateOne({ _id: contractId }, { $set: { connectionType: 'STANDARD' } });
+    const refused = await create();
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toMatchObject({
+      code: 'STANDARD_CONNECTION',
+      message: expect.stringMatching(/^До договору на стандартне приєднання додаткова угода/),
+    });
+    expect(await Agreement.countDocuments()).toBe(0);
+  });
+
   it('one valid agreement per calculation and a number once per contract', async () => {
     const first = (await create()).body;
     const again = await create();
@@ -252,9 +264,7 @@ describe('additional agreements (2026-11-27)', () => {
         .send({ ...fields(), agreementNumber: 2, version, ...body });
     expect((await change({ kind: 'REGULAR', payer: 'X' })).status).toBe(400);
     expect((await change({ payer: '' })).body.error.details.fieldErrors.payer).toBeDefined();
-    expect((await change({ payer: 'ТОВ «Новий платник»' })).body.payer).toBe(
-      'ТОВ «Новий платник»',
-    );
+    expect((await change({ payer: 'ТОВ «Новий платник»' })).body.payer).toBe('ТОВ «Новий платник»');
     const audit = (await AuditLog.findOne({ action: 'AGREEMENT_UPDATED' }).lean())!;
     expect(JSON.stringify(audit.details)).not.toContain('Новий платник');
 

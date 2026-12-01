@@ -16,6 +16,8 @@ const departmentSchema = new Schema(
     archived: { type: Boolean, default: false },
     // Who signs its additional agreements (2026-11-27); none until an admin sets it.
     signer: { type: signerSchema, default: undefined },
+    // Who signs its subcontracts (2026-12-01): a person of its own.
+    subcontractSigner: { type: signerSchema, default: undefined },
   },
   { timestamps: true, versionKey: false },
 );

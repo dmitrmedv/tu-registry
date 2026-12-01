@@ -15,7 +15,6 @@ import {
   useUploadContractFile,
 } from '@/features/contracts';
 import { useDepartments } from '@/features/departments';
-import { useTechnicalConditions } from '@/features/technicalConditions';
 import { toApiError } from '@/shared/api/apiError';
 import { notifyError, notifySuccess } from '@/shared/lib/notify';
 import { LinkButton, LoadFailed, Spinner } from '@/shared/ui';
@@ -38,8 +37,6 @@ export function NewContractPage() {
   const queryClient = useQueryClient();
   const application = useApplication(id);
   const draft = useContractDraft(id);
-  // A standard connection's cost goes with the valid TU's gas flow (2026-11-29).
-  const tus = useTechnicalConditions(id);
   const departments = useDepartments();
   const create = useCreateContract(id);
   const upload = useUploadContractFile(id);
@@ -100,11 +97,6 @@ export function NewContractPage() {
       <h1>{CONTRACT_TITLES[draft.data.connectionType]}</h1>
       <ContractForm
         defaultValues={formDefaults(draft.data)}
-        standard={
-          draft.data.connectionType === 'STANDARD'
-            ? { gasFlow: tus.data?.find((tu) => !tu.cancellation)?.gasFlow ?? null }
-            : undefined
-        }
         documentZone={zone('document', 'Документ договору (DOCX)')}
         scanZone={zone('scan', 'Скан укладеного договору')}
         submitLabel="Додати договір"

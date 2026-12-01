@@ -3,6 +3,7 @@ import type {
   CreateInvoiceInput,
   InvoiceDto,
   InvoiceFileKind,
+  SaveStandardInvoiceInput,
   UpdateInvoiceInput,
 } from '@tu-registry/shared';
 import { http } from '@/shared/api/http';
@@ -16,6 +17,11 @@ export const invoicesApi = {
     http.post<InvoiceDto>(base(applicationId), input).then((r) => r.data),
   update: (applicationId: string, id: string, input: UpdateInvoiceInput) =>
     http.patch<InvoiceDto>(`${base(applicationId)}/${id}`, input).then((r) => r.data),
+  /** A standard connection's calculation, one sum (2026-12-01). */
+  createStandard: (applicationId: string, input: SaveStandardInvoiceInput) =>
+    http.post<InvoiceDto>(`${base(applicationId)}/standard`, input).then((r) => r.data),
+  updateStandard: (applicationId: string, id: string, input: SaveStandardInvoiceInput) =>
+    http.patch<InvoiceDto>(`${base(applicationId)}/${id}/standard`, input).then((r) => r.data),
   cancel: (applicationId: string, id: string, input: CancelDocumentInput) =>
     http.post<InvoiceDto>(`${base(applicationId)}/${id}/cancel`, input).then((r) => r.data),
   restore: (applicationId: string, id: string, version: number) =>

@@ -1,4 +1,4 @@
-import type { Role } from '@tu-registry/shared';
+import { hasSignerRights, type Role } from '@tu-registry/shared';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
 import { FullPageSpinner } from '@/shared/ui';
@@ -28,4 +28,10 @@ export function ProtectedRoute() {
 export function RequireRole({ role }: { role: Role }) {
   const { user } = useAuth();
   return user?.role === role ? <Outlet /> : <ForbiddenPage />;
+}
+
+/** The signers' page (2026-12-01): an admin or a user allowed to change signers. */
+export function RequireSignerRights() {
+  const { user } = useAuth();
+  return user && hasSignerRights(user) ? <Outlet /> : <ForbiddenPage />;
 }

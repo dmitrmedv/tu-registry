@@ -68,6 +68,7 @@ describe('UsersPage', () => {
       department: 'RENI',
       role: 'USER',
       canManageRegistration: true,
+      canManageSigners: false,
     });
   });
 

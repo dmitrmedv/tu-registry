@@ -12,6 +12,7 @@ export function toUserDto(user: UserDocument): UserDto {
     department: user.department,
     role: user.role,
     canManageRegistration: user.canManageRegistration,
+    canManageSigners: user.canManageSigners,
     isActive: user.isActive,
     mustChangePassword: user.mustChangePassword,
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { addCalendarDays } from '../dates';
 import type { ConnectionType } from '../enums';
 import { amountField } from '../money';
-import { type AgreementSigner, agreementSignerSchema, EMPTY_SIGNER } from './signer';
+import type { AgreementSigner } from './signer';
 import type { ScanDto } from '../scan';
 import type { SubcontractorDetails } from './subcontractor';
 
@@ -32,6 +32,16 @@ export function subcontractSequence(text: string) {
 export const subcontractDueDate = (contractDate: string, workDays: number) =>
   addCalendarDays(contractDate, workDays);
 
+/** The days for the works: a whole number, typed in a text box. */
+export const workDaysField = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() !== '' ? Number(value) : value),
+  z
+    .number('Вкажіть кількість днів числом')
+    .int('Кількість днів — ціле число')
+    .min(1, 'Кількість днів — від 1')
+    .max(SUBCONTRACT_DAYS_MAX, `Кількість днів — до ${SUBCONTRACT_DAYS_MAX}`),
+);
+
 const objectId = (message: string) => z.string(message).regex(/^[a-f\d]{24}$/i, message);
 
 const fields = {
@@ -42,17 +52,13 @@ const fields = {
     .max(SUBCONTRACT_NUMBER_MAX, `№ договору: не більше ${SUBCONTRACT_NUMBER_MAX} символів`),
   contractDate: z.iso.date('Вкажіть дату договору'),
   amount: amountField,
-  workDays: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() !== '' ? Number(value) : value),
-    z
-      .number('Вкажіть кількість днів числом')
-      .int('Кількість днів — ціле число')
-      .min(1, 'Кількість днів — від 1')
-      .max(SUBCONTRACT_DAYS_MAX, `Кількість днів — до ${SUBCONTRACT_DAYS_MAX}`),
-  ),
+  workDays: workDaysField,
   subcontractorId: objectId('Оберіть субпідрядника'),
-  /** The general contractor's signer as signed: by default the department's (2026-12-01). */
-  signer: agreementSignerSchema.default(EMPTY_SIGNER),
+  /**
+   * The general contractor's signer from the department's register (2026-12-02); absent: the
+   * department's default one for subcontracts (a new subcontract) or the one it has (a change).
+   */
+  signerId: objectId('Оберіть підписанта').optional(),
 };
 
 export const createSubcontractSchema = z.object(fields).strict();
@@ -60,8 +66,6 @@ export const createSubcontractSchema = z.object(fields).strict();
 export const updateSubcontractSchema = z
   .object({
     ...fields,
-    // Absent: the signer stays as it is.
-    signer: agreementSignerSchema.optional(),
     version: z.number('Відсутня версія документа').int().min(1),
   })
   .strict();
@@ -92,7 +96,9 @@ export type SubcontractDto = {
   subcontractorId: string;
   /** The subcontractor's details as the subcontract was made (or last changed) with. */
   subcontractor: SubcontractorDetails;
-  /** The general contractor's signer: a copy of the department's, as signed. */
+  /** The register's signer it was made with; null for one made before 2026-12-02. */
+  signerId: string | null;
+  /** The general contractor's signer: a copy of the register's, as signed. */
   signer: AgreementSigner;
   /** The scan of the signed subcontract (PDF). */
   scan: ScanDto | null;

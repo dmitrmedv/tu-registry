@@ -92,9 +92,10 @@ export function ContractForm({
               error={errors.customer?.message}
               {...register('customer')}
             />
-            <TextField
+            <TextAreaField
               className={styles.wide}
               label="Адреса обʼєкта"
+              rows={2}
               error={errors.address?.message}
               {...register('address')}
             />

@@ -1,4 +1,4 @@
-import { DEFAULT_DEPARTMENT, fullAddress } from '@tu-registry/shared';
+import { ADDRESS_MAX, DEFAULT_DEPARTMENT, fullAddress } from '@tu-registry/shared';
 import mongoose, { Types } from 'mongoose';
 import { Contract } from '../contracts/contract.model';
 import { Counter } from '../numbering/counter.model';
@@ -52,8 +52,6 @@ export async function backfillSettlement() {
   const { modifiedCount } = await Application.bulkWrite(updates);
   return modifiedCount;
 }
-
-const ADDRESS_MAX = 500;
 
 /**
  * The cadastral number field was removed (agreed 2026-11-15, stage 12). Stored numbers move

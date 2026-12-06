@@ -8,7 +8,12 @@ import {
 import { useForm } from 'react-hook-form';
 import { Button, CheckboxField, Dialog, SelectField, TextField } from '@/shared/ui';
 import { useDepartments } from '@/features/departments';
-import { DEPARTMENT_HINT, MANAGE_REGISTRATION_HINT, ROLE_OPTIONS } from './roleOptions';
+import {
+  DEPARTMENT_HINT,
+  MANAGE_REGISTRATION_HINT,
+  MANAGE_SIGNERS_HINT,
+  ROLE_OPTIONS,
+} from './roleOptions';
 import styles from './users.module.scss';
 
 const FORM_ID = 'edit-user-form';
@@ -34,6 +39,7 @@ export function EditUserDialog({ user, isSelf, onClose, onSubmit }: Props) {
       department: user.department,
       role: user.role,
       canManageRegistration: user.canManageRegistration,
+      canManageSigners: user.canManageSigners,
       isActive: user.isActive,
     },
   });
@@ -83,6 +89,11 @@ export function EditUserDialog({ user, isSelf, onClose, onSubmit }: Props) {
           label="Уповноважений користувач"
           hint={MANAGE_REGISTRATION_HINT}
           {...register('canManageRegistration')}
+        />
+        <CheckboxField
+          label="Змінює підписантів Генпідрядника"
+          hint={MANAGE_SIGNERS_HINT}
+          {...register('canManageSigners')}
         />
         <CheckboxField
           label="Обліковий запис активний"

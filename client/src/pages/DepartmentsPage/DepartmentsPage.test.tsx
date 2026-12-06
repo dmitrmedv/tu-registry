@@ -1,4 +1,3 @@
-import { EMPTY_SIGNER } from '@tu-registry/shared';
 import { screen, within } from '@testing-library/react';
 import { http as mock, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
@@ -55,10 +54,8 @@ describe('DepartmentsPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
 
     expect(await screen.findByText('Управління «Тестове» додано')).toBeInTheDocument();
-    // No signer typed: every field empty (2026-11-27).
-    expect(sent).toEqual([
-      { name: 'Тестове', code: 15, signer: EMPTY_SIGNER, subcontractSigner: EMPTY_SIGNER },
-    ]);
+    // The signers are in their own register since 2026-12-01.
+    expect(sent).toEqual([{ name: 'Тестове', code: 15 }]);
   });
 
   it('shows a taken code next to the field', async () => {

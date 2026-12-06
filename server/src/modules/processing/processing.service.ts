@@ -20,6 +20,10 @@ import type { ContractRecord } from '../contracts/contract.dto';
 import { Invoice } from '../invoices/invoice.model';
 import type { InvoiceRecord } from '../invoices/invoice.service';
 import { Project } from '../projects/project.model';
+import { Installation } from '../installations/installation.model';
+import type { InstallationRecord } from '../installations/installation.service';
+import { TieIn } from '../tieIns/tieIn.model';
+import type { TieInRecord } from '../tieIns/tieIn.service';
 import { Subcontract } from '../subcontracts/subcontract.model';
 import type { SubcontractRecord } from '../subcontracts/subcontract.service';
 import type { ProjectRecord } from '../projects/project.service';
@@ -50,6 +54,8 @@ const TYPE_ORDER: Record<TimelineEventType, number> = {
   PROJECT: 9,
   INVOICE: 10,
   SUBCONTRACT: 11,
+  INSTALLATION: 12,
+  TIE_IN: 13,
 };
 
 /**
@@ -67,6 +73,8 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
     projects,
     invoices,
     subcontracts,
+    installations,
+    tieIns,
     exceptions,
     regNumber,
     names,
@@ -78,6 +86,8 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
     Project.find({ applicationId: app._id }).lean<ProjectRecord[]>(),
     Invoice.find({ applicationId: app._id }).lean<InvoiceRecord[]>(),
     Subcontract.find({ applicationId: app._id }).lean<SubcontractRecord[]>(),
+    Installation.find({ applicationId: app._id }).lean<InstallationRecord[]>(),
+    TieIn.find({ applicationId: app._id }).lean<TieInRecord[]>(),
     loadExceptions(regDate),
     regNumberOf(app),
     findUserSummaries([String(app.createdBy)]),
@@ -263,6 +273,30 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
         cancelled: !!subcontract.cancellation,
         createdAt: subcontract.createdAt,
       }),
+    ),
+    // The works handed to МД or СВП on the day the project documents were (2026-12-02).
+    ...installations.map((installation) =>
+      event('INSTALLATION', installation.transferDate, {
+        // «СВП, Тімофєєв С.О.»: to whom, and who answers for the works.
+        person: `${installation.organizationShortName}, ${installation.supervisorName}`,
+        documentId: String(installation._id),
+        cancelled: !!installation.cancellation,
+        createdAt: installation.createdAt,
+      }),
+    ),
+    // The tie-in on the day it was done (2026-12-06), by whom; none without a date.
+    ...tieIns.flatMap((tieIn) =>
+      tieIn.tieInDate
+        ? [
+            event('TIE_IN', tieIn.tieInDate, {
+              person: tieIn.organizationShortName,
+              documentId: String(tieIn._id),
+              scanName: tieIn.act?.name ?? null,
+              cancelled: !!tieIn.cancellation,
+              createdAt: tieIn.createdAt,
+            }),
+          ]
+        : [],
     ),
   ]
     .sort(

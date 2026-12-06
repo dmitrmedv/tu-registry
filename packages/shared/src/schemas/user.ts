@@ -16,6 +16,8 @@ export const createUserSchema = z
     department: departmentField,
     role: z.enum(ROLES).default('USER'),
     canManageRegistration: z.boolean().default(false),
+    /** Changes the general contractor's signers of their own department (2026-12-01). */
+    canManageSigners: z.boolean().default(false),
   })
   .strict();
 
@@ -26,6 +28,7 @@ export const editUserFormSchema = z
     department: departmentField,
     role: z.enum(ROLES),
     canManageRegistration: z.boolean(),
+    canManageSigners: z.boolean(),
     isActive: z.boolean(),
   })
   .strict();
@@ -47,6 +50,8 @@ export type UserDto = {
   department: Department;
   role: Role;
   canManageRegistration: boolean;
+  /** Changes the general contractor's signers of their own department (2026-12-01). */
+  canManageSigners: boolean;
   isActive: boolean;
   mustChangePassword: boolean;
   lastLoginAt: string | null;
@@ -59,4 +64,9 @@ export type UserWithTemporaryPassword = { user: UserDto; temporaryPassword: stri
 /** Manual registration and changing date/number of own applications. */
 export function hasRegistrationRights(user: Pick<UserDto, 'role' | 'canManageRegistration'>) {
   return user.role === 'ADMIN' || user.canManageRegistration;
+}
+
+/** Changing signers: an admin's of every department, an allowed user's of their own. */
+export function hasSignerRights(user: Pick<UserDto, 'role' | 'canManageSigners'>) {
+  return user.role === 'ADMIN' || user.canManageSigners;
 }

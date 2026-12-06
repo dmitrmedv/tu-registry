@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ADDRESS_MAX,
   createApplicationSchema,
   deleteApplicationQuerySchema,
   manualApplicationSchema,
@@ -229,5 +230,24 @@ describe('area type', () => {
     const schema = updateApplicationSchema('2026-03-12');
     expect(schema.parse({ areaType: 'RURAL', version: 2 }).areaType).toBe('RURAL');
     expect(schema.safeParse({ areaType: '', version: 2 }).success).toBe(false);
+  });
+});
+
+describe('a long address (2026-12-05)', () => {
+  it('takes more than 500 characters, up to ADDRESS_MAX, on one line', () => {
+    const long = `вул. Прикладна, 1; ${'кад. № 3220481301:01:007:0012; '.repeat(30)}`.trim();
+    expect(long.length).toBeGreaterThan(500);
+    expect(createApplicationSchema.parse({ ...valid, objectAddress: long }).objectAddress).toBe(
+      long,
+    );
+    expect(
+      createApplicationSchema.parse({ ...valid, objectAddress: 'вул. Прикладна, 1;\n  кв. 5' })
+        .objectAddress,
+    ).toBe('вул. Прикладна, 1; кв. 5');
+    const tooLong = createApplicationSchema.safeParse({
+      ...valid,
+      objectAddress: 'а'.repeat(ADDRESS_MAX + 1),
+    });
+    expect(tooLong.success).toBe(false);
   });
 });

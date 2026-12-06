@@ -1,5 +1,5 @@
 import { EMPTY_SIGNER, type SubcontractDto, type SubcontractorDto } from '@tu-registry/shared';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http as mock, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import {
@@ -43,6 +43,7 @@ const saved: SubcontractDto = {
   dueDate: '2026-04-20',
   subcontractorId: subcontractors[0]!.id,
   subcontractor: { name: 'ТОВ «Спецмонтаж»', ...details },
+  signerId: null,
   signer: EMPTY_SIGNER,
   scan: null,
   estimate: null,
@@ -129,10 +130,52 @@ describe('the subcontract (2026-12-01)', () => {
         amount: 30673.42,
         workDays: 60,
         subcontractorId: subcontractors[0]!.id,
-        signer: EMPTY_SIGNER,
       },
     ]);
     expect(uploads).toEqual(['scan:scan']);
+  });
+
+  it('takes the general contractor’s signer from the department’s register', async () => {
+    const { created } = stubCard([]);
+    const signer = (id: string, name: string, defaultFor: string[]) => ({
+      id,
+      department: APP.department,
+      person: `технічного директора ${name}`,
+      basis: 'довіреності №188 від «25» грудня 2025 року',
+      position: 'Технічний директор',
+      name,
+      city: 'м. Одеса',
+      documents: ['AGREEMENT', 'SUBCONTRACT'],
+      defaultFor,
+      isActive: true,
+    });
+    const queried: (string | null)[] = [];
+    server.use(
+      mock.get('*/api/v1/signers', ({ request }) => {
+        queried.push(new URL(request.url).searchParams.get('document'));
+        return HttpResponse.json([
+          signer('5a0000000000000000000001', 'М.В. Ладига', ['SUBCONTRACT']),
+          signer('5a0000000000000000000002', 'О.О. Іваненко', []),
+        ]);
+      }),
+    );
+    const { user } = renderApp(`/applications/${APP.id}`);
+    await user.click(await screen.findByRole('button', { name: 'Додати модуль' }));
+    const modules = within(await screen.findByRole('list', { name: 'Модулі' }));
+    await user.click(modules.getByRole('button', { name: 'Договір субпідряду' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Новий договір субпідряду' });
+    expect(queried).toContain('SUBCONTRACT');
+    // No signer's fields to type: a choice among the register's, the default one first.
+    expect(within(dialog).queryByLabelText(/^В особі/)).toBeNull();
+    const picker = within(dialog).getByLabelText('Підписант Генпідрядника');
+    expect(picker).toHaveValue('5a0000000000000000000001');
+    await user.selectOptions(picker, '5a0000000000000000000002');
+    await user.type(within(dialog).getByLabelText('Сума договору, грн'), '100');
+    await user.type(within(dialog).getByLabelText('Кількість днів на виконання робіт'), '10');
+    await user.selectOptions(within(dialog).getByLabelText('Субпідрядник'), subcontractors[0]!.id);
+    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    await waitFor(() => expect(created[0]).toMatchObject({ signerId: '5a0000000000000000000002' }));
   });
 
   it('shows the subcontract in its tab', async () => {
@@ -144,6 +187,6 @@ describe('the subcontract (2026-12-01)', () => {
     expect(frame).toHaveTextContent('ТОВ «Спецмонтаж» · єдиний податок');
     expect(frame).toHaveTextContent(/30\s673,42\sгрн/);
     expect(frame).toHaveTextContent('20.04.2026');
-    expect(within(frame).getByRole('button', { name: 'Сформувати договір Word' })).toBeVisible();
+    expect(within(frame).getByRole('button', { name: 'Завантажити договір' })).toBeVisible();
   });
 });

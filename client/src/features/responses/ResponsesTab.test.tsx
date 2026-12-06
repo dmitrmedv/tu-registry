@@ -127,6 +127,8 @@ describe('responses in the application card', () => {
       ['Розрахунок', false],
       ['Рахунок', false],
       ['Договір субпідряду', false],
+      ['Монтаж', false],
+      ['Врізка', false],
     ]);
   });
 
@@ -182,6 +184,8 @@ describe('responses in the application card', () => {
       ['Розрахунок', false],
       ['Рахунок', false],
       ['Договір субпідряду', false],
+      ['Монтаж', false],
+      ['Врізка', false],
     ]);
   });
 

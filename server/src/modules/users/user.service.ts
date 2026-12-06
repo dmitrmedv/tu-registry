@@ -65,6 +65,7 @@ export async function createUser(
         department: user.department,
         role: user.role,
         canManageRegistration: user.canManageRegistration,
+        canManageSigners: user.canManageSigners,
       },
     },
     context,

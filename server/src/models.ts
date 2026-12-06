@@ -10,8 +10,13 @@ import { Engineer } from './modules/engineers/engineer.model';
 import { RefreshSession } from './modules/auth/refreshSession.model';
 import { Counter } from './modules/numbering/counter.model';
 import { UserPreference } from './modules/preferences/userPreference.model';
+import { Signer } from './modules/signers/signer.model';
 import { Subcontract } from './modules/subcontracts/subcontract.model';
 import { Subcontractor } from './modules/subcontractors/subcontractor.model';
+import { InstallationOrganization } from './modules/supervisors/installationOrganization.model';
+import { Supervisor } from './modules/supervisors/supervisor.model';
+import { Installation } from './modules/installations/installation.model';
+import { TieIn } from './modules/tieIns/tieIn.model';
 import { User } from './modules/users/user.model';
 
 /** Every model, for index synchronization and test setup. */
@@ -32,4 +37,10 @@ export const allModels = [
   // New collections of 2026-12-01: their unique indexes come from `db:indexes`.
   Subcontractor,
   Subcontract,
+  Signer,
+  // New collections of 2026-12-02.
+  Supervisor,
+  InstallationOrganization,
+  Installation,
+  TieIn,
 ] as const;

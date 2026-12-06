@@ -5,6 +5,8 @@ import {
   AREA_TYPE_LABELS,
   type AreaType,
   CONNECTION_POINT_LABELS,
+  INSTALLATION_KIND_LABELS,
+  type InstallationKind,
   CONNECTION_TYPE_LABELS,
   CONNECTION_TYPE_TITLES,
   GAS_PRESSURE_LABELS,
@@ -31,6 +33,7 @@ export {
   AREA_TYPE_LABELS,
   GASIFICATION_TYPE_LABELS,
   CONNECTION_POINT_LABELS,
+  INSTALLATION_KIND_LABELS,
   CONNECTION_TYPE_LABELS,
   CONNECTION_TYPE_TITLES,
   GAS_PRESSURE_LABELS,
@@ -102,6 +105,15 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   SUBCONTRACTOR_CREATED: 'Додано субпідрядника',
   SUBCONTRACTOR_UPDATED: 'Змінено субпідрядника',
   SUBCONTRACTOR_DEACTIVATED: 'Деактивовано субпідрядника',
+  SIGNER_CREATED: 'Додано підписанта Генпідрядника',
+  SIGNER_UPDATED: 'Змінено підписанта Генпідрядника',
+  SIGNER_DEACTIVATED: 'Деактивовано підписанта Генпідрядника',
+  SUPERVISOR_CREATED: 'Додано відповідальну особу монтажу',
+  SUPERVISOR_UPDATED: 'Змінено відповідальну особу монтажу',
+  SUPERVISOR_DEACTIVATED: 'Деактивовано відповідальну особу монтажу',
+  INSTALLATION_ORGANIZATION_CREATED: 'Додано монтажну організацію',
+  INSTALLATION_ORGANIZATION_UPDATED: 'Змінено монтажну організацію',
+  INSTALLATION_ORGANIZATION_DEACTIVATED: 'Деактивовано монтажну організацію',
   CALENDAR_DAY_CREATED: 'Додано день у календар',
   CALENDAR_DAY_UPDATED: 'Змінено день календаря',
   CALENDAR_DAY_DELETED: 'Видалено день з календаря',
@@ -149,6 +161,16 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   SUBCONTRACT_CANCELLED: 'Скасовано договір субпідряду',
   SUBCONTRACT_RESTORED: 'Відновлено договір субпідряду',
   SUBCONTRACT_DELETED: 'Видалено договір субпідряду',
+  INSTALLATION_CREATED: 'Додано монтаж',
+  INSTALLATION_UPDATED: 'Змінено монтаж',
+  INSTALLATION_CANCELLED: 'Скасовано монтаж',
+  INSTALLATION_RESTORED: 'Відновлено монтаж',
+  INSTALLATION_DELETED: 'Видалено монтаж',
+  TIE_IN_CREATED: 'Додано врізку',
+  TIE_IN_UPDATED: 'Змінено врізку',
+  TIE_IN_CANCELLED: 'Скасовано врізку',
+  TIE_IN_RESTORED: 'Відновлено врізку',
+  TIE_IN_DELETED: 'Видалено врізку',
   ACCESS_DENIED: 'Відмовлено в доступі',
 };
 
@@ -297,6 +319,24 @@ export const SUBCONTRACT_FIELD_LABELS: Record<string, string> = {
   estimateScan: 'скан кошторису',
 };
 
+/** Fields of the installation (2026-12-02). */
+export const INSTALLATION_FIELD_LABELS: Record<string, string> = {
+  kind: 'вид монтажу',
+  organization: 'монтажна організація',
+  transferDate: 'дата передачі проєктної документації',
+  supervisor: 'відповідальна особа',
+  workDays: 'кількість днів на виконання робіт',
+};
+
+/** Fields of the tie-in (2026-12-06). */
+export const TIE_IN_FIELD_LABELS: Record<string, string> = {
+  organization: 'хто виконує врізання',
+  tieInDate: 'дата фактичного врізання',
+  scheme: 'скан схеми',
+  formN: 'скан форми Н',
+  act: 'скан акта надання послуги з приєднання',
+};
+
 export const DOCUMENT_FIELD_LABELS: Record<string, string> = {
   outgoingNumber: 'номер',
   responseDate: 'дата',
@@ -318,6 +358,7 @@ export const TU_VALUE_LABELS: Record<string, Record<string, string>> = {
   connectionType: CONNECTION_TYPE_LABELS,
   gasPressure: GAS_PRESSURE_LABELS,
   connectionPoint: CONNECTION_POINT_LABELS,
+  kind: INSTALLATION_KIND_LABELS,
 };
 
 /** The documents in «Історія змін» (with their number after «№»). */
@@ -333,6 +374,10 @@ export const HISTORY_DOCUMENT_LABELS: Record<HistoryDocumentKind, string> = {
   BILL: 'Рахунок до дод. угоди',
   AGREEMENT: 'Додаткова угода',
   SUBCONTRACT: 'Договір субпідряду',
+  // «Монтаж — Служба врізок та підключень (СВП)»: the organization in place of a number.
+  INSTALLATION: 'Монтаж',
+  // «Врізка (СВП)» or «Врізка (без врізання)».
+  TIE_IN: 'Врізка',
 };
 
 /** What was done to a document: added rather than registered. */
@@ -354,6 +399,8 @@ const FIELD_LABELS: Partial<Record<HistoryDocumentKind, Record<string, string>>>
   BILL: BILL_FIELD_LABELS,
   AGREEMENT: AGREEMENT_FIELD_LABELS,
   SUBCONTRACT: SUBCONTRACT_FIELD_LABELS,
+  INSTALLATION: INSTALLATION_FIELD_LABELS,
+  TIE_IN: TIE_IN_FIELD_LABELS,
 };
 const DOCUMENT_SCAN_FIELDS = new Set([
   'scan',
@@ -366,6 +413,10 @@ const DOCUMENT_SCAN_FIELDS = new Set([
   'estimateImd',
   'imd',
   'basis',
+  // The tie-in's scans (2026-12-06).
+  'scheme',
+  'formN',
+  'act',
 ]);
 
 /** «line:EARTHWORKS:Дозвіл» → [«line», «EARTHWORKS:Дозвіл»]; no key without «:». */
@@ -446,6 +497,9 @@ export function formatFieldValue(
       return GASIFICATION_TYPE_LABELS[text as GasificationType] ?? text;
     case 'status':
       return STATUS_LABELS[text as ApplicationStatus] ?? text;
+    // The installation's kind (2026-12-02); other kinds show as they are.
+    case 'kind':
+      return INSTALLATION_KIND_LABELS[text as InstallationKind] ?? text;
     default:
       return text;
   }

@@ -10,6 +10,8 @@ import mongoose from 'mongoose';
 import { Application } from '../applications/application.model';
 import { Bill } from '../bills/bill.model';
 import { Contract } from '../contracts/contract.model';
+import { Installation } from '../installations/installation.model';
+import { TieIn } from '../tieIns/tieIn.model';
 import { Invoice } from '../invoices/invoice.model';
 import { Project } from '../projects/project.model';
 import { ApplicationResponse } from '../responses/response.model';
@@ -50,10 +52,15 @@ export type LaterFacts = {
   billed?: boolean;
   /** Every line with a sum of every bill in force paid in full. */
   paid?: boolean;
+  /** The works handed to own fitters: an installation in force (2026-12-02). */
+  installation?: boolean;
+  /** The tie-in done: a valid tie-in with its date (2026-12-06). */
+  tiedIn?: boolean;
 };
 
 /**
- * The stage from the documents in force (not cancelled): the furthest of the payment, the bill,
+ * The stage from the documents in force (not cancelled): the works handed to own fitters
+ * (2026-12-02), else the furthest of the payment, the bill,
  * the project and the contract (2026-11-26); else technical conditions decide; else the last
  * response — with the documents it asked for already in, processing goes on.
  */
@@ -62,6 +69,8 @@ export function stageOf(
   technicalConditions: unknown | null,
   later: LaterFacts = {},
 ): ProcessingStage {
+  if (later.tiedIn) return 'TIED_IN';
+  if (later.installation) return 'INSTALLATION';
   if (later.paid) return 'PAID';
   if (later.billed) return 'BILL_ISSUED';
   if (later.project) return 'PROJECT_APPROVED';
@@ -123,7 +132,24 @@ type InvoiceFacts = {
  * with a sum (from the calculation, as the bill shows it) has at least that sum paid. A standard
  * connection's bill has one line, its calculation's one sum (2026-12-01).
  */
-async function laterFacts(applicationId: Types.ObjectId, session?: ClientSession) {
+async function laterFacts(
+  applicationId: Types.ObjectId,
+  session?: ClientSession,
+): Promise<Omit<LaterFacts, 'contract'>> {
+  const [installed, tiedIn, rest] = await Promise.all([
+    Installation.exists({ applicationId, active: true }).session(session ?? null),
+    TieIn.exists({
+      applicationId,
+      active: true,
+      tieInDate: mongoose.trusted({ $ne: null }),
+    }).session(session ?? null),
+    projectAndBillFacts(applicationId, session),
+  ]);
+  return { ...rest, installation: !!installed, tiedIn: !!tiedIn };
+}
+
+/** See `laterFacts`. */
+async function projectAndBillFacts(applicationId: Types.ObjectId, session?: ClientSession) {
   const [project, bills] = await Promise.all([
     Project.exists({ applicationId, active: true }).session(session ?? null),
     Bill.find({ applicationId, active: true })

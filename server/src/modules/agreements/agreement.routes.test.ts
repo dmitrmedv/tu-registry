@@ -144,7 +144,7 @@ describe('additional agreements (2026-11-27)', () => {
     expect(list.body).toHaveLength(1);
   });
 
-  it('copies the department’s signer; a later change of it leaves the agreement as signed', async () => {
+  it('copies the department’s default signer; a later change of it leaves the agreement as signed', async () => {
     const signer = {
       person: 'технічного директора Ладиги Максима Валентиновича',
       basis: 'довіреності №188 від «25» грудня 2025р.',
@@ -152,13 +152,19 @@ describe('additional agreements (2026-11-27)', () => {
       name: 'М.В. Ладига',
       city: 'м. Одеса',
     };
+    // The register of signers (2026-12-01): the department's default for agreements.
+    const registered = await request(app)
+      .post('/api/v1/signers')
+      .set(admin.auth)
+      .send({
+        ...signer,
+        department: 'ODESA',
+        documents: ['AGREEMENT'],
+        defaultFor: ['AGREEMENT'],
+      });
+    expect(registered.status).toBe(201);
     const setSigner = (value: Record<string, string>) =>
-      request(app).patch('/api/v1/departments/ODESA').set(admin.auth).send({ signer: value });
-    expect((await setSigner(signer)).body.signer).toEqual(signer);
-    const audit = await AuditLog.findOne({ action: 'DEPARTMENT_UPDATED' }).lean();
-    expect(audit?.details).toMatchObject({
-      changes: expect.arrayContaining([{ field: 'signer.basis', from: null, to: signer.basis }]),
-    });
+      request(app).patch(`/api/v1/signers/${registered.body.id}`).set(admin.auth).send(value);
 
     // No signer sent: the contract's department's.
     const { id, signer: copied } = (await create()).body;

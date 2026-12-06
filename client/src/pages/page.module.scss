@@ -58,7 +58,7 @@
 .centered {
   composes: wide;
   width: 100%;
-  max-width: calc(880px + var(--space-6) + 300px);
+  max-width: calc(600px + var(--space-6) + 300px);
   margin-inline: auto;
 }
 

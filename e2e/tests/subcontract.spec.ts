@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { ADMIN } from '../support/accounts';
 import { apiLogin, createApplication, signIn, uniqueName } from '../support/api';
@@ -25,6 +26,20 @@ test('a subcontract: the next number, the term, the files and its Word document 
       data: { fullName: uniqueName('Інженер субпідряду'), department: 'ODESA' },
     })
   ).json()) as { id: string };
+  // The department's default signer of subcontracts signs it (2026-12-02).
+  const signerName = uniqueName('Підписант');
+  const signer = await page.request.post('/api/v1/signers', {
+    headers,
+    data: {
+      department: 'ODESA',
+      person: 'технічного директора Ладиги М.В.',
+      basis: 'довіреності №188 від «25» грудня 2025 року',
+      name: signerName,
+      documents: ['SUBCONTRACT'],
+      defaultFor: ['SUBCONTRACT'],
+    },
+  });
+  expect(signer.ok(), await signer.text()).toBe(true);
   const { id } = await createApplication(page.request, headers, { department: 'ODESA' });
   const base = `/api/v1/applications/${id}`;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' });
@@ -81,13 +96,18 @@ test('a subcontract: the next number, the term, the files and its Word document 
   const frame = page.getByRole('region', { name: /^Договір субпідряду № / });
   await expect(frame).toContainText(subcontractorName);
   await expect(frame).toContainText('єдиний податок');
+  await expect(frame).toContainText(signerName);
   await expect(
     frame.getByRole('button', { name: 'Переглянути скан договору субпідряду' }),
   ).toBeVisible();
 
   const download = page.waitForEvent('download');
-  await frame.getByRole('button', { name: 'Сформувати договір Word' }).click();
+  await frame.getByRole('button', { name: 'Завантажити договір', exact: true }).click();
   expect((await download).suggestedFilename()).toBe(
     `Договір субпідряду № ${draft.contractNumber}.docx`,
   );
+  // Filled in from the Word template (a .docx is a zip: «PK»).
+  const word = readFileSync((await (await download).path())!);
+  expect(word.subarray(0, 2).toString()).toBe('PK');
+  expect(word.length).toBeGreaterThan(15_000);
 });

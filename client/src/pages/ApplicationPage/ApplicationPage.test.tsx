@@ -296,6 +296,8 @@ describe('ApplicationPage', () => {
       'Розрахунок',
       'Рахунок',
       'Договір субпідряду',
+      'Монтаж',
+      'Врізка',
     ]);
     expect(choices[2]).toBeEnabled();
     for (const choice of choices.slice(0, 2)) {

@@ -1,30 +1,33 @@
 import {
-  type AgreementSigner,
   createSubcontractSchema,
-  SIGNER_FIELDS,
   type SubcontractDraftDto,
   type SubcontractDto,
 } from '@tu-registry/shared';
 import type { FieldPath, UseFormSetError } from 'react-hook-form';
-import type { z } from 'zod';
-import { signerInput } from '@/features/departments';
+import { z } from 'zod';
 import { toApiError } from '@/shared/api/apiError';
 import { formatAmountInput } from '@/shared/lib/format';
 import { notifyError } from '@/shared/lib/notify';
 
-export const formSchema = createSubcontractSchema;
+/** «Не обрано» ('') sends no signer: the default one, or the one the subcontract has. */
+export const formSchema = createSubcontractSchema.extend({
+  signerId: z
+    .string()
+    .optional()
+    .transform((id) => id || undefined),
+});
 export type FormInput = z.input<typeof formSchema>;
 export type FormData = z.output<typeof formSchema>;
 type ServerErrorDetails = { fieldErrors?: Record<string, string[] | undefined> };
 
 /**
- * The saved subcontract, or a new one with the next number, today and the department's signer
- * for subcontracts.
+ * The saved subcontract, or a new one with the next number, today and the department's default
+ * signer for subcontracts.
  */
 export function formDefaults(
   subcontract?: SubcontractDto,
   draft?: SubcontractDraftDto,
-  departmentSigner?: AgreementSigner,
+  defaultSignerId?: string,
 ): FormInput {
   return {
     contractNumber: subcontract?.contractNumber ?? draft?.contractNumber ?? '',
@@ -32,7 +35,7 @@ export function formDefaults(
     amount: subcontract ? formatAmountInput(subcontract.amount) : '',
     workDays: subcontract ? String(subcontract.workDays) : '',
     subcontractorId: subcontract?.subcontractorId ?? '',
-    signer: signerInput(subcontract?.signer ?? departmentSigner),
+    signerId: (subcontract ? subcontract.signerId : defaultSignerId) ?? '',
   };
 }
 
@@ -43,7 +46,7 @@ export const isChanged = (subcontract: SubcontractDto, values: FormData) =>
   values.amount !== subcontract.amount ||
   values.workDays !== subcontract.workDays ||
   values.subcontractorId !== subcontract.subcontractorId ||
-  SIGNER_FIELDS.some((field) => values.signer[field] !== subcontract.signer[field]);
+  (values.signerId !== undefined && values.signerId !== subcontract.signerId);
 
 /** The server's refusal next to its fields, or above the form. */
 export function showServerError(error: unknown, setError: UseFormSetError<FormInput>) {

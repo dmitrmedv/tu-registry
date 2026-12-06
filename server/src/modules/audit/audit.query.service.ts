@@ -93,20 +93,27 @@ export async function listAuditLogs(query: AuditListQueryData): Promise<Paginate
                       ? `${detailString(row.details, 'approvalNumber') ?? ''} до заяви ${detailString(row.details, 'regNumber') ?? ''}`
                       : entityType === 'Contract' || entityType === 'Subcontract'
                         ? `${detailString(row.details, 'contractNumber') ?? ''} до заяви ${detailString(row.details, 'regNumber') ?? ''}`
-                        : entityType === 'Subcontractor'
+                        : entityType === 'Subcontractor' ||
+                            entityType === 'Signer' ||
+                            entityType === 'Supervisor' ||
+                            entityType === 'InstallationOrganization'
                           ? detailString(row.details, 'name')
-                          : entityType === 'TuPayment'
-                            ? `${detailString(row.details, 'invoiceNumber') ?? ''} до ТУ ${detailString(row.details, 'tuNumber') ?? ''}, заява ${detailString(row.details, 'regNumber') ?? ''}`
-                            : entityType === 'TechnicalConditions'
-                              ? `${detailString(row.details, 'tuNumber') ?? ''} до заяви ${detailString(row.details, 'regNumber') ?? ''}`
-                              : entityType === 'ApplicationResponse'
-                                ? `${detailString(row.details, 'outgoingNumber') ?? ''} до заяви ${detailString(row.details, 'regNumber') ?? ''}`
-                                : entityType === 'CalendarDay'
-                                  ? entityId
-                                  : entityType === 'Engineer'
-                                    ? // The name as it was then: the entries are few, a lookup is not worth it.
-                                      detailString(row.details, 'fullName')
-                                    : (users.get(entityId)?.login ?? null),
+                          : entityType === 'Installation'
+                            ? `Монтаж (${detailString(row.details, 'organization') ?? ''}) до заяви ${detailString(row.details, 'regNumber') ?? ''}`
+                            : entityType === 'TieIn'
+                              ? `Врізка (${detailString(row.details, 'organization') ?? ''}) до заяви ${detailString(row.details, 'regNumber') ?? ''}`
+                              : entityType === 'TuPayment'
+                                ? `${detailString(row.details, 'invoiceNumber') ?? ''} до ТУ ${detailString(row.details, 'tuNumber') ?? ''}, заява ${detailString(row.details, 'regNumber') ?? ''}`
+                                : entityType === 'TechnicalConditions'
+                                  ? `${detailString(row.details, 'tuNumber') ?? ''} до заяви ${detailString(row.details, 'regNumber') ?? ''}`
+                                  : entityType === 'ApplicationResponse'
+                                    ? `${detailString(row.details, 'outgoingNumber') ?? ''} до заяви ${detailString(row.details, 'regNumber') ?? ''}`
+                                    : entityType === 'CalendarDay'
+                                      ? entityId
+                                      : entityType === 'Engineer'
+                                        ? // The name as it was then: the entries are few, a lookup is not worth it.
+                                          detailString(row.details, 'fullName')
+                                        : (users.get(entityId)?.login ?? null),
         details: (row.details as Record<string, unknown> | undefined) ?? null,
         ip: row.ip ?? null,
       };

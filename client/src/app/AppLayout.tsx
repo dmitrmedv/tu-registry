@@ -27,8 +27,14 @@ export function AppLayout() {
           { label: 'Управління', to: '/departments' },
           { label: 'Інженери', to: '/engineers' },
           { label: 'Субпідрядники', to: '/subcontractors' },
+          { label: 'Відповідальні за монтаж', to: '/supervisors' },
+          { label: 'Підписанти', to: '/signers' },
           { label: 'Календар', to: '/calendar' },
         ]
+      : []),
+    // A responsible user changes their own department's signers (2026-12-01).
+    ...(!restricted && user.role !== 'ADMIN' && user.canManageSigners
+      ? [{ label: 'Підписанти', to: '/signers' }]
       : []),
     ...(!restricted ? [{ label: 'Змінити пароль', to: CHANGE_PASSWORD_PATH }] : []),
     {

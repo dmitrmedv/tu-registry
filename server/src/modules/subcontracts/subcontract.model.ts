@@ -47,6 +47,8 @@ const subcontractSchema = new Schema(
     subcontractor: { type: detailsSchema, required: true },
     // The general contractor's signer as signed: a copy of the department's (2026-12-01).
     signer: { type: signerSchema, default: undefined },
+    // The register's signer it was copied from (2026-12-02).
+    signerId: { type: Schema.Types.ObjectId, ref: 'Signer', default: null },
     // The signed scan (PDF), the estimate (.imd) and its scan (PDF): one of each.
     scan: { type: scanRecordSchema, default: undefined },
     estimate: { type: scanRecordSchema, default: undefined },

@@ -56,9 +56,6 @@ describe('departments API', () => {
         name: 'Одеське',
         code: 8,
         archived: false,
-        // The signer of its additional agreements: none until set (2026-11-27).
-        signer: { person: null, basis: null, position: null, name: null, city: null },
-        subcontractSigner: { person: null, basis: null, position: null, name: null, city: null },
       });
 
       await registerApplication(app, reni);

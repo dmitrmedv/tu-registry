@@ -5,6 +5,7 @@ import type {
   ConnectionType,
   GasificationType,
   GasPressure,
+  InstallationKind,
   ObjectCategory,
   ObjectType,
   ProcessingStage,
@@ -46,6 +47,14 @@ export const PROCESSING_STAGE_LABELS: Record<ProcessingStage, string> = {
   PROJECT_APPROVED: 'Проєкт узгоджено',
   BILL_ISSUED: 'Рахунок виставлено',
   PAID: 'Сплачено',
+  INSTALLATION: 'Передано на монтаж',
+  TIED_IN: 'Врізку виконано',
+};
+
+export const INSTALLATION_KIND_LABELS: Record<InstallationKind, string> = {
+  EXTERNAL: 'Зовнішні мережі',
+  INTERNAL: 'Внутрішні мережі',
+  RECONSTRUCTION: 'Реконструкція',
 };
 
 /** The registry's «Стан»: an annulled application shows as annulled, whatever its stage. */

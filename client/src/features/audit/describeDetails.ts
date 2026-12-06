@@ -22,6 +22,7 @@ const USER_FIELD_LABELS: Record<string, string> = {
   department: 'управління',
   role: 'роль',
   canManageRegistration: 'уповноважений',
+  canManageSigners: 'змінює підписантів',
   isActive: 'активний',
 };
 

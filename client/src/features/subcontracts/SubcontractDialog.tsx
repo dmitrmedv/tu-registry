@@ -5,14 +5,15 @@ import {
   type SubcontractDraftDto,
   type SubcontractDto,
   type SubcontractFileKind,
+  type SignerDto,
   subcontractDueDate,
 } from '@tu-registry/shared';
 import { type FocusEvent, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { ScanPanel, useScanChange } from '@/features/applications';
 import { useDayOff } from '@/features/calendar';
-import { SignerFields, useDepartments } from '@/features/departments';
 import { documentStyles } from '@/features/documents';
+import { defaultSignerOf, useSigners } from '@/features/signers';
 import { useSubcontractors } from '@/features/subcontractors';
 import { formatCalendarDate, tidyAmount } from '@/shared/lib/format';
 import { notifySuccess } from '@/shared/lib/notify';
@@ -55,15 +56,16 @@ type Props = {
 export function SubcontractDialog(props: Props) {
   const draft = useSubcontractDraft(props.app.id, !props.subcontract);
   const subcontractors = useSubcontractors();
-  // A new subcontract starts with the department's signer: wait for it.
-  const departments = useDepartments();
+  // The department's signers (2026-12-01): a new subcontract starts with the default one.
+  const signers = useSigners({ department: props.app.department, document: 'SUBCONTRACT' });
   const title = props.subcontract
     ? `Договір субпідряду № ${props.subcontract.contractNumber}`
     : 'Новий договір субпідряду';
   const failed =
     (!props.subcontract && draft.isError && draft) || (subcontractors.isError && subcontractors);
   if (
-    (!props.subcontract && (draft.isPending || departments.isPending)) ||
+    (!props.subcontract && draft.isPending) ||
+    signers.isPending ||
     subcontractors.isPending ||
     failed
   ) {
@@ -87,7 +89,15 @@ export function SubcontractDialog(props: Props) {
         label: row.isActive ? row.name : `${row.name} (неактивний)`,
       })),
   ];
-  return <SubcontractForm {...props} title={title} draft={draft.data} options={options} />;
+  return (
+    <SubcontractForm
+      {...props}
+      title={title}
+      draft={draft.data}
+      options={options}
+      signers={signers.data ?? []}
+    />
+  );
 }
 
 function SubcontractForm({
@@ -96,12 +106,14 @@ function SubcontractForm({
   title,
   draft,
   options,
+  signers,
   onClose,
   onSaved,
 }: Props & {
   title: string;
   draft?: SubcontractDraftDto;
   options: { value: string; label: string }[];
+  signers: SignerDto[];
 }) {
   const [subcontract, setSubcontract] = useState(initial);
   // The files go to the subcontract just saved: its id is known only after the fields are.
@@ -119,10 +131,8 @@ function SubcontractForm({
   const estimate = useScanChange(fileChange('estimate'));
   const estimateScan = useScanChange(fileChange('estimateScan'));
   const dayOff = useDayOff();
-  const { list: departments } = useDepartments();
-  const departmentSigner = departments.find(
-    (item) => item.id === app.department,
-  )?.subcontractSigner;
+  const departmentSigner = initial ? undefined : defaultSignerOf(signers, 'SUBCONTRACT');
+  const signerOptions = signerOptionsOf(signers, initial);
   const {
     register,
     watch,
@@ -132,7 +142,7 @@ function SubcontractForm({
     formState: { errors, isSubmitting },
   } = useForm<FormInput, unknown, FormData>({
     resolver: zodResolver(formSchema),
-    defaultValues: formDefaults(initial, draft, departmentSigner),
+    defaultValues: formDefaults(initial, draft, departmentSigner?.id),
   });
 
   const save = async (values: FormData) => {
@@ -241,6 +251,22 @@ function SubcontractForm({
               error={errors.subcontractorId?.message}
               {...register('subcontractorId')}
             />
+            {/* The general contractor's signer (2026-12-02): from the register; a choice only
+                when there is one to make. The subcontract keeps a copy of their fields. */}
+            {signerOptions.length > 1 && (
+              <SelectField
+                label="Підписант Генпідрядника"
+                options={signerOptions}
+                error={errors.signerId?.message}
+                {...register('signerId')}
+              />
+            )}
+            {!subcontract && !departmentSigner && (
+              <p className={documentStyles.muted}>
+                Для управління не задано підписанта договорів субпідряду за замовчуванням: його
+                задають на сторінці «Підписанти».
+              </p>
+            )}
           </div>
           <div className={styles.files}>
             <ScanPanel
@@ -267,18 +293,32 @@ function SubcontractForm({
             />
           </div>
         </div>
-        {/* A copy of the department's signer: changing it here changes this subcontract only. */}
-        <fieldset className={styles.signer}>
-          <legend>Підписант Генпідрядника</legend>
-          {!subcontract && !departmentSigner?.name && (
-            <p className={documentStyles.muted}>
-              Для управління підписанта договорів субпідряду не задано: адміністратор задає його на
-              сторінці «Управління». Можна вписати тут.
-            </p>
-          )}
-          <SignerFields register={register} errors={errors.signer} />
-        </fieldset>
       </form>
     </Dialog>
   );
+}
+
+/**
+ * The signers to choose from: the department's active ones, the subcontract's own (inactive by
+ * now) too; a subcontract made before the register keeps its copy until another is chosen.
+ */
+function signerOptionsOf(signers: SignerDto[], subcontract?: SubcontractDto) {
+  const label = (row: SignerDto) => row.name ?? row.person ?? '';
+  const options = signers
+    .filter((row) => row.isActive || row.id === subcontract?.signerId)
+    .map((row) => ({
+      value: row.id,
+      label: row.isActive ? label(row) : `${label(row)} (неактивний)`,
+    }));
+  if (subcontract && !subcontract.signerId) {
+    const name = subcontract.signer.name ?? subcontract.signer.person ?? 'не вказано';
+    return [{ value: '', label: `${name} (як у договорі)` }, ...options];
+  }
+  if (
+    !subcontract &&
+    !signers.some((row) => row.isActive && row.defaultFor.includes('SUBCONTRACT'))
+  ) {
+    return [{ value: '', label: 'Оберіть підписанта' }, ...options];
+  }
+  return options;
 }

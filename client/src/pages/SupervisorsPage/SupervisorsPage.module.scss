@@ -1,0 +1,27 @@
+.organization {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.organizationHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+
+  h2 {
+    margin: 0;
+    margin-inline-end: auto;
+    font-size: var(--text-lg);
+  }
+}
+
+.inactive h2 {
+  color: var(--color-text-muted);
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-muted);
+}

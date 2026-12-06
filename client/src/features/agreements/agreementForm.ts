@@ -80,7 +80,7 @@ export function formDefaults(
   agreement: AgreementDto | undefined,
   invoice: InvoiceDto | undefined,
   agreements: AgreementDto[],
-  /** The contract's department's signer: a new agreement's (2026-11-27). */
+  /** The department's default signer from the register: a new agreement's (2026-12-01). */
   departmentSigner: AgreementSigner | undefined,
   kind: AgreementKind,
 ): FormInput {

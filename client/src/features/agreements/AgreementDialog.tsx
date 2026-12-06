@@ -9,13 +9,16 @@ import {
   createAgreementSchema,
   formatHryvnias,
   type InvoiceDto,
+  SIGNER_FIELDS,
+  type SignerDto,
 } from '@tu-registry/shared';
 import { type ChangeEvent, type FocusEvent, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useDayOff } from '@/features/calendar';
-import { SignerFields, useDepartments } from '@/features/departments';
+import { SignerFields, signerInput } from '@/features/departments';
 import { documentStyles } from '@/features/documents';
 import { useInvoices } from '@/features/invoices';
+import { defaultSignerOf, SignerPicker, useSigners } from '@/features/signers';
 import { tidyAmount, typedAmount } from '@/shared/lib/format';
 import { Button, Dialog, SelectField, Spinner, TextAreaField, TextField } from '@/shared/ui';
 import styles from './AgreementDialog.module.scss';
@@ -59,6 +62,8 @@ const KIND_HINTS: Record<AgreementKind, string> = {
  */
 export function AgreementDialog(props: Props) {
   const invoices = useInvoices(props.app.id);
+  // The department's signers (2026-12-01): a new agreement starts with the default one.
+  const signers = useSigners({ department: props.contract.department, document: 'AGREEMENT' });
   const [chosen, setChosen] = useState<AgreementKind | null>(null);
   const kind = props.agreement?.kind ?? chosen;
   const tripartite = kind === 'TRIPARTITE';
@@ -86,14 +91,22 @@ export function AgreementDialog(props: Props) {
       </Dialog>
     );
   }
-  if (invoices.isPending) {
+  if (invoices.isPending || signers.isPending) {
     return (
       <Dialog open title={title} onClose={props.onClose}>
-        <Spinner label="Завантаження розрахунків…" />
+        <Spinner label="Завантаження…" />
       </Dialog>
     );
   }
-  return <AgreementForm {...props} kind={kind} title={title} invoices={invoices.data ?? []} />;
+  return (
+    <AgreementForm
+      {...props}
+      kind={kind}
+      title={title}
+      invoices={invoices.data ?? []}
+      signers={signers.data ?? []}
+    />
+  );
 }
 
 /**
@@ -109,14 +122,14 @@ function AgreementForm({
   kind,
   title,
   invoices,
+  signers,
   onClose,
   onSaved,
-}: Props & { kind: AgreementKind; title: string; invoices: InvoiceDto[] }) {
+}: Props & { kind: AgreementKind; title: string; invoices: InvoiceDto[]; signers: SignerDto[] }) {
   const create = useCreateAgreement(app.id);
   const update = useUpdateAgreement(app.id);
   const dayOff = useDayOff();
-  const { list: departments } = useDepartments();
-  const departmentSigner = departments.find((item) => item.id === contract.department)?.signer;
+  const departmentSigner = agreement ? undefined : defaultSignerOf(signers, 'AGREEMENT');
   const {
     register,
     handleSubmit,
@@ -292,15 +305,25 @@ function AgreementForm({
               />
             </fieldset>
           )}
-          {/* A copy of the department's signer: changing it here changes this agreement only. */}
+          {/* A copy of the register's signer: changing it here changes this agreement only. */}
           <fieldset className={styles.signer}>
             <legend>Підписант виконавця</legend>
-            {!agreement && !departmentSigner?.name && (
+            {!agreement && !departmentSigner && (
               <p className={documentStyles.muted}>
-                Для управління договору підписанта не задано: адміністратор задає його на сторінці
-                «Управління». Можна вписати тут.
+                Для управління договору підписанта додаткових угод за замовчуванням не задано: його
+                задають на сторінці «Підписанти». Можна вписати тут.
               </p>
             )}
+            <SignerPicker
+              signers={signers}
+              initialId={departmentSigner?.id}
+              onPick={(picked) => {
+                const fields = signerInput(picked);
+                for (const field of SIGNER_FIELDS) {
+                  setValue(`signer.${field}`, fields[field], { shouldDirty: true });
+                }
+              }}
+            />
             <SignerFields register={register} errors={errors.signer} />
           </fieldset>
         </form>

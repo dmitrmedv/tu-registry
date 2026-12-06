@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { type AgreementSigner, agreementSignerSchema } from './schemas/signer';
 
 /**
  * Regional departments (управління) live in the database since stage 14.2: an admin adds,
@@ -61,10 +60,6 @@ export const createDepartmentSchema = z
   .object({
     name: departmentName,
     code: departmentCode,
-    /** The signer of its additional agreements (2026-11-27). */
-    signer: agreementSignerSchema.optional(),
-    /** The signer of its subcontracts (2026-12-01): another person, as a rule. */
-    subcontractSigner: agreementSignerSchema.optional(),
   })
   .strict();
 
@@ -82,10 +77,6 @@ export type DepartmentDto = {
   name: string;
   code: number;
   archived: boolean;
-  /** Who signs its additional agreements; every field null until set (2026-11-27). */
-  signer: AgreementSigner;
-  /** Who signs its subcontracts for the general contractor (2026-12-01). */
-  subcontractSigner: AgreementSigner;
 };
 
 /** What the admin's departments page shows: archiving vs deleting depends on these counts. */

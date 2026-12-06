@@ -2,7 +2,7 @@ import { DEFAULT_DEPARTMENT } from '@tu-registry/shared';
 import mongoose from 'mongoose';
 import { Contract } from '../contracts/contract.model';
 import { Department } from '../departments/department.model';
-import { signerOf } from '../departments/department.service';
+import { signerFields as signerOf } from '../signers/signer.service';
 import { Agreement } from './agreement.model';
 
 /** The signer of the sample agreement to contract № 5476 (2026-11-27). */

@@ -12,13 +12,20 @@ import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
 import { ApplicationChange } from '../applications/applicationChange.model';
 import { AuditLog } from '../audit/auditLog.model';
-import { Department } from '../departments/department.model';
+import { Signer } from '../signers/signer.model';
 import { Engineer } from '../engineers/engineer.model';
 import { scanPath } from '../scans/scan.storage';
 import { Subcontractor } from '../subcontractors/subcontractor.model';
 import { Subcontract } from './subcontract.model';
 
 const app = createApp();
+const SIGNER = {
+  person: 'технічного директора Ладиги М.В.',
+  basis: 'довіреності №188 від «25» грудня 2025 року',
+  position: 'Технічний директор\nАТ «Одесагаз»',
+  name: 'М.В. Ладига',
+  city: 'м. Одеса',
+};
 const pdf = (text: string) => Buffer.from(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
 describe('subcontracts (2026-12-01)', () => {
@@ -28,6 +35,7 @@ describe('subcontracts (2026-12-01)', () => {
   let elsewhere: ApiSession;
   let admin: ApiSession;
   let applicationId: string;
+  let signerId: string;
   let subcontractorId: string;
   let otherSubcontractorId: string;
 
@@ -98,6 +106,16 @@ describe('subcontracts (2026-12-01)', () => {
     otherSubcontractorId = String(
       (await Subcontractor.create({ name: 'ТОВ «Газбуд»', ...details, vatPayer: true }))._id,
     );
+    signerId = String(
+      (
+        await Signer.create({
+          ...SIGNER,
+          department: 'ODESA',
+          documents: ['SUBCONTRACT'],
+          defaultFor: ['SUBCONTRACT'],
+        })
+      )._id,
+    );
     now.mockReturnValue(new Date('2026-11-20T09:00:00Z'));
   });
 
@@ -162,25 +180,54 @@ describe('subcontracts (2026-12-01)', () => {
     expect(next.body.contractNumber).toBe('3527');
   });
 
-  it('copies the department’s signer for subcontracts; a later change leaves it', async () => {
+  it('copies the register’s signer: the default one, or the one chosen', async () => {
     await addTuAndContract();
-    const signer = {
-      person: 'технічного директора Ладиги М.В.',
-      basis: 'довіреності №188 від «25» грудня 2025 року',
-      position: 'Технічний директор\nАТ «Одесагаз»',
-      name: 'М.В. Ладига',
-      city: 'м. Одеса',
-    };
-    await Department.updateOne({ _id: 'ODESA' }, { subcontractSigner: signer });
     const created = await request(app).post(url()).set(owner.auth).send(subcontract());
-    expect(created.body.signer).toEqual(signer);
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ signerId, signer: SIGNER });
 
-    await Department.updateOne(
-      { _id: 'ODESA' },
-      { subcontractSigner: { ...signer, basis: 'довіреності №1 від «2» січня 2027 року' } },
-    );
+    // A later change in the register leaves the subcontract's copy.
+    await Signer.updateOne({ _id: signerId }, { basis: 'довіреності №1 від «2» січня 2027 року' });
     const list = await request(app).get(url()).set(owner.auth);
-    expect(list.body[0].signer.basis).toBe(signer.basis);
+    expect(list.body[0].signer.basis).toBe(SIGNER.basis);
+
+    // Another one chosen: a copy of theirs, in the history by its fields.
+    const other = await Signer.create({
+      ...SIGNER,
+      name: 'О.О. Іваненко',
+      department: 'ODESA',
+      documents: ['SUBCONTRACT'],
+    });
+    const changed = await request(app)
+      .patch(url(`/${created.body.id}`))
+      .set(owner.auth)
+      .send(subcontract({ signerId: String(other._id), version: created.body.version }));
+    expect(changed.status).toBe(200);
+    expect(changed.body).toMatchObject({
+      signerId: String(other._id),
+      signer: { name: 'О.О. Іваненко', basis: SIGNER.basis },
+    });
+
+    // Another department's signer, or one not signing subcontracts, is not chosen.
+    const reni = await Signer.create({
+      ...SIGNER,
+      department: 'RENI',
+      documents: ['SUBCONTRACT'],
+    });
+    const foreign = await request(app)
+      .patch(url(`/${created.body.id}`))
+      .set(owner.auth)
+      .send(subcontract({ signerId: String(reni._id), version: changed.body.version }));
+    expect(foreign.status).toBe(400);
+    expect(foreign.body.error.details.fieldErrors.signerId).toBeDefined();
+  });
+
+  it('is not made without the department’s signer', async () => {
+    await addTuAndContract();
+    await Signer.deleteMany({});
+    const refused = await request(app).post(url()).set(owner.auth).send(subcontract());
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.code).toBe('NO_SIGNER');
   });
 
   it('one valid per application; a number once per department', async () => {

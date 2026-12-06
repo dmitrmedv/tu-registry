@@ -1,6 +1,11 @@
 import { type ComponentType, lazy, Suspense } from 'react';
 import type { RouteObject } from 'react-router';
-import { CHANGE_PASSWORD_PATH, ProtectedRoute, RequireRole } from '@/features/auth';
+import {
+  CHANGE_PASSWORD_PATH,
+  ProtectedRoute,
+  RequireRole,
+  RequireSignerRights,
+} from '@/features/auth';
 import { ChangePasswordPage } from '@/pages/ChangePasswordPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { NewApplicationPage } from '@/pages/NewApplicationPage';
@@ -46,8 +51,14 @@ const departmentsPage = lazyPage(() =>
 const engineersPage = lazyPage(() =>
   import('@/pages/EngineersPage').then((m) => ({ default: m.EngineersPage })),
 );
+const supervisorsPage = lazyPage(() =>
+  import('@/pages/SupervisorsPage').then((m) => ({ default: m.SupervisorsPage })),
+);
 const subcontractorsPage = lazyPage(() =>
   import('@/pages/SubcontractorsPage').then((m) => ({ default: m.SubcontractorsPage })),
+);
+const signersPage = lazyPage(() =>
+  import('@/pages/SignersPage').then((m) => ({ default: m.SignersPage })),
 );
 const calendarPage = lazyPage(() =>
   import('@/pages/CalendarPage').then((m) => ({ default: m.CalendarPage })),
@@ -77,6 +88,10 @@ export const routes: RouteObject[] = [
           { path: '/applications/:id/contracts/:cid/edit', element: editContractPage },
           { path: CHANGE_PASSWORD_PATH, element: <ChangePasswordPage /> },
           {
+            element: <RequireSignerRights />,
+            children: [{ path: '/signers', element: signersPage }],
+          },
+          {
             element: <RequireRole role="ADMIN" />,
             children: [
               { path: '/users', element: usersPage },
@@ -84,6 +99,7 @@ export const routes: RouteObject[] = [
               { path: '/departments', element: departmentsPage },
               { path: '/engineers', element: engineersPage },
               { path: '/subcontractors', element: subcontractorsPage },
+              { path: '/supervisors', element: supervisorsPage },
               { path: '/calendar', element: calendarPage },
             ],
           },

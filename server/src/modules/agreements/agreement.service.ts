@@ -21,8 +21,7 @@ import { loadApplication, loadEditableApplication } from '../applications/applic
 import { type FieldChange, recordDocumentChange } from '../applications/applicationChange.service';
 import { type RequestContext, recordAudit } from '../audit/audit.service';
 import { Contract } from '../contracts/contract.model';
-import { Department } from '../departments/department.model';
-import { signerOf } from '../departments/department.service';
+import { defaultSigner, signerFields as signerOf } from '../signers/signer.service';
 import { assertDocumentDate, fieldError, regNumberOf } from '../documents/document.rules';
 import { Invoice } from '../invoices/invoice.model';
 import { findUserSummaries } from '../users/user.service';
@@ -312,10 +311,10 @@ export async function createAgreement(
 ) {
   const app = await loadEditableApplication(applicationId, actor);
   const { contract } = await loadSources(app, input);
-  // No signer given: the contract's department's, as it stands (2026-11-27).
+  // No signer given: the default one of the contract's department (2026-12-01: from the
+  // register of signers), as it stands.
   if (SIGNER_FIELDS.every((field) => !input.signer[field])) {
-    const department = await Department.findById(contract.department).select('signer').lean();
-    input = { ...input, signer: signerOf(department?.signer) };
+    input = { ...input, signer: await defaultSigner(contract.department, 'AGREEMENT') };
   }
   assertPayer(input, input.kind);
   await assertDocumentDate(app, 'agreementDate', input.agreementDate, 'Дата додаткової угоди');

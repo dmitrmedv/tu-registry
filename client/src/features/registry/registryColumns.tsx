@@ -1,6 +1,7 @@
 import type { ApplicationListItemDto, SortField } from '@tu-registry/shared';
 import type { ReactNode } from 'react';
 import { formatCalendarDate } from '@/shared/lib/format';
+import { ShortText } from '@/shared/ui';
 import {
   AREA_TYPE_LABELS,
   GASIFICATION_TYPE_LABELS,
@@ -71,7 +72,8 @@ export const REGISTRY_COLUMNS: RegistryColumn[] = [
     id: 'objectAddress',
     label: 'Адреса',
     size: 370,
-    cell: (row) => row.objectAddress,
+    // A long address (2026-12-05: past 500 characters) shortened with «…», all of it on hover.
+    cell: (row) => <ShortText text={row.objectAddress} />,
     wrap: true,
     visibleByDefault: true,
   },

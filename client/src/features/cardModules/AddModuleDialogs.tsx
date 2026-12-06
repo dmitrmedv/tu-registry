@@ -4,8 +4,10 @@ import { billTitle } from '@/features/bills/billForm';
 import { InvoiceDialog, invoiceName } from '@/features/invoices';
 import { ProjectDialog } from '@/features/projects';
 import { ResponseDialog } from '@/features/responses';
+import { InstallationDialog, installationName } from '@/features/installations';
 import { SubcontractDialog } from '@/features/subcontracts';
 import { TechnicalConditionsDialog } from '@/features/technicalConditions';
+import { TieInDialog, tieInName } from '@/features/tieIns';
 
 export type AddDialogProps = {
   app: ApplicationDto;
@@ -71,6 +73,26 @@ export function AddSubcontractDialog({ app, onClose, onAdded }: AddDialogProps) 
       app={app}
       onClose={onClose}
       onSaved={(saved) => onAdded(`Договір субпідряду № ${saved.contractNumber} додано`)}
+    />
+  );
+}
+
+export function AddInstallationDialog({ app, onClose, onAdded }: AddDialogProps) {
+  return (
+    <InstallationDialog
+      app={app}
+      onClose={onClose}
+      onSaved={(saved) => onAdded(`${installationName(saved)} додано`)}
+    />
+  );
+}
+
+export function AddTieInDialog({ app, onClose, onAdded }: AddDialogProps) {
+  return (
+    <TieInDialog
+      app={app}
+      onClose={onClose}
+      onSaved={(saved) => onAdded(`${tieInName(saved)} додано`)}
     />
   );
 }

@@ -102,6 +102,8 @@ describe('a standard connection’s calculation (2026-12-01)', () => {
       'Рахунок',
       'Проєкт',
       'Договір субпідряду',
+      'Монтаж',
+      'Врізка',
     ]);
     await user.click(modules.getByRole('button', { name: 'Розрахунок' }));
 

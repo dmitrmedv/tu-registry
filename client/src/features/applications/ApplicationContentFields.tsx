@@ -112,8 +112,10 @@ export function ApplicationContentFields({ department }: Props) {
         <legend className="visually-hidden">Адреса</legend>
         <div className={department ? styles.location : undefined}>
           {department}
-          <TextField
+          {/* An address may run past 500 characters (2026-12-05): a box of two lines and more. */}
+          <TextAreaField
             label="Адреса"
+            rows={2}
             aria-required
             error={errors.objectAddress?.message}
             {...register('objectAddress')}

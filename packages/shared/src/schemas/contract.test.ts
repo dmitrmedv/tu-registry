@@ -51,4 +51,14 @@ describe('saveContractSchema', () => {
   it('refuses fields it does not know', () => {
     expect(saveContractSchema.safeParse({ ...valid, sequence: 1 }).success).toBe(false);
   });
+
+  it('takes the TU’s long address, on one line (2026-12-05)', () => {
+    const long = `м. Одеса, ${'вул. Лесі Українки, 34; '.repeat(40)}`.trim();
+    expect(long.length).toBeGreaterThan(600);
+    expect(saveContractSchema.parse({ ...valid, address: long }).address).toBe(long);
+    expect(
+      saveContractSchema.parse({ ...valid, address: 'м. Одеса,\r\nвул. Лесі Українки, 34' })
+        .address,
+    ).toBe('м. Одеса, вул. Лесі Українки, 34');
+  });
 });

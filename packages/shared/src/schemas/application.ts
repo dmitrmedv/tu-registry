@@ -117,6 +117,10 @@ export const requireDistinctContacts = (data: ContactsInput, ctx: z.RefinementCt
 
 export const OBJECT_CATEGORY_OTHER_MAX = 200;
 export const SETTLEMENT_MAX = 100;
+/** An address may be long (2026-12-05): longer than 500 characters happens. */
+export const ADDRESS_MAX = 2000;
+/** Line breaks typed or pasted into an address's box become spaces: an address is one line. */
+export const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ');
 export const COMMENT_MAX = 2000;
 /** A personal account (domestic) or a contract number (non-domestic), as written: free text. */
 export const ACCOUNT_NUMBER_MAX = 50;
@@ -135,7 +139,7 @@ const applicationFields = z.object({
   // theirs; an API client may still send one.
   settlement: optionalText('Населений пункт', SETTLEMENT_MAX),
   // The form's label (2026-11-28): «Адреса: обовʼязкове поле».
-  objectAddress: requiredText('Адреса', 500),
+  objectAddress: requiredText('Адреса', ADDRESS_MAX).transform(oneLine),
   areaType: z.enum(AREA_TYPES, { error: 'Оберіть місцевість' }),
   gasificationType: z.enum(GASIFICATION_TYPES, {
     error: 'Оберіть: нова газифікація чи реконструкція',

@@ -2,19 +2,23 @@ import type { ApplicationDto, TimelineEventDto } from '@tu-registry/shared';
 import type { ComponentType } from 'react';
 import { BillTab, useBills } from '@/features/bills';
 import { ContractTab, useContracts } from '@/features/contracts';
+import { InstallationTab, useInstallations } from '@/features/installations';
 import { InvoiceTab, useInvoices } from '@/features/invoices';
 import { ProjectTab, useProjects } from '@/features/projects';
 import { ResponsesTab, useResponses } from '@/features/responses';
 import { SubcontractTab, useSubcontracts } from '@/features/subcontracts';
 import { TechnicalConditionsTab, useTechnicalConditions } from '@/features/technicalConditions';
+import { TieInTab, useTieIns } from '@/features/tieIns';
 import {
   type AddDialogProps,
   AddBillDialog,
+  AddInstallationDialog,
   AddInvoiceDialog,
   AddProjectDialog,
   AddResponseDialog,
   AddSubcontractDialog,
   AddTechnicalConditionsDialog,
+  AddTieInDialog,
 } from './AddModuleDialogs';
 
 /**
@@ -97,6 +101,24 @@ export const CARD_MODULES = [
     Tab: SubcontractTab,
     AddDialog: AddSubcontractDialog,
   },
+  {
+    // Own fitters (МД or СВП) instead of a subcontractor (2026-12-02).
+    id: 'installation',
+    tabLabel: 'Монтаж',
+    menuLabel: 'Монтаж',
+    eventTypes: ['INSTALLATION'],
+    Tab: InstallationTab,
+    AddDialog: AddInstallationDialog,
+  },
+  {
+    // The tie-in into the network (2026-12-06): МД, СВП — or none, for more capacity.
+    id: 'tieIn',
+    tabLabel: 'Врізка',
+    menuLabel: 'Врізка',
+    eventTypes: ['TIE_IN'],
+    Tab: TieInTab,
+    AddDialog: AddTieInDialog,
+  },
 ] as const satisfies readonly CardModule[];
 
 export type CardModuleId = (typeof CARD_MODULES)[number]['id'];
@@ -114,6 +136,8 @@ const STANDARD_ORDER: readonly CardModuleId[] = [
   'bill',
   'project',
   'subcontract',
+  'installation',
+  'tieIn',
 ];
 
 /** The modules of the application in the order of its processing: the tabs and «Додати модуль». */
@@ -150,6 +174,8 @@ export function useModulePresence(
   const invoices = useInvoices(applicationId);
   const bills = useBills(applicationId);
   const subcontracts = useSubcontracts(applicationId);
+  const installations = useInstallations(applicationId);
+  const tieIns = useTieIns(applicationId);
   return {
     response: responses.data && responses.data.length > 0,
     tu: technicalConditions.data && technicalConditions.data.length > 0,
@@ -158,5 +184,7 @@ export function useModulePresence(
     invoice: invoices.data && invoices.data.length > 0,
     bill: bills.data && bills.data.length > 0,
     subcontract: subcontracts.data && subcontracts.data.length > 0,
+    installation: installations.data && installations.data.length > 0,
+    tieIn: tieIns.data && tieIns.data.length > 0,
   };
 }

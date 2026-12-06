@@ -25,14 +25,14 @@ import { loadApplication, loadEditableApplication } from '../applications/applic
 import { type FieldChange, recordDocumentChange } from '../applications/applicationChange.service';
 import { type RequestContext, recordAudit } from '../audit/audit.service';
 import { Contract } from '../contracts/contract.model';
-import { Department } from '../departments/department.model';
-import { signerOf } from '../departments/department.service';
+import { chosenSigner, signerFields as signerOf } from '../signers/signer.service';
 import type { ScanRecord } from '../documents/document.dto';
 import { assertDocumentDate, regNumberOf } from '../documents/document.rules';
 import { deleteStoredFile } from '../scans/scan.storage';
 import { detailsOf, findSubcontractor } from '../subcontractors/subcontractor.service';
 import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
 import { findUserSummaries } from '../users/user.service';
+import { Installation } from '../installations/installation.model';
 import { Subcontract } from './subcontract.model';
 
 export type SubcontractRecord = {
@@ -49,6 +49,7 @@ export type SubcontractRecord = {
   subcontractorId: Types.ObjectId;
   subcontractor: SubcontractorDetails;
   signer?: Partial<AgreementSigner> | null;
+  signerId?: Types.ObjectId | null;
   scan?: ScanRecord | null;
   estimate?: ScanRecord | null;
   estimateScan?: ScanRecord | null;
@@ -72,6 +73,22 @@ const alreadyValid = () =>
     'DOCUMENT_TAKEN',
     'У заяви вже є чинний договір субпідряду. Новий можна внести лише після скасування попереднього.',
   );
+/**
+ * The external networks (or a reconstruction): own fitters or a subcontractor, not both
+ * (2026-12-02). The internal ones by own fitters go with a subcontract.
+ */
+const installationInForce = () =>
+  new ApiError(
+    409,
+    'INSTALLATION_IN_FORCE',
+    'Зовнішні мережі вже передано на монтаж власними силами: договір субпідряду вносять лише після скасування монтажу.',
+  );
+const externalInstallationInForce = (applicationId: Types.ObjectId) =>
+  Installation.exists({
+    applicationId,
+    active: true,
+    kind: mongoose.trusted({ $ne: 'INTERNAL' }),
+  });
 const numberTaken = (contractNumber: string) => {
   const message = `Договір субпідряду № ${contractNumber} уже є в цьому управлінні`;
   return new ApiError(409, 'CONFLICT', message, {
@@ -179,6 +196,7 @@ async function toDtos(rows: SubcontractRecord[]): Promise<SubcontractDto[]> {
       dueDate: subcontractDueDate(contractDate, row.workDays),
       subcontractorId: String(row.subcontractorId),
       subcontractor: detailsOf(row.subcontractor),
+      signerId: row.signerId ? String(row.signerId) : null,
       signer: signerOf(row.signer),
       scan: file(row.scan),
       estimate: file(row.estimate),
@@ -288,14 +306,13 @@ export async function createSubcontract(
     );
   }
   if (await Subcontract.exists({ applicationId: app._id, active: true })) throw alreadyValid();
+  if (await externalInstallationInForce(app._id)) {
+    throw installationInForce();
+  }
   await assertDocumentDate(app, 'contractDate', input.contractDate, 'Дата договору');
   const subcontractor = await chosenSubcontractor(input.subcontractorId);
-  // No signer given: the department's for subcontracts, as it stands (2026-12-01).
-  let signer = input.signer;
-  if (SIGNER_FIELDS.every((field) => !signer[field])) {
-    const department = await Department.findById(app.department).select('subcontractSigner').lean();
-    signer = signerOf(department?.subcontractSigner);
-  }
+  // The chosen signer, or the department's default one for subcontracts, as it stands.
+  const signer = await chosenSigner(app.department, 'SUBCONTRACT', input.signerId);
   let created;
   try {
     created = await Subcontract.create({
@@ -310,7 +327,8 @@ export async function createSubcontract(
       workDays: input.workDays,
       subcontractorId: input.subcontractorId,
       subcontractor,
-      signer,
+      signerId: signer.id,
+      signer: signer.fields,
       createdBy: actor.id,
     });
   } catch (error) {
@@ -367,12 +385,17 @@ export async function updateSubcontract(
       subcontractor: details,
     });
   }
-  // The signer by its fields: «signer.basis» — another power of attorney.
-  const signer = signerOf(subcontract.signer);
-  for (const field of input.signer ? SIGNER_FIELDS : []) {
-    compare(`signer.${field}`, signer[field], input.signer![field], {
-      [`signer.${field}`]: input.signer![field],
-    });
+  // Another signer from the register: a copy of theirs, in the history by its fields. The same
+  // one keeps the copy it was chosen with (another power of attorney comes with choosing anew).
+  if (input.signerId && input.signerId !== String(subcontract.signerId ?? '')) {
+    const chosen = await chosenSigner(app.department, 'SUBCONTRACT', input.signerId);
+    const signer = signerOf(subcontract.signer);
+    $set.signerId = chosen.id;
+    for (const field of SIGNER_FIELDS) {
+      compare(`signer.${field}`, signer[field], chosen.fields[field], {
+        [`signer.${field}`]: chosen.fields[field],
+      });
+    }
   }
   if (changes.length === 0) return subcontractDto(app, id);
 
@@ -437,6 +460,9 @@ export async function restoreSubcontract(
     throw new ApiError(409, 'NOT_CANCELLED', 'Договір субпідряду не скасовано');
   }
   if (version !== subcontract.version) throw subcontractConflict();
+  if (await externalInstallationInForce(app._id)) {
+    throw installationInForce();
+  }
   try {
     const { matchedCount } = await Subcontract.updateOne(
       { _id: subcontract._id, version },

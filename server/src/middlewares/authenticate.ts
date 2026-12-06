@@ -1,4 +1,4 @@
-import { hasRegistrationRights, type Role } from '@tu-registry/shared';
+import { hasRegistrationRights, hasSignerRights, type Role } from '@tu-registry/shared';
 import type { Request, RequestHandler } from 'express';
 import { recordAccessDenied, requestContext } from '../modules/audit/audit.service';
 import { RefreshSession } from '../modules/auth/refreshSession.model';
@@ -73,6 +73,18 @@ export const requireRegistrationRights: RequestHandler = async (req, _res, next)
       req,
       { required: 'canManageRegistration' },
       'Ця дія доступна лише уповноваженим користувачам',
+    );
+  }
+  next();
+};
+
+/** Administrators and users allowed to change their department's signers (2026-12-01). */
+export const requireSignerRights: RequestHandler = async (req, _res, next) => {
+  if (!req.user || !hasSignerRights(req.user)) {
+    throw await denyAccess(
+      req,
+      { required: 'canManageSigners' },
+      'Змінювати підписантів може адміністратор або відповідальна особа управління',
     );
   }
   next();

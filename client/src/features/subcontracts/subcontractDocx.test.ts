@@ -1,8 +1,14 @@
 import type { SubcontractDto } from '@tu-registry/shared';
-import { Packer } from 'docx';
-import JSZip from 'jszip';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { subcontractDocument, subcontractFileName } from './subcontractDocx';
+import {
+  fillSubcontractTemplate,
+  type SubcontractDocument,
+  subcontractFileName,
+} from './subcontractDocx';
+
+const template = readFileSync(join(__dirname, 'templates', 'subcontract.docx'));
 
 const subcontract: SubcontractDto = {
   id: 'dddddddddddddddddddddddd',
@@ -26,6 +32,7 @@ const subcontract: SubcontractDto = {
     mfo: '328168',
     edrpou: '39922054',
   },
+  signerId: null,
   signer: {
     person: 'технічного директора Ладиги М.В.',
     basis: 'довіреності №188 від «25» грудня 2025 року',
@@ -43,15 +50,18 @@ const subcontract: SubcontractDto = {
 };
 const address = 'Одеська обл., Одеський р., тг Таїровська, земельна ділянка 20/4';
 
+const xmlOf = async (doc: SubcontractDocument) =>
+  (await fillSubcontractTemplate(template, doc)).file('word/document.xml')!.async('string');
+
 /** The document's text, runs joined. */
-async function textOf(doc: Parameters<typeof subcontractDocument>[0]) {
-  const zip = await JSZip.loadAsync(await Packer.toBuffer(subcontractDocument(doc)));
-  const xml = await zip.file('word/document.xml')!.async('string');
-  return xml
+async function textOf(doc: SubcontractDocument) {
+  return (await xmlOf(doc))
     .replace(/<\/w:p>/g, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
 }
 
@@ -76,6 +86,36 @@ describe('the subcontract as a Word document (2026-12-01)', () => {
     expect(text).toContain('Хаджиоглов І.Л.');
     expect(text).toContain('М.В. Ладига');
     expect(subcontractFileName(subcontract)).toBe('Договір субпідряду № 3526.docx');
+  });
+
+  it('keeps the sample’s layout: numbered items, bold and italics; every key filled', async () => {
+    const xml = await xmlOf({ subcontract, address });
+    expect(xml).not.toMatch(/\{\{\w+\}\}/);
+    expect(xml.match(/<w:numPr>/g)?.length).toBeGreaterThan(40);
+    expect(xml).toMatch(/<w:i\/>/);
+    const text = await textOf({ subcontract, address });
+    // A line of several: a paragraph each, as in the sample.
+    expect(text).toContain('Технічний директор\nАТ «Одесагаз»\n');
+    expect(text).toContain('65005, Одеська область, м. Одеса,\nвул. Болгарська, 80-А,\n');
+  });
+
+  it('escapes the data and leaves blanks for what is missing', async () => {
+    const text = await textOf({
+      subcontract: {
+        ...subcontract,
+        subcontractor: {
+          ...subcontract.subcontractor,
+          name: 'ТОВ "A&B <Буд>"',
+          iban: null,
+          address: null,
+        },
+        signer: { ...subcontract.signer, position: null, basis: null },
+      },
+      address,
+    });
+    expect(text).toContain('та ТОВ "A&B <Буд>", надалі');
+    expect(text).toContain('на підставі ____________________, з однієї');
+    expect(text).not.toContain('UA5432');
   });
 
   it('says «з урахуванням єдиного податку» for a subcontractor not paying VAT', async () => {

@@ -13,6 +13,7 @@ type TestUserOptions = {
   password?: string;
   role?: Role;
   canManageRegistration?: boolean;
+  canManageSigners?: boolean;
   isActive?: boolean;
   mustChangePassword?: boolean;
 };
@@ -27,6 +28,7 @@ export async function createTestUser(options: TestUserOptions = {}) {
     passwordHash: await hashPassword(password),
     role: options.role ?? 'USER',
     canManageRegistration: options.canManageRegistration ?? false,
+    canManageSigners: options.canManageSigners ?? false,
     isActive: options.isActive ?? true,
     mustChangePassword: options.mustChangePassword ?? false,
   });

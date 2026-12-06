@@ -1,6 +1,7 @@
+import { ADDRESS_MAX } from '@tu-registry/shared';
 import { Types } from 'mongoose';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../app';
 import {
   APPLICATIONS,
@@ -10,6 +11,7 @@ import {
   signedInWithAuth,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
+import { clock } from '../../utils/clock';
 import { allModels } from '../../models';
 import {
   areaTypeOf,
@@ -246,7 +248,7 @@ describe('settlement, area type and the registry search and sort', () => {
         cadastralNumber: '3220481301:01:007:0012',
       });
       const long = await insertLegacy({
-        objectAddress: 'а'.repeat(480),
+        objectAddress: 'а'.repeat(ADDRESS_MAX - 20),
         cadastralNumber: '3220481301:01:007:0013',
       });
 
@@ -285,5 +287,61 @@ describe('settlement, area type and the registry search and sort', () => {
     ])('still splits the settlement out of %j', (address, settlement, objectAddress) => {
       expect(splitSettlement(address)).toEqual({ settlement, objectAddress });
     });
+  });
+});
+
+describe('a long address (2026-12-05)', () => {
+  useTestDb();
+  // A working day: the documents' dates must be.
+  beforeEach(() => {
+    vi.spyOn(clock, 'now').mockReturnValue(new Date('2026-11-20T09:00:00Z'));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('is registered past 500 characters and goes into the TU and the contract whole', async () => {
+    const owner = await signedInWithAuth(app, { login: 'longaddress' });
+    const admin = await signedInWithAuth(app, { login: 'boss', role: 'ADMIN' });
+    const address = `вул. Прикладна, 1; ${'кад. № 3220481301:01:007:0012; '.repeat(40)}`.trim();
+    expect(address.length).toBeGreaterThan(1000);
+    const { id } = await registerApplication(app, owner, {
+      ...applicationFields,
+      objectAddress: address,
+    });
+    const saved = await request(app).get(`${APPLICATIONS}/${id}`).set(owner.auth);
+    expect(saved.body.objectAddress).toBe(address);
+
+    // The TU take the application's address when none is sent, and the contract the TU's.
+    const engineer = await request(app)
+      .post('/api/v1/engineers')
+      .set(admin.auth)
+      .send({ fullName: 'Бойко Андрій', department: 'ODESA' });
+    const tu = await request(app)
+      .post(`${APPLICATIONS}/${id}/technical-conditions`)
+      .set(owner.auth)
+      .send({
+        tuNumber: '0032/ТУ',
+        preparedDate: saved.body.regDate,
+        engineer: engineer.body.id,
+        gasFlow: '2,5',
+        connectionType: 'STANDARD',
+        gasPressure: 'LOW',
+        connectionPoint: 'UNDERGROUND',
+      });
+    expect(tu.status, JSON.stringify(tu.body)).toBe(201);
+    expect(tu.body.address).toContain(address);
+    const contract = await request(app)
+      .post(`${APPLICATIONS}/${id}/contracts`)
+      .set(owner.auth)
+      .send({
+        contractNumber: '1',
+        contractDate: saved.body.regDate,
+        department: 'ODESA',
+        customer: 'Франко Іван Якович',
+        address: tu.body.address,
+      });
+    expect(contract.status, JSON.stringify(contract.body)).toBe(201);
+    expect(contract.body.address).toBe(tu.body.address);
   });
 });

@@ -1,0 +1,45 @@
+// The signer's details (2026-12-01): in one column, as in a document's form.
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  > legend {
+    margin-bottom: var(--space-1);
+    padding: 0;
+    font-weight: 700;
+  }
+}
+
+.error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}
+
+.inactiveRow td {
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  white-space: pre-line;
+}

@@ -82,7 +82,8 @@ export function SubcontractTab({ app }: { app: ApplicationDto }) {
     return run(() => (kind === 'estimate' ? downloadFile(load, name) : openPdf(load, name)));
   };
 
-  const generate = (subcontract: SubcontractDto) =>
+  // The Word document from the subcontract as saved: always as its data stand (2026-12-02).
+  const download = (subcontract: SubcontractDto) =>
     run(async () => {
       const tu = tus.data?.find((row) => row.id === subcontract.technicalConditionsId);
       const word = await import('./subcontractDocx');
@@ -204,12 +205,13 @@ export function SubcontractTab({ app }: { app: ApplicationDto }) {
             <DataRow label="Сума договору">{formatHryvnias(shown.amount)}</DataRow>
             <DataRow label="Днів на виконання">{shown.workDays}</DataRow>
             <DataRow label="Строк виконання">{formatCalendarDate(shown.dueDate)}</DataRow>
+            <DataRow label="Підписант">{shown.signer.name ?? '—'}</DataRow>
             <DataRow label="Внесено">{formatDateTime(shown.createdAt)}</DataRow>
           </DataList>
           {!shown.cancellation && (
             <div className={tabStyles.word}>
-              <Button disabled={tus.isPending} onClick={() => generate(shown)}>
-                Сформувати договір Word
+              <Button disabled={tus.isPending} onClick={() => download(shown)}>
+                Завантажити договір
               </Button>
             </div>
           )}

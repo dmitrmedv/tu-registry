@@ -6,6 +6,9 @@ import {
   backfillAgreementSigners,
 } from '../modules/agreements/agreement.migration';
 import { ensureInitialDepartments } from '../modules/departments/department.service';
+import { moveDepartmentSignersToRegister } from '../modules/signers/signer.migration';
+import { migrateInstallations } from '../modules/installations/installation.service';
+import { ensureInitialSupervisors } from '../modules/supervisors/supervisor.service';
 import {
   assignDefaultDepartment,
   backfillAreaType,
@@ -64,6 +67,15 @@ async function main() {
       { agreementKinds },
       'Agreements made ordinary; one valid of each kind per calculation',
     );
+    // After the agreements' signers: Одеське's template signer goes into the register too.
+    const registered = await moveDepartmentSignersToRegister();
+    logger.info({ registered }, 'Department signers moved into the register of signers');
+    // The installation organizations and their people (2026-12-02): into an empty register.
+    const supervisors = await ensureInitialSupervisors();
+    logger.info(supervisors, 'Initial installation organizations and supervisors put in');
+    // Installations of the first version (МД / СВП as a word, no kind): the register's ones.
+    const installations = await migrateInstallations();
+    logger.info({ installations }, 'Installations given their organization and kind');
   } finally {
     await disconnectDb();
   }

@@ -8,7 +8,7 @@ import {
   type GasPressure,
 } from '../enums';
 import type { ScanDto } from '../scan';
-import { SETTLEMENT_MAX } from './application';
+import { ADDRESS_MAX, oneLine, SETTLEMENT_MAX } from './application';
 import type { PreviousScanDto } from './response';
 import type { TuPaymentDto } from './tuPayment';
 
@@ -20,7 +20,7 @@ export const TU_NUMBER_MAX = 50;
 export const GAS_FLOW_MAX = 100_000;
 /** The same limits as the application's customer and «населений пункт, адреса». */
 export const TU_CUSTOMER_MAX = 300;
-export const TU_ADDRESS_MAX = SETTLEMENT_MAX + 2 + 500;
+export const TU_ADDRESS_MAX = SETTLEMENT_MAX + 2 + ADDRESS_MAX;
 
 /** «м. Одеса» + «вул. Лесі Українки, 34» → «м. Одеса, вул. Лесі Українки, 34». */
 export const fullAddress = (settlement: string | null, objectAddress: string) =>
@@ -125,7 +125,7 @@ const fields = {
   ),
   // As written in the conditions; may differ from the application's (stage 19).
   customer: textField('замовник за ТУ', TU_CUSTOMER_MAX),
-  address: textField('адреса за ТУ', TU_ADDRESS_MAX),
+  address: textField('адреса за ТУ', TU_ADDRESS_MAX).transform(oneLine),
 };
 
 /** Without the customer or the address the server takes the application's (older clients). */

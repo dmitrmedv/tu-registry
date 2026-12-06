@@ -58,6 +58,8 @@ export const HISTORY_DOCUMENT_KINDS = [
   'BILL',
   'AGREEMENT',
   'SUBCONTRACT',
+  'INSTALLATION',
+  'TIE_IN',
 ] as const;
 export type HistoryDocumentKind = (typeof HISTORY_DOCUMENT_KINDS)[number];
 
@@ -78,8 +80,19 @@ export const PROCESSING_STAGES = [
   'PROJECT_APPROVED',
   'BILL_ISSUED',
   'PAID',
+  // The works handed to Odesagaz's own fitters (2026-12-02): the installation in force.
+  'INSTALLATION',
+  // The tie-in done (2026-12-06): a valid tie-in with its date.
+  'TIED_IN',
 ] as const;
 export type ProcessingStage = (typeof PROCESSING_STAGES)[number];
+
+/**
+ * «Монтаж»: which networks Odesagaz's own fitters build (2026-12-02) — the external or the
+ * internal ones; a reconstruction is a kind of its own, with no choice.
+ */
+export const INSTALLATION_KINDS = ['EXTERNAL', 'INTERNAL', 'RECONSTRUCTION'] as const;
+export type InstallationKind = (typeof INSTALLATION_KINDS)[number];
 
 /** Technical conditions (stage 17.4): how the object is connected. */
 export const CONNECTION_TYPES = [
@@ -135,6 +148,15 @@ export const AUDIT_ACTIONS = [
   'SUBCONTRACTOR_CREATED',
   'SUBCONTRACTOR_UPDATED',
   'SUBCONTRACTOR_DEACTIVATED',
+  'SIGNER_CREATED',
+  'SIGNER_UPDATED',
+  'SIGNER_DEACTIVATED',
+  'SUPERVISOR_CREATED',
+  'SUPERVISOR_UPDATED',
+  'SUPERVISOR_DEACTIVATED',
+  'INSTALLATION_ORGANIZATION_CREATED',
+  'INSTALLATION_ORGANIZATION_UPDATED',
+  'INSTALLATION_ORGANIZATION_DEACTIVATED',
   'CALENDAR_DAY_CREATED',
   'CALENDAR_DAY_UPDATED',
   'CALENDAR_DAY_DELETED',
@@ -182,6 +204,16 @@ export const AUDIT_ACTIONS = [
   'SUBCONTRACT_CANCELLED',
   'SUBCONTRACT_RESTORED',
   'SUBCONTRACT_DELETED',
+  'INSTALLATION_CREATED',
+  'INSTALLATION_UPDATED',
+  'INSTALLATION_CANCELLED',
+  'INSTALLATION_RESTORED',
+  'INSTALLATION_DELETED',
+  'TIE_IN_CREATED',
+  'TIE_IN_UPDATED',
+  'TIE_IN_CANCELLED',
+  'TIE_IN_RESTORED',
+  'TIE_IN_DELETED',
   'ACCESS_DENIED',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

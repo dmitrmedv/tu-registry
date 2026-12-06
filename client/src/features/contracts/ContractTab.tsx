@@ -30,6 +30,7 @@ import {
   IconLink,
   LoadFailed,
   Spinner,
+  ShortText,
 } from '@/shared/ui';
 import { openContractFile } from './openContractFile';
 import { useCancelContract, useContracts, useDeleteContract } from './queries';
@@ -178,7 +179,9 @@ export function ContractTab({ app }: { app: ApplicationDto }) {
             <DataList labels="fixed">
               <DataRow label="Договір">{titleOf(main)}</DataRow>
               <DataRow label="Замовник">{main.customer}</DataRow>
-              <DataRow label="Адреса">{main.address}</DataRow>
+              <DataRow label="Адреса">
+                <ShortText text={main.address} />
+              </DataRow>
               <DataRow label="Дата укладання">
                 {main.signedDate && formatCalendarDate(main.signedDate)}
               </DataRow>

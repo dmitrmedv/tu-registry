@@ -4,7 +4,7 @@ import { http as mock, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { makeApplication, makeContract, makeProcessing } from '@/test/fixtures';
 import { renderApp } from '@/test/renderApp';
-import { departmentsList, makeUser, server, signedInAs } from '@/test/server';
+import { makeUser, server, signedInAs } from '@/test/server';
 
 const owner = makeUser({ id: 'owner000000000000000001', role: 'USER' });
 const APP = makeApplication();
@@ -126,7 +126,7 @@ describe('additional agreement in the contract tab (2026-11-27)', () => {
     );
   });
 
-  it('signs for the operator as the contract’s department says; changed here for this one only', async () => {
+  it('signs for the operator as the department’s register says; changed here for this one only', async () => {
     const created: { signer?: unknown }[] = [];
     const signer = {
       person: 'технічного директора Ладиги Максима Валентиновича',
@@ -136,17 +136,43 @@ describe('additional agreement in the contract tab (2026-11-27)', () => {
       city: 'м. Одеса',
     };
     stubCard(created);
+    const queried: (string | null)[] = [];
+    const other = { ...signer, name: 'О.О. Іваненко', basis: 'наказу № 1' };
+    const register = (id: string, fields: typeof signer, defaultFor: string[]) => ({
+      id,
+      department: CONTRACT.department,
+      ...fields,
+      documents: ['AGREEMENT'],
+      defaultFor,
+      isActive: true,
+    });
     server.use(
-      mock.get('*/api/v1/departments', () =>
-        HttpResponse.json(departmentsList({ [CONTRACT.department]: { signer } })),
-      ),
+      mock.get('*/api/v1/signers', ({ request }) => {
+        queried.push(new URL(request.url).searchParams.get('document'));
+        return HttpResponse.json([
+          register('5a0000000000000000000001', other, []),
+          register('5a0000000000000000000002', signer, ['AGREEMENT']),
+        ]);
+      }),
     );
     const { user } = renderApp(`/applications/${APP.id}?tab=contract`);
     await user.click(await screen.findByRole('button', { name: 'Додати додаткову угоду' }));
     await chooseKind(user, /^Звичайна/);
     const form = within(await screen.findByRole('dialog', { name: 'Нова додаткова угода' }));
     expect(form.getByRole('group', { name: 'Підписант виконавця' })).toBeVisible();
+    expect(queried).toContain('AGREEMENT');
     expect(form.getByLabelText('Що діє на підставі')).toHaveValue(signer.basis);
+    expect(form.getByLabelText('Підписант з реєстру')).toHaveValue('5a0000000000000000000002');
+    // Another of the register fills the fields; then the default again.
+    await user.selectOptions(
+      form.getByLabelText('Підписант з реєстру'),
+      '5a0000000000000000000001',
+    );
+    expect(form.getByLabelText('Що діє на підставі')).toHaveValue('наказу № 1');
+    await user.selectOptions(
+      form.getByLabelText('Підписант з реєстру'),
+      '5a0000000000000000000002',
+    );
     await user.clear(form.getByLabelText('Що діє на підставі'));
     await user.type(form.getByLabelText('Що діє на підставі'), 'наказу № 5');
     await user.click(form.getByRole('button', { name: 'Додати' }));

@@ -13,7 +13,14 @@ import {
   CONNECTION_TYPE_LABELS,
   GAS_PRESSURE_LABELS,
 } from '@/shared/lib/labels';
-import { ChoiceField, LoadFailed, SelectField, Spinner, TextField } from '@/shared/ui';
+import {
+  ChoiceField,
+  LoadFailed,
+  SelectField,
+  Spinner,
+  TextAreaField,
+  TextField,
+} from '@/shared/ui';
 import type { FormInput } from './technicalConditionsForm';
 import { useDayOff } from '@/features/calendar';
 
@@ -88,8 +95,9 @@ export function CustomerFields() {
         error={errors.customer?.message}
         {...register('customer')}
       />
-      <TextField
+      <TextAreaField
         label="Адреса за ТУ"
+        rows={2}
         autoComplete="off"
         hint="Із заяви: населений пункт і адреса"
         error={errors.address?.message}

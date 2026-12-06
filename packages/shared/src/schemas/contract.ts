@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { departmentField } from '../departments';
 import type { ConnectionType } from '../enums';
 import type { ScanDto } from '../scan';
+import { oneLine } from './application';
+import { TU_ADDRESS_MAX } from './technicalConditions';
 
 /**
  * «Договір» (agreed 2026-11-20): the connection contract made after the technical conditions.
@@ -12,7 +14,8 @@ import type { ScanDto } from '../scan';
  */
 export const CONTRACT_NUMBER_MAX = 50;
 export const CONTRACT_CUSTOMER_MAX = 300;
-export const CONTRACT_ADDRESS_MAX = 600;
+/** The TU's address is the contract's by default: the same limit (2026-12-05). */
+export const CONTRACT_ADDRESS_MAX = TU_ADDRESS_MAX;
 export const CONTRACT_REPRESENTATIVE_MAX = 300;
 export const CONTRACT_COMMENT_MAX = 2000;
 
@@ -71,7 +74,7 @@ export const saveContractSchema = z
     contractDate: z.iso.date('Вкажіть дату договору'),
     department: departmentField,
     customer: requiredText('замовник', CONTRACT_CUSTOMER_MAX),
-    address: requiredText('адреса обʼєкта', CONTRACT_ADDRESS_MAX),
+    address: requiredText('адреса обʼєкта', CONTRACT_ADDRESS_MAX).transform(oneLine),
     signedDate: z
       .preprocess(emptyToNull, z.iso.date('Вкажіть коректну дату').nullable())
       .default(null),

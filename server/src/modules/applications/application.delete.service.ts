@@ -22,14 +22,17 @@ import { TechnicalConditions } from '../technicalConditions/technicalConditions.
 import { deleteScanFile, deleteStoredFile } from '../scans/scan.storage';
 import type { Actor } from './application.access';
 import { loadApplication, versionConflict } from './application.edit.service';
+import { Installation } from '../installations/installation.model';
 import { Subcontract } from '../subcontracts/subcontract.model';
+import { TieIn } from '../tieIns/tieIn.model';
+import { TIE_IN_FILE_FIELDS, tieInFiles } from '../tieIns/tieIn.service';
 import { SUBCONTRACT_FILE_FIELDS, subcontractFiles } from '../subcontracts/subcontract.service';
 import { Application } from './application.model';
 import { ApplicationChange } from './applicationChange.model';
 
 /**
  * Admin only (enforced by the route). Removes the application with its change history and
- * its responses, technical conditions, payments, contracts, projects, estimates, invoices, bills and subcontracts (with every file they ever had); the
+ * its responses, technical conditions, payments, contracts, projects, estimates, invoices, bills, subcontracts, installations and tie-ins (with every file they ever had); the
  * number becomes free for manual entry (the automatic counter never goes back). The audit
  * entry keeps the number and date only — customer data does not belong in the audit log.
  */
@@ -57,6 +60,7 @@ export async function deleteApplication(
   const invoices = await Invoice.find(byApplication).select('scan basis').lean();
   const bills = await Bill.find(byApplication).select('lines').lean<BillRecord[]>();
   const subcontracts = await Subcontract.find(byApplication).select(SUBCONTRACT_FILE_FIELDS).lean();
+  const tieIns = await TieIn.find(byApplication).select(TIE_IN_FILE_FIELDS).lean();
   const files = [...(current.scan ? [current.scan.fileId] : []), ...documentFileIds(documents)];
 
   await inTransaction(async (session) => {
@@ -76,6 +80,8 @@ export async function deleteApplication(
     await Bill.deleteMany({ applicationId: current._id }, { session });
     await Agreement.deleteMany({ applicationId: current._id }, { session });
     await Subcontract.deleteMany({ applicationId: current._id }, { session });
+    await Installation.deleteMany({ applicationId: current._id }, { session });
+    await TieIn.deleteMany({ applicationId: current._id }, { session });
     await recordAudit(
       {
         action: 'APPLICATION_DELETED',
@@ -102,6 +108,7 @@ export async function deleteApplication(
       ...invoiceFiles(invoices),
       ...billFiles(bills),
       ...subcontractFiles(subcontracts),
+      ...tieInFiles(tieIns),
     ].map(({ fileId, type }) => deleteStoredFile(fileId, type)),
   ]);
 }

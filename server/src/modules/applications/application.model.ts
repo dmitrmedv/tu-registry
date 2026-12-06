@@ -1,5 +1,6 @@
 import {
   ACCOUNT_NUMBER_MAX,
+  ADDRESS_MAX,
   APPLICATION_STATUSES,
   AREA_TYPES,
   GASIFICATION_TYPES,
@@ -83,7 +84,7 @@ const applicationSchema = new Schema(
     // Required for new records; older ones got it from their address via `npm run db:migrate`
     // where the address started with it ("м. Київ, ...") and stay without it otherwise.
     settlement: { type: String, trim: true, maxlength: SETTLEMENT_MAX },
-    objectAddress: { type: String, required: true, trim: true, maxlength: 500 },
+    objectAddress: { type: String, required: true, trim: true, maxlength: ADDRESS_MAX },
     // Required for new records (Zod); older ones got it from their settlement via
     // `npm run db:migrate` where the settlement made it clear.
     areaType: { type: String, enum: AREA_TYPES },

@@ -29,7 +29,11 @@ function DocumentEntry({
           {/* A standard connection's bill is named by its contract (2026-11-29). */}
           {document.kind === 'BILL' && document.number.startsWith('договору')
             ? `Рахунок до ${document.number}`
-            : `${HISTORY_DOCUMENT_LABELS[document.kind]} № ${document.number}`}{' '}
+            : // «Монтаж (СВП)»: an installation is named by its organization (2026-12-02).
+              // «Врізка (СВП)» too (2026-12-06).
+              document.kind === 'INSTALLATION' || document.kind === 'TIE_IN'
+              ? `${HISTORY_DOCUMENT_LABELS[document.kind]} (${document.number})`
+              : `${HISTORY_DOCUMENT_LABELS[document.kind]} № ${document.number}`}{' '}
           — {DOCUMENT_CHANGE_ACTION_LABELS[entry.action]}
         </strong>
         <time dateTime={entry.changedAt}>{formatDateTime(entry.changedAt)}</time>

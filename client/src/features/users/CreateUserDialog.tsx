@@ -6,7 +6,12 @@ import { toApiError } from '@/shared/api/apiError';
 import { Alert, Button, CheckboxField, Dialog, SelectField, TextField } from '@/shared/ui';
 import { useCreateUser } from './queries';
 import { useDepartments } from '@/features/departments';
-import { DEPARTMENT_HINT, MANAGE_REGISTRATION_HINT, ROLE_OPTIONS } from './roleOptions';
+import {
+  DEPARTMENT_HINT,
+  MANAGE_REGISTRATION_HINT,
+  MANAGE_SIGNERS_HINT,
+  ROLE_OPTIONS,
+} from './roleOptions';
 import styles from './users.module.scss';
 import { notifyError } from '@/shared/lib/notify';
 
@@ -38,6 +43,7 @@ export function CreateUserDialog({ open, onClose, onCreated }: Props) {
       department: '' as FormInput['department'],
       role: 'USER',
       canManageRegistration: false,
+      canManageSigners: false,
     },
   });
 
@@ -95,6 +101,11 @@ export function CreateUserDialog({ open, onClose, onCreated }: Props) {
           label="Уповноважений користувач"
           hint={MANAGE_REGISTRATION_HINT}
           {...register('canManageRegistration')}
+        />
+        <CheckboxField
+          label="Змінює підписантів Генпідрядника"
+          hint={MANAGE_SIGNERS_HINT}
+          {...register('canManageSigners')}
         />
         <Alert variant="info">
           Тимчасовий пароль буде згенеровано автоматично й показано один раз після створення.

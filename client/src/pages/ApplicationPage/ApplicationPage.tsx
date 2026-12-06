@@ -45,6 +45,7 @@ import {
   LoadFailed,
   Spinner,
   Tabs,
+  ShortText,
 } from '@/shared/ui';
 import pageStyles from '../page.module.scss';
 import { notifyError, notifySuccess } from '@/shared/lib/notify';
@@ -153,7 +154,10 @@ export function ApplicationPage() {
             {/* No stage badge (agreed 2026-11-17): the timeline and the tabs show it. */}
             {app.status === 'ANNULLED' && <Badge tone="danger">Анульовано</Badge>}
           </div>
-          <p className={styles.strong}>{fullAddress(app.settlement, app.objectAddress)}</p>
+          {/* A long address (2026-12-05): shortened with «…», all of it on hover. */}
+          <p className={styles.strong}>
+            <ShortText text={fullAddress(app.settlement, app.objectAddress)} />
+          </p>
           <p className={styles.strong}>{app.customer}</p>
         </div>
         {/* Right of the number, level with it: the department and the kind of object. */}

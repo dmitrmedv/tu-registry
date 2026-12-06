@@ -5,8 +5,6 @@ import type { z } from 'zod';
 import { toApiError } from '@/shared/api/apiError';
 import { Alert, Button, Dialog, TextField } from '@/shared/ui';
 import { useCreateDepartment, useUpdateDepartment } from './queries';
-import { SignerFields } from './SignerFields';
-import { signerInput } from './signerInput';
 import styles from './departments.module.scss';
 import { notifyError } from '@/shared/lib/notify';
 
@@ -39,8 +37,6 @@ export function DepartmentDialog({ department, suggestedCode, onClose, onSaved }
     defaultValues: {
       name: department?.name ?? '',
       code: String(department?.code ?? suggestedCode),
-      signer: signerInput(department?.signer),
-      subcontractSigner: signerInput(department?.subcontractSigner),
     },
   });
   const code = Number(watch('code'));
@@ -94,28 +90,6 @@ export function DepartmentDialog({ department, suggestedCode, onClose, onSaved }
           error={errors.code?.message}
           {...register('code')}
         />
-        {/* Copied into each new additional agreement of its contracts (2026-11-27). */}
-        <fieldset className={styles.signer}>
-          <legend>Підписант додаткових угод</legend>
-          <p className={styles.signerNote}>
-            Підставляється в кожну нову додаткову угоду договорів управління. Уже внесені угоди
-            зберігають підписанта, з яким їх уклали.
-          </p>
-          <SignerFields register={register} errors={errors.signer} />
-        </fieldset>
-        {/* Copied into each new subcontract of the department (2026-12-01). */}
-        <fieldset className={styles.signer}>
-          <legend>Підписант договорів субпідряду</legend>
-          <p className={styles.signerNote}>
-            Підставляється в кожен новий договір субпідряду управління. Уже внесені договори
-            зберігають підписанта, з яким їх уклали.
-          </p>
-          <SignerFields
-            register={register}
-            errors={errors.subcontractSigner}
-            name="subcontractSigner"
-          />
-        </fieldset>
         {department && (
           <Alert variant="info">
             Після зміни коду номери всіх заяв цього управління показуватимуться з новим кодом.

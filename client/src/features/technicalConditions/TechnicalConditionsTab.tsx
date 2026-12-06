@@ -30,6 +30,7 @@ import {
   IconLink,
   LoadFailed,
   Spinner,
+  ShortText,
 } from '@/shared/ui';
 import { technicalConditionsApi } from './api';
 import {
@@ -57,7 +58,9 @@ function TechnicalConditionsView({ tu }: { tu: TechnicalConditionsDto }) {
       <DataRow label="Тип приєднання">{CONNECTION_TYPE_LABELS[tu.connectionType]}</DataRow>
       <DataRow label="Технічні умови">{titleOf(tu)}</DataRow>
       <DataRow label="Замовник за ТУ">{tu.customer}</DataRow>
-      <DataRow label="Адреса за ТУ">{tu.address}</DataRow>
+      <DataRow label="Адреса за ТУ">
+        <ShortText text={tu.address} />
+      </DataRow>
       <DataRow label="Тиск">{tu.gasPressure ? GAS_PRESSURE_LABELS[tu.gasPressure] : '—'}</DataRow>
       <DataRow label="Точка приєднання">
         {tu.connectionPoint ? CONNECTION_POINT_LABELS[tu.connectionPoint] : '—'}

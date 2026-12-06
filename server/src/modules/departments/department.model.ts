@@ -14,9 +14,9 @@ const departmentSchema = new Schema(
     code: { type: Number, required: true, min: 1, max: DEPARTMENT_CODE_MAX },
     // Archived: kept with its users and applications, but nothing new goes into it.
     archived: { type: Boolean, default: false },
-    // Who signs its additional agreements (2026-11-27); none until an admin sets it.
+    // Legacy (2026-11-27 – 2026-12-01): the signers live in the register of signers now;
+    // `db:migrate` moves these there. Kept for that only.
     signer: { type: signerSchema, default: undefined },
-    // Who signs its subcontracts (2026-12-01): a person of its own.
     subcontractSigner: { type: signerSchema, default: undefined },
   },
   { timestamps: true, versionKey: false },

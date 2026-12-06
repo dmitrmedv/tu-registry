@@ -10,7 +10,12 @@ import { auditRouter } from './modules/audit/audit.routes';
 import { calendarRouter } from './modules/calendar/calendar.routes';
 import { departmentRouter } from './modules/departments/department.routes';
 import { engineerRouter } from './modules/engineers/engineer.routes';
+import { signerRouter } from './modules/signers/signer.routes';
 import { subcontractorRouter } from './modules/subcontractors/subcontractor.routes';
+import {
+  installationOrganizationRouter,
+  supervisorRouter,
+} from './modules/supervisors/supervisor.routes';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { preferenceRouter } from './modules/preferences/userPreference.routes';
 import { userRouter } from './modules/users/user.routes';
@@ -43,6 +48,9 @@ export function createApp() {
   app.use('/api/v1/departments', departmentRouter);
   app.use('/api/v1/engineers', engineerRouter);
   app.use('/api/v1/subcontractors', subcontractorRouter);
+  app.use('/api/v1/signers', signerRouter);
+  app.use('/api/v1/supervisors', supervisorRouter);
+  app.use('/api/v1/installation-organizations', installationOrganizationRouter);
   app.use('/api/v1/calendar', calendarRouter);
   app.use('/api/v1/me/preferences', preferenceRouter);
 

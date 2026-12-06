@@ -22,6 +22,8 @@ const userSchema = new Schema(
     role: { type: String, enum: ROLES, default: 'USER', required: true },
     // "Authorized" user: manual registration and changing date/number of own applications.
     canManageRegistration: { type: Boolean, default: false },
+    // Changes the general contractor's signers of their own department (2026-12-01).
+    canManageSigners: { type: Boolean, default: false },
     // Users are never deleted (applications reference them), only deactivated.
     isActive: { type: Boolean, default: true },
     mustChangePassword: { type: Boolean, default: true },

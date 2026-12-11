@@ -12,7 +12,7 @@ import {
 
 const PDF = Buffer.from('%PDF-1.4\n% E2E response\n%%EOF\n');
 
-test('responses: added with a scan, another to its right, cancelled, deleted; the journal links back', async ({
+test('responses: added with a scan and a status, another paged to, cancelled, deleted; the journal links back', async ({
   page,
   context,
 }) => {
@@ -47,7 +47,7 @@ test('responses: added with a scan, another to its right, cancelled, deleted; th
     'true',
   );
   const section = page.getByRole('tabpanel', { name: 'Відповідь' });
-  const item = section.getByRole('article', { name: /^Відповідь № 125\/01-15/ });
+  const item = section.getByRole('region', { name: /^Відповідь № 125\/01-15/ });
   await expect(item.getByTitle(engineerName)).toBeVisible();
   await expect(item).toContainText(`Дата реєстрації${kyivTodayText()}`);
   // The scan opens in a new tab (the headless shell turns it into a download, a real Chrome
@@ -70,32 +70,49 @@ test('responses: added with a scan, another to its right, cancelled, deleted; th
   expect(head).toBe('%PDF-');
   await pdfTab.close();
 
-  // Another response with ＋: in its own frame, to the right of the first.
-  await section.getByRole('button', { name: 'Додати відповідь' }).click();
+  // Its status is added from its own part (2026-12-11): nothing in the rows until then.
+  const status = section.getByRole('region', { name: /^Статус відповіді/ });
+  await status.getByRole('button', { name: 'Додати статус відповіді' }).click();
+  const statusDialog = page.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
+  await statusDialog
+    .getByLabel('Отримано особисто')
+    .fill(kyivTodayText().split('.').reverse().join('-'));
+  await statusDialog.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(page.getByText('Статус відповіді № 125/01-15 збережено')).toBeVisible();
+  await expect(status).toContainText(`Отримано особисто${kyivTodayText()}`);
+  await expect(status.getByRole('button', { name: 'Змінити статус' })).toBeVisible();
+
+  // Another response with ＋ in the header: shown in place of the first, paged with ‹ ›.
+  await page.getByRole('button', { name: 'Додати відповідь' }).click();
   const next = page.getByRole('dialog', { name: 'Нова відповідь' });
   await next.getByLabel('Номер вихідного').fill('140/01-15');
   await next.getByLabel('Інженер').selectOption({ label: engineerName });
   await next.getByRole('button', { name: 'Додати' }).click();
   await expect(page.getByText('Відповідь № 140/01-15 додано')).toBeVisible();
-  const second = section.getByRole('article', { name: /^Відповідь № 140\/01-15/ });
+  const second = section.getByRole('region', { name: /^Відповідь № 140\/01-15/ });
   await expect(second).toBeVisible();
-  await expect(section.getByRole('button', { name: 'Документи надійшли' })).toHaveCount(0);
-  const [left, right] = [await item.boundingBox(), await second.boundingBox()];
+  await expect(item).toHaveCount(0);
+  await expect(page.getByText('2 з 2')).toBeVisible();
+  await expect(status.getByRole('button', { name: 'Додати статус відповіді' })).toBeVisible();
+  // Its parts side by side.
+  const [left, right] = [await second.boundingBox(), await status.boundingBox()];
   expect(right!.x).toBeGreaterThan(left!.x + left!.width - 1);
   expect(Math.abs(right!.y - left!.y)).toBeLessThan(1);
 
+  await page.getByRole('button', { name: 'Попередня відповідь' }).click();
   await item.getByRole('button', { name: 'Скасувати' }).click();
   const cancel = page.getByRole('dialog', { name: 'Скасувати відповідь № 125/01-15?' });
   await cancel.getByLabel('Причина скасування').fill('Внесено помилково');
   await cancel.getByRole('button', { name: 'Скасувати документ' }).click();
-  // The cancelled response keeps its frame and place, muted, with the reason.
-  await expect(item).toContainText('Скасовано');
+  // The cancelled response keeps its place, muted, with the reason.
+  await expect(page.getByText('Скасовано', { exact: true })).toBeVisible();
   await expect(item).toContainText('Внесено помилково');
   await item.getByRole('button', { name: 'Відновити' }).click();
-  await expect(item).not.toContainText('Скасовано');
+  await expect(page.getByText('Скасовано', { exact: true })).toHaveCount(0);
   await expect(item.getByRole('button', { name: 'Редагувати' })).toBeVisible();
 
   // An admin deletes the second one for good, after confirming.
+  await page.getByRole('button', { name: 'Наступна відповідь' }).click();
   await second.getByRole('button', { name: 'Видалити' }).click();
   await page
     .getByRole('dialog', { name: 'Видалити відповідь № 140/01-15?' })
@@ -103,7 +120,8 @@ test('responses: added with a scan, another to its right, cancelled, deleted; th
     .click();
   await expect(page.getByText('Відповідь № 140/01-15 видалено')).toBeVisible();
   await expect(second).toHaveCount(0);
-  await expect(section.getByRole('article')).toHaveCount(1);
+  await expect(item).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Наступна відповідь' })).toHaveCount(0);
 
   await page.goto('/audit');
   const link = page

@@ -78,7 +78,7 @@ describe('payment for technical conditions', () => {
     expect(screen.queryByRole('region', { name: 'Оплата за технічні умови' })).toBeNull();
   });
 
-  it('enters the invoice, then the payment with its receipt, in one dialog', async () => {
+  it('enters the invoice, then the payment with its receipt as its own step (decision 90)', async () => {
     const { user, current } = openCard(null);
     const saved: unknown[] = [];
     let receipt: File | null = null;
@@ -89,8 +89,14 @@ describe('payment for technical conditions', () => {
         return withPayment(current, makePayment({ invoiceScan: scan('рахунок.pdf') }));
       }),
       mock.put(PAYMENT, async ({ request }) => {
-        saved.push(await request.json());
-        return withPayment(current, makePayment());
+        const body = (await request.json()) as { paidDate?: string | null };
+        saved.push(body);
+        return withPayment(
+          current,
+          body.paidDate
+            ? makePayment({ paidDate: body.paidDate, paidAmount: 1234.45, version: 2 })
+            : makePayment(),
+        );
       }),
       mock.put(`${PAYMENT}/scans/receipt`, async ({ request }) => {
         receipt = (await request.formData()).get('scan') as File;
@@ -104,38 +110,49 @@ describe('payment for technical conditions', () => {
     await user.clear(within(dialog).getByLabelText('Дата рахунку'));
     await user.type(within(dialog).getByLabelText('Дата рахунку'), '2026-03-23');
     await user.type(within(dialog).getByLabelText('Сума, грн'), '1 234,5');
-    await user.type(within(dialog).getByLabelText('Фактична оплата, грн'), '1234,45');
-    await user.type(within(dialog).getByLabelText('Дата оплати'), '2026-03-24');
+    // The invoice's dialog has no payment: that is a later step.
+    expect(within(dialog).queryByLabelText('Дата оплати')).toBeNull();
     await user.upload(
       within(within(dialog).getByRole('region', { name: 'Скан рахунку' })).getByLabelText(
         'PDF-файл скану',
       ),
       makePdf('рахунок.pdf'),
     );
-    const receiptPanel = within(dialog).getByRole('region', { name: 'Скан квитанції' });
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    expect(await screen.findByText('Рахунок № 125/Б збережено')).toBeVisible();
+    expect(invoiceScan!.name).toBe('рахунок.pdf');
+
+    // The payment from its own block; the act only once it is paid (2026-12-11).
+    let shown = await frame();
+    expect(within(shown).queryByRole('button', { name: 'Внести акт' })).toBeNull();
+    await user.click(await within(shown).findByRole('button', { name: 'Внести оплату' }));
+    const paying = screen.getByRole('dialog', { name: 'Оплата за рахунком № 125/Б' });
+    await user.type(within(paying).getByLabelText('Фактична оплата, грн'), '1234,45');
+    await user.type(within(paying).getByLabelText('Дата оплати'), '2026-03-24');
+    const receiptPanel = within(paying).getByRole('region', { name: 'Скан квитанції' });
     await user.upload(
       within(receiptPanel).getByLabelText('PDF-файл скану'),
       makePdf('квитанція.pdf'),
     );
-    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    await user.click(within(paying).getByRole('button', { name: 'Зберегти' }));
+    expect(await screen.findByText('Оплату за рахунком № 125/Б збережено')).toBeVisible();
 
-    expect(await screen.findByText('Рахунок № 125/Б збережено')).toBeVisible();
+    // The whole payment each time: the step's fields with the rest as they were.
+    const invoice = {
+      invoiceNumber: '125/Б',
+      invoiceDate: '2026-03-23',
+      amount: 1234.5,
+      actTransferMonth: null,
+      // Offered, but kept only with the contract's date.
+      contractNumber: null,
+      contractDate: null,
+    };
     expect(saved).toEqual([
-      {
-        invoiceNumber: '125/Б',
-        invoiceDate: '2026-03-23',
-        amount: 1234.5,
-        paidDate: '2026-03-24',
-        paidAmount: 1234.45,
-        actTransferMonth: null,
-        // Offered, but kept only with the contract's date.
-        contractNumber: null,
-        contractDate: null,
-      },
+      { ...invoice, paidDate: null, paidAmount: null },
+      { ...invoice, version: 1, paidDate: '2026-03-24', paidAmount: 1234.45 },
     ]);
     expect(receipt!.name).toBe('квитанція.pdf');
-    expect(invoiceScan!.name).toBe('рахунок.pdf');
-    const shown = await frame();
+    shown = await frame();
     expect(await within(shown).findByText('№ 125/Б від 23.03.2026')).toBeVisible();
     expect(within(shown).getByText(/^1\s234,50 грн$/)).toBeVisible();
     expect(
@@ -149,14 +166,15 @@ describe('payment for technical conditions', () => {
     expect(within(shown).getByText(/^2\s750,00 грн$/)).toBeVisible();
     expect(within(shown).getByText('листопад 2026')).toBeVisible();
 
-    await user.click(within(shown).getByRole('button', { name: 'Редагувати оплату' }));
+    await user.click(within(shown).getByRole('button', { name: 'Редагувати рахунок' }));
     const dialog = screen.getByRole('dialog', { name: 'Рахунок № 125/Б' });
     const amount = within(dialog).getByLabelText<HTMLInputElement>('Сума, грн');
     await user.clear(amount);
     await user.type(amount, '12500');
     await user.tab();
     expect(amount.value).toMatch(/^12\s500,00$/);
-    expect(within(dialog).getByLabelText(MONTH)).toHaveValue('2026-11');
+    // The act's month is its own step (decision 90).
+    expect(within(dialog).queryByLabelText(MONTH)).toBeNull();
   });
 
   it('checks the form and shows the server’s refusal next to its field', async () => {
@@ -180,28 +198,22 @@ describe('payment for technical conditions', () => {
     await user.click(within(await frame()).getByRole('button', { name: 'Додати рахунок' }));
     const dialog = screen.getByRole('dialog', { name: 'Інформація про рахунок' });
     await user.type(within(dialog).getByLabelText('Сума, грн'), '10,555');
-    setMonth(dialog, '2026-03');
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
-    for (const message of [
-      'Вкажіть номер рахунку',
-      'Не більше двох знаків після коми',
-      'Спершу вкажіть дату оплати',
-    ]) {
+    for (const message of ['Вкажіть номер рахунку', 'Не більше двох знаків після коми']) {
       expect(await within(dialog).findByText(message)).toBeVisible();
     }
 
     await user.type(within(dialog).getByLabelText('№ рахунку'), '125/Б');
     await user.clear(within(dialog).getByLabelText('Сума, грн'));
     await user.type(within(dialog).getByLabelText('Сума, грн'), '100');
-    setMonth(dialog, '');
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
     expect(
       await within(dialog).findByText('Дата рахунку не може бути в майбутньому'),
     ).toBeVisible();
   });
 
-  it('changes the payment with the version seen; the act is added on «Зберегти»', async () => {
+  it('adds the act as its own step, with the version seen; the act on «Зберегти»', async () => {
     const { user, current } = openCard(
       makePayment({ paidDate: '2026-03-24', receiptScan: scan('квитанція.pdf'), version: 2 }),
     );
@@ -220,21 +232,23 @@ describe('payment for technical conditions', () => {
 
     const shown = await frame();
     expect(within(shown).getByText('24.03.2026')).toBeVisible();
-    await user.click(within(shown).getByRole('button', { name: 'Редагувати оплату' }));
-    const dialog = screen.getByRole('dialog', { name: 'Рахунок № 125/Б' });
-    expect(within(dialog).getByLabelText<HTMLInputElement>('Сума, грн').value).toMatch(
-      /^1\s234,50$/,
-    );
-    const receiptPanel = within(dialog).getByRole('region', { name: 'Скан квитанції' });
+    // The payment entered is corrected through its own step.
+    await user.click(within(shown).getByRole('button', { name: 'Змінити оплату' }));
+    const paying = screen.getByRole('dialog', { name: 'Оплата за рахунком № 125/Б' });
+    const receiptPanel = within(paying).getByRole('region', { name: 'Скан квитанції' });
     // Only that it is there: no file name, author or time.
     expect(within(receiptPanel).getByText('Скан додано')).toBeVisible();
-    expect(within(dialog).queryByText('квитанція.pdf')).toBeNull();
+    expect(within(paying).queryByText('квитанція.pdf')).toBeNull();
     expect(within(receiptPanel).queryByRole('button', { name: 'Обрати файл' })).toBeNull();
     // A removal waits in the zone; it can be taken back.
     await user.click(within(receiptPanel).getByRole('button', { name: 'Видалити скан' }));
     expect(within(receiptPanel).getByText('Скан буде видалено після збереження.')).toBeVisible();
     await user.click(within(receiptPanel).getByRole('button', { name: 'Не видаляти' }));
     expect(within(receiptPanel).getByRole('button', { name: 'Переглянути скан' })).toBeVisible();
+    await user.click(within(paying).getByRole('button', { name: 'Закрити' }));
+
+    await user.click(within(shown).getByRole('button', { name: 'Внести акт' }));
+    const dialog = screen.getByRole('dialog', { name: 'Акт до рахунку № 125/Б' });
     setMonth(dialog, '2026-03');
     const actPanel = within(dialog).getByRole('region', { name: 'Скан акта' });
     await user.upload(within(actPanel).getByLabelText('PDF-файл скану'), makePdf('акт.pdf'));
@@ -243,7 +257,7 @@ describe('payment for technical conditions', () => {
     expect(act).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
-    expect(await screen.findByText('Рахунок № 125/Б збережено')).toBeVisible();
+    expect(await screen.findByText('Акт до рахунку № 125/Б збережено')).toBeVisible();
     expect(saved).toEqual([
       {
         version: 2,
@@ -321,7 +335,7 @@ describe('payment for technical conditions', () => {
 
   it('asks for the contract number once its date is given', async () => {
     const { user } = openCard(makePayment());
-    await user.click(within(await frame()).getByRole('button', { name: 'Редагувати оплату' }));
+    await user.click(within(await frame()).getByRole('button', { name: 'Редагувати рахунок' }));
     const dialog = screen.getByRole('dialog', { name: 'Рахунок № 125/Б' });
     await user.clear(await within(dialog).findByDisplayValue('7'));
     await user.type(within(dialog).getByLabelText('Дата договору'), '2026-03-23');
@@ -355,7 +369,7 @@ describe('payment for technical conditions', () => {
   it('gives a user no delete button', async () => {
     openCard(makePayment());
     const shown = await frame();
-    expect(within(shown).getByRole('button', { name: 'Редагувати оплату' })).toBeVisible();
+    expect(within(shown).getByRole('button', { name: 'Редагувати рахунок' })).toBeVisible();
     expect(within(shown).queryByRole('button', { name: 'Видалити оплату' })).toBeNull();
   });
 });

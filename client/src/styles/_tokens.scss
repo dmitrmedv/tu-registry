@@ -1,17 +1,18 @@
 // Design tokens. Components use only these variables, never raw values.
 :root {
-  color-scheme: light dark;
+  // Light only, as in the mock-up (2026-12-09): the dark theme is gone.
+  color-scheme: light;
 
-  --color-bg: #f4f5f7;
+  --color-bg: #edf0f9;
   --color-surface: #ffffff;
   --color-surface-muted: #f8f9fa;
   --color-surface-hover: #eef0f3;
-  --color-text: #1b1f24;
-  --color-text-muted: #59626e;
+  --color-text: #06064b;
+  --color-text-muted: #43438f;
   --color-border: #dfe2e7;
   --color-border-strong: #c3c8d0;
-  --color-primary: #1f5fbf;
-  --color-primary-hover: #194e9e;
+  --color-primary: #255ff7;
+  --color-primary-hover: #1b4fd6;
   --color-on-primary: #ffffff;
   --color-danger: #b42318;
   --color-danger-hover: #93190f;
@@ -33,7 +34,7 @@
   --radius-md: 6px;
   --radius-lg: 10px;
 
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Roboto', system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --text-sm: 0.875rem;
   --text-md: 1rem;
@@ -42,37 +43,16 @@
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.06);
   --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.18);
-  --focus-ring: 0 0 0 3px rgb(31 95 191 / 0.35);
-}
 
-@mixin dark-tokens {
-  --color-bg: #121417;
-  --color-surface: #1b1e23;
-  --color-surface-muted: #20242a;
-  --color-surface-hover: #262a31;
-  --color-text: #e6e8eb;
-  --color-text-muted: #a0a7b1;
-  --color-border: #30353c;
-  --color-border-strong: #454b54;
-  --color-primary: #6b9be6;
-  --color-primary-hover: #87afec;
-  --color-on-primary: #0e1520;
-  --color-danger: #f0776c;
-  --color-danger-hover: #f49890;
-  --color-success: #5cc283;
-  --color-warning: #e0b04f;
-  --color-info-bg: #1a2638;
-  --color-success-bg: #172a1f;
-  --color-warning-bg: #2d2516;
-  --color-danger-bg: #351c1a;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    @include dark-tokens;
-  }
-}
-
-:root[data-theme='dark'] {
-  @include dark-tokens;
+  // The mock-up (Figma «fullHD», 2026-12-10): its colours, Material 3 elevation, its fonts.
+  --color-sheet: #ffffff;
+  // Solid, not the mock-up's 50%: 4.9:1 on white, readable as text (WCAG AA, 2026-12-10).
+  --color-text-faint: #6b6ba8;
+  --color-divider: rgb(67 67 143 / 0.5);
+  --radius-card: 8px;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+  // Two families (agreed 2026-12-10): Roboto for all text, Roboto Mono for the tabs.
+  --font-heading: var(--font-sans);
+  --font-tab: 'Roboto Mono', var(--font-mono);
+  --focus-ring: 0 0 0 3px rgb(37 95 247 / 0.35);
 }

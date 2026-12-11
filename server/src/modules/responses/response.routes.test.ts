@@ -9,6 +9,7 @@ import {
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
+import { ApplicationChange } from '../applications/applicationChange.model';
 import { AuditLog } from '../audit/auditLog.model';
 import { Engineer } from '../engineers/engineer.model';
 import { ApplicationResponse } from './response.model';
@@ -78,6 +79,9 @@ describe('responses to an application', () => {
       responseDate: '2026-11-06',
       engineer: { id: engineerId, fullName: 'Бойко Андрій' },
       documentsReceivedAt: null,
+      emailSentAt: null,
+      emailSentTo: null,
+      handedOverAt: null,
       workingDays: 4, // 03–06.11; the registration day is not counted
       scan: null,
       previousScans: [],
@@ -215,6 +219,67 @@ describe('responses to an application', () => {
     expect(
       (await ApplicationResponse.findById(response.id).lean())!.documentsReceivedAt,
     ).toBeUndefined();
+  });
+
+  it('marks how the customer got it: by email, then in person (2026-12-11)', async () => {
+    const { body: response } = await add();
+
+    // Only to an address the application has; not before the response nor in the future.
+    const stranger = await patch(response.id, {
+      version: 1,
+      emailSentAt: '2026-11-10',
+      emailSentTo: 'someone@else.ua',
+    });
+    expect(stranger.body.error.details.fieldErrors.emailSentTo).toEqual([
+      'Цієї адреси немає в заяві',
+    ]);
+    const early = await patch(response.id, {
+      version: 1,
+      emailSentAt: '2026-11-05',
+      emailSentTo: 'office@example.ua',
+    });
+    expect(early.body.error.details.fieldErrors.emailSentAt).toEqual([
+      'Відповідь не можна надіслати раніше її дати',
+    ]);
+    const future = await patch(response.id, { version: 1, handedOverAt: '2026-11-21' });
+    expect(future.body.error.details.fieldErrors.handedOverAt).toEqual([
+      'Дата отримання не може бути в майбутньому',
+    ]);
+
+    const sent = await patch(response.id, {
+      version: 1,
+      emailSentAt: '2026-11-10',
+      emailSentTo: 'Office@Example.ua',
+    });
+    expect(sent.status).toBe(200);
+    expect(sent.body).toMatchObject({
+      emailSentAt: '2026-11-10',
+      emailSentTo: 'office@example.ua',
+      handedOverAt: null,
+    });
+    // Then collected in person: both marks stay.
+    const handed = await patch(response.id, { version: 2, handedOverAt: '2026-11-13' });
+    expect(handed.body).toMatchObject({ emailSentAt: '2026-11-10', handedOverAt: '2026-11-13' });
+
+    // In the history with the address; in the audit without it.
+    const history = await ApplicationChange.find({ action: 'UPDATED', 'document.kind': 'RESPONSE' })
+      .sort({ _id: 1 })
+      .lean();
+    expect(history[0]!.changes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: 'emailSentAt', newValue: '2026-11-10' }),
+        expect.objectContaining({ field: 'emailSentTo', newValue: 'office@example.ua' }),
+      ]),
+    );
+    const audit = await AuditLog.findOne({ action: 'RESPONSE_UPDATED' }).sort({ _id: 1 }).lean();
+    expect(JSON.stringify(audit!.details)).not.toContain('office@example.ua');
+
+    // A mark entered by mistake is cleared; the address goes with its date.
+    const cleared = await patch(response.id, { version: 3, emailSentAt: null });
+    expect(cleared.body).toMatchObject({ emailSentAt: null, emailSentTo: null });
+    const stored = (await ApplicationResponse.findById(response.id).lean())!;
+    expect(stored.emailSentTo).toBeUndefined();
+    expect(stored.handedOverAt).toBeDefined();
   });
 
   it('cancels with a reason instead of deleting; only an admin restores', async () => {

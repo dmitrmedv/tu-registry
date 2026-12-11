@@ -7,8 +7,10 @@ import {
   OBJECT_CATEGORIES,
   OBJECT_CATEGORY_OTHER_MAX,
   OBJECT_TYPES,
+  RESPONSIBILITY_FIELDS,
+  RESPONSIBLE_PARTIES,
 } from '@tu-registry/shared';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId } from 'react';
 import { useFormContext } from 'react-hook-form';
 import {
   accountNumberLabel,
@@ -16,40 +18,31 @@ import {
   GASIFICATION_TYPE_LABELS,
   OBJECT_CATEGORY_LABELS,
   OBJECT_TYPE_LABELS,
+  RESPONSIBILITY_FIELD_LABELS,
+  RESPONSIBLE_PARTY_LABELS,
 } from '@/shared/lib/labels';
-import { ChoiceField, SelectField, TextAreaField, TextField } from '@/shared/ui';
+import { ChoiceField, TextAreaField, TextField } from '@/shared/ui';
 import styles from './ApplicationForm.module.scss';
 import { ExtraContacts } from './ExtraContacts';
+import { PhoneField } from './PhoneField';
 
-const OBJECT_TYPE_OPTIONS = OBJECT_TYPES.map((type) => ({
-  value: type,
-  label: OBJECT_TYPE_LABELS[type],
-}));
-const AREA_TYPE_OPTIONS = AREA_TYPES.map((area) => ({
-  value: area,
-  label: AREA_TYPE_LABELS[area],
-}));
-const GASIFICATION_TYPE_OPTIONS = GASIFICATION_TYPES.map((type) => ({
-  value: type,
-  label: GASIFICATION_TYPE_LABELS[type],
-}));
-// A list now (mock-up of 2026-11-28); nothing chosen until someone picks.
-const OBJECT_CATEGORY_OPTIONS = [
-  { value: '', label: 'Оберіть категорію' },
-  ...OBJECT_CATEGORIES.map((category) => ({
-    value: category,
-    label: OBJECT_CATEGORY_LABELS[category],
-  })),
-];
+const options = <T extends string>(values: readonly T[], labels: Record<T, string>) =>
+  values.map((value) => ({ value, label: labels[value] }));
+
+const OBJECT_TYPE_OPTIONS = options(OBJECT_TYPES, OBJECT_TYPE_LABELS);
+const AREA_TYPE_OPTIONS = options(AREA_TYPES, AREA_TYPE_LABELS);
+const GASIFICATION_TYPE_OPTIONS = options(GASIFICATION_TYPES, GASIFICATION_TYPE_LABELS);
+const PARTY_OPTIONS = options(RESPONSIBLE_PARTIES, RESPONSIBLE_PARTY_LABELS);
 
 /**
- * The application's own data, shared by the new and the edit form, laid out after the mock-up
- * of 2026-11-28: the customer; the department and the address (no separate settlement any
- * more); the kind of application and object; the comment, folded. Reads the surrounding form
- * through FormProvider; both forms' values include these fields.
+ * The application's own data, shared by the new and the edit form, as two cards (mock-up of
+ * 2026-12-11): the customer, the contacts, the department, the category and the address; the
+ * kind of application and object and who does each part of the connection. The form adds its
+ * registration card as the third. Reads the surrounding form through FormProvider; both forms'
+ * values include these fields.
  */
 type Props = {
-  /** The department's list, for those who choose it: beside the address. */
+  /** The department's list, for those who choose it: over the category and the address. */
   department?: ReactNode;
 };
 
@@ -57,37 +50,32 @@ export function ApplicationContentFields({ department }: Props) {
   const {
     register,
     watch,
-    getValues,
     formState: { errors },
   } = useFormContext<CreateApplicationInput>();
-  const category = watch('objectCategory');
   const objectType = watch('objectType');
   // The account / contract number belongs to a reconstruction only (agreed 2026-11-18).
   const reconstruction = watch('gasificationType') === 'RECONSTRUCTION';
-  // Folded unless there is a comment already (a draft, an edit).
-  const [commentOpen, setCommentOpen] = useState(() => Boolean(getValues('comment')));
 
   return (
     <>
-      <fieldset className={styles.section}>
-        <legend className="visually-hidden">Замовник</legend>
+      <fieldset className={`${styles.section} ${styles.customerCard}`}>
+        <legend className="visually-hidden">Замовник і обʼєкт</legend>
+        <TextField
+          label="Замовник"
+          aria-required
+          error={errors.customer?.message}
+          {...register('customer')}
+        />
+        <TextField
+          label="Представник замовника"
+          error={errors.customerRepresentative?.message}
+          {...register('customerRepresentative')}
+        />
+        {/* The phone and the email side by side; ＋ adds the other one under each (2026-12-11). */}
         <div className={styles.grid}>
-          <TextField
-            label="Замовник"
-            aria-required
-            error={errors.customer?.message}
-            {...register('customer')}
-          />
-          <TextField
-            label="Представник замовника"
-            error={errors.customerRepresentative?.message}
-            {...register('customerRepresentative')}
-          />
-          {/* The main phone and email, the others under them (2026-11-26). */}
           <div className={styles.contacts}>
-            <TextField
+            <PhoneField
               label="Телефон"
-              type="tel"
               autoComplete="off"
               aria-required
               error={errors.phone?.message}
@@ -106,103 +94,135 @@ export function ApplicationContentFields({ department }: Props) {
             <ExtraContacts name="extraEmails" label="Email" type="email" />
           </div>
         </div>
+        {department}
+        <CategoryField />
+        {/* An address may run past 500 characters (2026-12-05): a box of three lines and more. */}
+        <TextAreaField
+          className={styles.address}
+          label="Адреса"
+          rows={3}
+          aria-required
+          error={errors.objectAddress?.message}
+          {...register('objectAddress')}
+        />
       </fieldset>
 
-      <fieldset className={styles.section}>
-        <legend className="visually-hidden">Адреса</legend>
-        <div className={department ? styles.location : undefined}>
-          {department}
-          {/* An address may run past 500 characters (2026-12-05): a box of two lines and more. */}
-          <TextAreaField
-            label="Адреса"
-            rows={2}
+      <fieldset className={`${styles.section} ${styles.objectCard}`}>
+        <legend className="visually-hidden">Вид заяви й хто виконує</legend>
+        <div className={styles.choices}>
+          <ChoiceField
+            legend="Тип заяви"
             aria-required
-            error={errors.objectAddress?.message}
-            {...register('objectAddress')}
+            options={GASIFICATION_TYPE_OPTIONS}
+            error={errors.gasificationType?.message}
+            {...register('gasificationType')}
           />
+          <ChoiceField
+            legend="Місцевість"
+            aria-required
+            options={AREA_TYPE_OPTIONS}
+            error={errors.areaType?.message}
+            {...register('areaType')}
+          />
+          <ChoiceField
+            legend="Тип обʼєкта"
+            aria-required
+            options={OBJECT_TYPE_OPTIONS}
+            error={errors.objectType?.message}
+            {...register('objectType')}
+          />
+          {reconstruction && (
+            // Optional; its name follows the object type chosen above it.
+            <TextField
+              label={accountNumberLabel(objectType)}
+              autoComplete="off"
+              maxLength={ACCOUNT_NUMBER_MAX}
+              error={errors.accountNumber?.message}
+              {...register('accountNumber')}
+            />
+          )}
+          {RESPONSIBILITY_FIELDS.map((field) => (
+            <ChoiceField
+              key={field}
+              legend={RESPONSIBILITY_FIELD_LABELS[field]}
+              aria-required
+              options={PARTY_OPTIONS}
+              error={errors[field]?.message}
+              {...register(field)}
+            />
+          ))}
         </div>
       </fieldset>
-
-      <fieldset className={styles.section}>
-        <legend className="visually-hidden">Обʼєкт</legend>
-        <div className={styles.grid}>
-          <div className={styles.choices}>
-            <ChoiceField
-              legend="Тип заяви"
-              aria-required
-              options={GASIFICATION_TYPE_OPTIONS}
-              error={errors.gasificationType?.message}
-              {...register('gasificationType')}
-            />
-            <ChoiceField
-              legend="Місцевість"
-              aria-required
-              options={AREA_TYPE_OPTIONS}
-              error={errors.areaType?.message}
-              {...register('areaType')}
-            />
-            <ChoiceField
-              legend="Тип обʼєкта"
-              aria-required
-              options={OBJECT_TYPE_OPTIONS}
-              error={errors.objectType?.message}
-              {...register('objectType')}
-            />
-            {reconstruction && (
-              // Optional; its name follows the object type chosen above it.
-              <TextField
-                label={accountNumberLabel(objectType)}
-                autoComplete="off"
-                maxLength={ACCOUNT_NUMBER_MAX}
-                error={errors.accountNumber?.message}
-                {...register('accountNumber')}
-              />
-            )}
-          </div>
-          <div className={styles.category}>
-            <SelectField
-              label="Категорія обʼєкта"
-              aria-required
-              options={OBJECT_CATEGORY_OPTIONS}
-              error={errors.objectCategory?.message}
-              {...register('objectCategory')}
-            />
-            {category === 'OTHER' && (
-              <TextField
-                label="Уточніть категорію"
-                maxLength={OBJECT_CATEGORY_OTHER_MAX}
-                placeholder="Наприклад: котельня"
-                error={errors.objectCategoryOther?.message}
-                {...register('objectCategoryOther')}
-              />
-            )}
-          </div>
-        </div>
-      </fieldset>
-
-      {/* The comment folds away: ▼ open, ▶ folded. */}
-      <section className={styles.section}>
-        <button
-          type="button"
-          className={styles.fold}
-          aria-expanded={commentOpen}
-          aria-controls="application-comment"
-          onClick={() => setCommentOpen((open) => !open)}
-        >
-          Коментар <span aria-hidden="true">{commentOpen ? '▼' : '▶'}</span>
-        </button>
-        {commentOpen && (
-          <div id="application-comment">
-            <TextAreaField
-              className={styles.comment}
-              label="Коментар"
-              maxLength={COMMENT_MAX}
-              error={errors.comment?.message}
-              {...register('comment')}
-            />
-          </div>
-        )}
-      </section>
     </>
+  );
+}
+
+/**
+ * The category's list; for «Інше» the same box holds «Інше», a thin line and the field for the
+ * kind of object (2026-12-11).
+ */
+function CategoryField() {
+  const {
+    register,
+    watch,
+    formState: { errors },
+  } = useFormContext<CreateApplicationInput>();
+  const id = useId();
+  const other = watch('objectCategory') === 'OTHER';
+  const error =
+    errors.objectCategory?.message ?? (other ? errors.objectCategoryOther?.message : undefined);
+  return (
+    <div className={styles.category}>
+      <label htmlFor={id}>Категорія обʼєкта</label>
+      <div className={styles.categoryBox} data-other={other || undefined}>
+        <select
+          id={id}
+          aria-required
+          aria-invalid={errors.objectCategory ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          {...register('objectCategory')}
+        >
+          <option value="">Оберіть категорію</option>
+          {OBJECT_CATEGORIES.map((category) => (
+            <option key={category} value={category}>
+              {OBJECT_CATEGORY_LABELS[category]}
+            </option>
+          ))}
+        </select>
+        {other && (
+          <input
+            aria-label="Уточніть категорію"
+            autoComplete="off"
+            maxLength={OBJECT_CATEGORY_OTHER_MAX}
+            placeholder="Вид обʼєкта, наприклад котельня"
+            aria-invalid={errors.objectCategoryOther ? true : undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
+            {...register('objectCategoryOther')}
+          />
+        )}
+      </div>
+      {error && (
+        <p id={`${id}-error`} className={styles.fieldError}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The comment, in the registration card beside the scan (2026-12-11). */
+export function CommentField() {
+  const {
+    register,
+    formState: { errors },
+  } = useFormContext<CreateApplicationInput>();
+  return (
+    <TextAreaField
+      className={styles.comment}
+      label="Коментар"
+      maxLength={COMMENT_MAX}
+      error={errors.comment?.message}
+      {...register('comment')}
+    />
   );
 }

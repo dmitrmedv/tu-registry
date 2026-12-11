@@ -17,12 +17,18 @@ export function DataList({ children, labels = 'auto' }: Props) {
   return <dl className={clsx(styles.list, labels === 'fixed' && styles.fixed)}>{children}</dl>;
 }
 
-/** One row; an empty value shows as a dash. */
+/**
+ * One row. A row with nothing entered is not shown at all (2026-12-11; it was a dash before):
+ * `null`, `undefined`, `false` or an empty string.
+ */
 export function DataRow({ label, children }: { label: string; children?: ReactNode }) {
+  if (children === null || children === undefined || children === false || children === '') {
+    return null;
+  }
   return (
     <div className={styles.row}>
       <dt>{label}</dt>
-      <dd>{children === null || children === undefined || children === '' ? '—' : children}</dd>
+      <dd>{children}</dd>
     </div>
   );
 }

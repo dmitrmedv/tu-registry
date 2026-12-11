@@ -2,6 +2,7 @@ import { type CreateApplicationInput, EXTRA_CONTACTS_MAX } from '@tu-registry/sh
 import { useFormContext } from 'react-hook-form';
 import { Button, IconButton, TextField } from '@/shared/ui';
 import styles from './ApplicationForm.module.scss';
+import { PhoneField } from './PhoneField';
 
 type Props = {
   name: 'extraPhones' | 'extraEmails';
@@ -12,8 +13,10 @@ type Props = {
 };
 
 /**
- * The other phones or emails of the customer (2026-11-26), under the main one: ＋ adds a row,
- * × removes it. An empty row is not sent (the schema drops it).
+ * The other phone or email of the customer, under the main one: ＋ in the main field's end adds
+ * the row, × removes it. One of each since 2026-12-11 (up to 5 before): older records keep theirs,
+ * shown with × each, and the server takes a changed list back with one at most. An empty row is
+ * not sent (the schema drops it).
  */
 export function ExtraContacts({ name, label, type, hint }: Props) {
   const {
@@ -25,6 +28,8 @@ export function ExtraContacts({ name, label, type, hint }: Props) {
   const values = watch(name) ?? [];
   const fieldErrors = errors[name];
   const set = (next: string[]) => setValue(name, next, { shouldDirty: true });
+  // Phones with the same mask as the main one (2026-12-10).
+  const Field = type === 'tel' ? PhoneField : TextField;
 
   return (
     <>
@@ -32,7 +37,7 @@ export function ExtraContacts({ name, label, type, hint }: Props) {
         const number = index + 2;
         return (
           <div key={index} className={styles.extraContact}>
-            <TextField
+            <Field
               label={`${label} ${number}`}
               type={type}
               autoComplete="off"

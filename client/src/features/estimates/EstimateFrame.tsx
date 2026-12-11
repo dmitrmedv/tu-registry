@@ -165,13 +165,13 @@ export function EstimateFrame({ app, project }: { app: ApplicationDto; project: 
           )}
           <DataList labels="fixed">
             <DataRow label="Дата перевірки">
-              {shown.checkDate ? formatCalendarDate(shown.checkDate) : '—'}
+              {shown.checkDate && formatCalendarDate(shown.checkDate)}
             </DataRow>
             <DataRow label="Сума кошторису">
-              {shown.amount === null ? '—' : formatHryvnias(shown.amount)}
+              {shown.amount !== null && formatHryvnias(shown.amount)}
             </DataRow>
             <DataRow label="Сума по кошторису (субпідряд)">
-              {shown.subcontractAmount === null ? '—' : formatHryvnias(shown.subcontractAmount)}
+              {shown.subcontractAmount !== null && formatHryvnias(shown.subcontractAmount)}
             </DataRow>
             <DataRow label="Внесено">{formatDateTime(shown.createdAt)}</DataRow>
             {shown.superseded && (

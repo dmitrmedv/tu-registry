@@ -16,6 +16,10 @@ type Props<Id extends string> = {
   panelClassName?: string;
   /** E.g. sticky, so that the tabs stay in view while the page scrolls. */
   listClassName?: string;
+  /** After the last tab, outside the tab list (e.g. «Додати модуль»). */
+  after?: ReactNode;
+  /** A strip between the tabs and the panel, on its right (e.g. the shown document's paging). */
+  toolbar?: ReactNode;
 };
 
 /**
@@ -30,6 +34,8 @@ export function Tabs<Id extends string>({
   children,
   panelClassName,
   listClassName,
+  after,
+  toolbar,
 }: Props<Id>) {
   const baseId = useId();
   const listRef = useRef<HTMLDivElement>(null);
@@ -53,32 +59,36 @@ export function Tabs<Id extends string>({
 
   return (
     <div className={styles.tabs}>
-      <div
-        ref={listRef}
-        role="tablist"
-        aria-label={label}
-        className={clsx(styles.list, listClassName)}
-        onKeyDown={onKeyDown}
-      >
-        {tabs.map((tab) => {
-          const isSelected = tab.id === selected;
-          return (
-            <button
-              key={tab.id}
-              id={tabId(tab.id)}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              aria-controls={panelId}
-              tabIndex={isSelected ? 0 : -1}
-              className={clsx(styles.tab, isSelected && styles.selected)}
-              onClick={() => onSelect(tab.id)}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      <div className={clsx(styles.bar, listClassName)}>
+        <div
+          ref={listRef}
+          role="tablist"
+          aria-label={label}
+          className={styles.list}
+          onKeyDown={onKeyDown}
+        >
+          {tabs.map((tab) => {
+            const isSelected = tab.id === selected;
+            return (
+              <button
+                key={tab.id}
+                id={tabId(tab.id)}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                aria-controls={panelId}
+                tabIndex={isSelected ? 0 : -1}
+                className={clsx(styles.tab, isSelected && styles.selected)}
+                onClick={() => onSelect(tab.id)}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+        {after}
       </div>
+      {toolbar && <div className={styles.toolbar}>{toolbar}</div>}
       <div
         id={panelId}
         role="tabpanel"

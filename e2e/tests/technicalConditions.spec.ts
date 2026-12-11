@@ -75,7 +75,7 @@ test('technical conditions after a response: one valid set, replaced only after 
   // The customer and address of the conditions: from the application unless changed.
   await expect(first).toContainText('Адреса за ТУм. Київ, вул. Тестова, 1');
   // One valid set: no second «Додати ТУ» until this one is cancelled; no module left to add.
-  await expect(section.getByRole('button', { name: 'Додати ТУ' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Додати ТУ' })).toHaveCount(0);
   // Both modules with documents are there and cannot be added again; «Договір», «Проєкт», «Рахунок», «Договір субпідряду», «Монтаж» and «Врізка» are still empty.
   await page.getByRole('button', { name: 'Додати модуль' }).click();
   const modules = page.getByRole('dialog', { name: 'Додати модуль' }).getByRole('list');
@@ -104,14 +104,14 @@ test('technical conditions after a response: one valid set, replaced only after 
   );
   await expect.poll(stage).toBe('IN_PROGRESS');
 
-  await addTu('0033/ТУ', '13', () => section.getByRole('button', { name: 'Додати ТУ' }).click());
+  await addTu('0033/ТУ', '13', () => page.getByRole('button', { name: 'Додати ТУ' }).click());
   await expect(section.getByRole('region', { name: /^Технічні умови № 0033\/ТУ/ })).toBeVisible();
   // The cancelled set is a page back in the same frame.
-  await section.getByRole('button', { name: 'Попередні ТУ' }).click();
+  await page.getByRole('button', { name: 'Попередні ТУ' }).click();
   await expect(section.getByRole('region', { name: /^Технічні умови № 0032\/ТУ/ })).toContainText(
     'Скасовано',
   );
-  await section.getByRole('button', { name: 'Наступні ТУ' }).click();
+  await page.getByRole('button', { name: 'Наступні ТУ' }).click();
 
   // Saved conditions are edited on their own page; the scan is sent only with «Зберегти».
   await section.getByRole('link', { name: 'Редагувати' }).click();

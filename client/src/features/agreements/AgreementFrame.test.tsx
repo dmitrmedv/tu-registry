@@ -260,7 +260,8 @@ describe('additional agreement in the contract tab (2026-11-27)', () => {
     const frame = await screen.findByRole('region', { name: 'Додаткова угода № 3' });
     expect(frame).toHaveTextContent(/№ 3 від 25\.03\.2026/);
     expect(frame).toHaveTextContent(/554\s533,23\sгрн/);
-    expect(within(frame).getByText('Строк приєднання').parentElement).toHaveTextContent('—');
+    // No term yet — no row (2026-12-11).
+    expect(within(frame).queryByText('Строк приєднання')).toBeNull();
 
     await user.click(within(frame).getByRole('button', { name: 'Додати додаткову угоду' }));
     await chooseKind(user, /^Звичайна/);

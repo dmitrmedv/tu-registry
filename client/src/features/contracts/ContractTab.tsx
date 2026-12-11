@@ -5,7 +5,6 @@ import {
   kyivCalendarDate,
   standardTerm,
 } from '@tu-registry/shared';
-import clsx from 'clsx';
 import { useState } from 'react';
 import { AgreementFrame } from '@/features/agreements';
 import { standardPaymentOf, useBills } from '@/features/bills';
@@ -16,6 +15,7 @@ import {
   CancellationNote,
   DocumentFrame,
   documentStyles as styles,
+  PagedDocument,
 } from '@/features/documents';
 import { toApiError } from '@/shared/api/apiError';
 import { formatCalendarDate } from '@/shared/lib/format';
@@ -121,9 +121,22 @@ export function ContractTab({ app }: { app: ApplicationDto }) {
   return (
     <>
       {main ? (
-        <div className={clsx(styles.split, styles.splitFill)}>
+        <PagedDocument
+          title={`Договір ${titleOf(main)}`}
+          badge={main.cancellation && <Badge tone="danger">Анульовано</Badge>}
+          pager={{
+            position,
+            count: list.length,
+            onMove: (index) => setShownId(list[index]!.id),
+            previous: 'Попередній договір',
+            next: 'Наступний договір',
+          }}
+          add={addLink}
+          split
+        >
           <DocumentFrame
             title="Договір"
+            hideTitle
             label={`Договір № ${main.contractNumber}`}
             cancelled={Boolean(main.cancellation)}
             footer={
@@ -147,35 +160,11 @@ export function ContractTab({ app }: { app: ApplicationDto }) {
                   )}
                 </div>
                 <div className={styles.frameFooterEnd}>
-                  {list.length > 1 && (
-                    <div className={styles.frameActions}>
-                      <IconButton
-                        icon="chevronLeft"
-                        label="Попередній договір"
-                        disabled={position === 0}
-                        onClick={() => setShownId(list[position - 1]!.id)}
-                      />
-                      <IconButton
-                        icon="chevronRight"
-                        label="Наступний договір"
-                        disabled={position === list.length - 1}
-                        onClick={() => setShownId(list[position + 1]!.id)}
-                      />
-                    </div>
-                  )}
-                  <div className={styles.frameActions}>
-                    {addLink}
-                    {changeActions(main)}
-                  </div>
+                  <div className={styles.frameActions}>{changeActions(main)}</div>
                 </div>
               </>
             }
           >
-            {main.cancellation && (
-              <span className={styles.frameBadge}>
-                <Badge tone="danger">Анульовано</Badge>
-              </span>
-            )}
             <DataList labels="fixed">
               <DataRow label="Договір">{titleOf(main)}</DataRow>
               <DataRow label="Замовник">{main.customer}</DataRow>
@@ -207,7 +196,7 @@ export function ContractTab({ app }: { app: ApplicationDto }) {
             its cost is the calculation's, paid by its bill (2026-12-01).
           */}
           {main.connectionType !== 'STANDARD' && <AgreementFrame app={app} contract={main} />}
-        </div>
+        </PagedDocument>
       ) : (
         <p className={styles.muted}>Договорів ще немає.</p>
       )}

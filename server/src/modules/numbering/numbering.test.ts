@@ -26,6 +26,10 @@ const input = {
   objectAddress: 'вул. Прикладна, 1',
   objectType: 'DOMESTIC' as const,
   objectCategory: 'RESIDENTIAL_HOUSE' as const,
+  projectDeveloper: 'CUSTOMER' as const,
+  connectionContractor: 'GRM_OPERATOR' as const,
+  meterInstaller: 'GRM_OPERATOR' as const,
+  equipmentSupplier: 'CUSTOMER' as const,
 };
 
 const register = () => createApplication(input, 'ODESA', actor, {});

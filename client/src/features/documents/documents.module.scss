@@ -31,53 +31,77 @@
 }
 
 // The current scan in an edit dialog: its name, then «Переглянути» and «Видалити».
-// The valid document of a tab (technical conditions), inset from the tab's edge like «Заява».
+// The valid document of a tab (technical conditions): on the card itself, like «Заява».
 .current {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4) var(--space-4) 0;
 }
 
-// Documents side by side, each in its frame: three in a row on a wide screen, the fourth on a
-// new row (agreed 2026-11-17); two, then one, on narrower ones. The gap between frames equals
-// the tab's padding.
+// One card for every module (2026-12-10): the documents sit on the tab's white card like
+// «Заява», with no frames of their own, parted by rounded upright lines like the columns of the
+// card's title. $col-gap: the room on each side of a line.
+$col-gap: var(--space-6);
+
+@mixin divider-before {
+  @include tear-line;
+}
+
+// Documents side by side (responses): three in a row on a wide screen, the fourth on a new row
+// (agreed 2026-11-17); two, then one, on narrower ones. A line before each but a row's first.
 .frames {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: var(--space-8) 0;
 
   @include up(md) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > :not(:nth-child(2n + 1))::before {
+      @include divider-before;
+    }
   }
 
   @include up(xl) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    > :not(:nth-child(2n + 1))::before {
+      content: none;
+    }
+
+    > :not(:nth-child(3n + 1))::before {
+      @include divider-before;
+    }
   }
 }
 
-// The frame's content on top, its actions in the bottom right corner; frames of one row are
-// equally tall, so their buttons line up.
+// The document's content on top, its actions in the bottom right corner; documents of one row
+// are equally tall, so their buttons line up.
 .frame {
+  --frame-end: 0px;
   position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 20px 20px var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+
+  @include up(md) {
+    --frame-end: #{$col-gap};
+    padding: 0 $col-gap;
+  }
 }
 
-// A cancelled response (agreed 2026-11-17): a red frame, «Скасовано» in its top right corner,
+// A cancelled document (agreed 2026-11-17): «Скасовано» in its top right corner, its title red,
 // who cancelled it, when and why in red under the data.
-.frameCancelled {
-  border-color: var(--color-danger);
+.frameCancelled .frameTitle {
+  // Clear of the badge in the corner.
+  padding-right: 7rem;
+  color: var(--color-danger);
 }
 
 .frameBadge {
   position: absolute;
-  top: var(--space-3);
-  right: var(--space-3);
+  top: 0;
+  right: var(--frame-end, 0px);
 }
 
 .frameBody {
@@ -136,64 +160,64 @@
   overflow-wrap: anywhere;
 }
 
-// Parts of a tab side by side in titled frames (the «ТУ» tab: the conditions and their
-// payment, agreed 2026-11-19); one under the other on narrower screens.
+// Parts of a tab side by side (the «ТУ» tab: the conditions and their payment, agreed
+// 2026-11-19), parted by a line (2026-12-10); one under the other on narrower screens.
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-6) var(--space-4);
-
-  padding: var(--space-2) var(--space-2);
+  gap: var(--space-8) 0;
 
   @include up(lg) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    grid-template-columns: none;
+
+    > * {
+      --frame-end: #{$col-gap};
+      padding: 0 $col-gap;
+    }
+
+    > :first-child {
+      padding-left: 0;
+    }
+
+    > :last-child {
+      --frame-end: 0px;
+      padding-right: 0;
+    }
+
+    > * + *::before {
+      @include divider-before;
+    }
   }
 }
 
-// Frames as tall as the tab (the «Договір» tab, agreed 2026-11-20): the tab is 520px on a
-// wide screen, and the grid's rows stretch the frames.
+// Parts as tall as the tab (the «Договір» tab, agreed 2026-11-20): the grid's row stretches
+// them, so their actions sit at the tab's bottom like those of «Заява».
 .splitFill {
   @include up(lg) {
+    flex: 1;
     box-sizing: border-box;
     min-height: 100%;
   }
 }
 
+// A document of a tab: its title, the content, the actions in the bottom right corner. Alone in
+// its tab it fills it, as «Заява» does.
 .titledFrame {
   position: relative;
   display: flex;
+  flex: 1;
   flex-direction: column;
+  gap: var(--space-4);
   min-width: 0;
-  padding: var(--space-6) 20px var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
 }
 
-// A cancelled document in a titled frame: a red border, «Анульовано» on its top border
-// at the right, like the title on the left.
-.titledFrame.frameCancelled {
-  border-color: var(--color-danger);
-}
-
-// «Скасовано», «Перераховано»: on the top border of a titled frame.
-.titledFrame .frameBadge {
-  top: 0;
-  right: var(--space-4);
-  transform: translateY(-50%);
-}
-
-// The title sits on the top border, like a fieldset's legend.
 .frameTitle {
-  position: absolute;
-  top: 0;
-  left: var(--space-4);
-  max-width: calc(100% - 2 * var(--space-4));
   margin: 0;
-  padding: 0 var(--space-2);
-  transform: translateY(-50%);
-  background: var(--color-surface);
+  color: var(--color-text);
   font-size: var(--text-md);
-  font-weight: 600;
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
@@ -215,4 +239,130 @@
   gap: var(--space-2);
   min-height: 160px;
   text-align: center;
+}
+
+// A later event of a document (decision 90): the action in the row until it happens, then the
+// value with a small ✏️ beside it.
+.eventAction {
+  margin: -4px 0;
+  padding-inline: var(--space-2);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.eventValue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+
+  // Smaller than the frame's buttons: it belongs to the value (beats IconButton's own size).
+  .eventEdit {
+    width: 26px;
+    height: 26px;
+    margin: -4px 0;
+  }
+}
+
+// A later event's dialog: its date, then what comes with it (a scan).
+.eventForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+// One document of several at a time (the «Відповідь» tab, 2026-12-11): a header with the
+// document's name on the left and what concerns them all — ‹ 2 з 3 › and ＋ — on the right,
+// then the document's parts, each with its own actions at its bottom.
+.paged {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  // As between a frame's title and its rows: the text starts where it does on every tab.
+  gap: var(--space-4);
+  min-height: 100%;
+}
+
+.pagedHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  // A title's line, as on other tabs, even with nothing in it but the buttons.
+  min-height: 20px;
+}
+
+// The title as on other tabs («Технічні умови»): same size, weight and line, so switching tabs
+// moves no text (2026-12-11).
+.pagedTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+
+  > * {
+    margin-block: -4px;
+  }
+}
+
+// The buttons hang in the title's line and do not make it taller.
+.pagedControls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+
+  @include up(md) {
+    height: 20px;
+  }
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+// Helpers, not the tab's main actions (2026-12-11): 24 px, smaller than a part's buttons.
+// The app's blue on a see-through blue (2026-12-11): plain to see, yet lighter than the parts'
+// framed buttons; deeper on hover. An end of the list: grey, without the tint.
+.pagedControls :is(button, a) {
+  width: 24px;
+  height: 24px;
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+  color: var(--color-primary);
+  font-size: 1rem;
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-primary) 18%, transparent);
+    color: var(--color-primary-hover);
+  }
+
+  &:disabled {
+    background: transparent;
+    color: var(--color-text-muted);
+    opacity: 0.4;
+  }
+}
+
+.pagerCount {
+  min-width: 5ch;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.pagedSingle {
+  display: flex;
+  flex-direction: column;
+}
+
+.pagedBody {
+  @include up(lg) {
+    flex: 1;
+  }
 }

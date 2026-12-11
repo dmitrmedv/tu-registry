@@ -239,7 +239,7 @@ export function AgreementFrame({ app, contract }: { app: ApplicationDto; contrac
         {shown.kind === 'TRIPARTITE' && (
           <>
             <DataRow label="Вид">Тристороння</DataRow>
-            <DataRow label="Платник">{shown.payer ?? '—'}</DataRow>
+            <DataRow label="Платник">{shown.payer}</DataRow>
           </>
         )}
         <DataRow label="Вартість приєднання">{formatHryvnias(shown.amount)}</DataRow>
@@ -250,9 +250,9 @@ export function AgreementFrame({ app, contract }: { app: ApplicationDto; contrac
           </DataRow>
         )}
         <DataRow label="Строк приєднання">
-          {shown.term ? `до ${formatCalendarDate(shown.term)}` : '—'}
+          {shown.term && `до ${formatCalendarDate(shown.term)}`}
         </DataRow>
-        <DataRow label="Підписант виконавця">{shown.signer.name ?? '—'}</DataRow>
+        <DataRow label="Підписант виконавця">{shown.signer.name}</DataRow>
         {shown.customerParty && <DataRow label="Замовник в особі">{shown.customerParty}</DataRow>}
         {shown.customerDetails && (
           <DataRow label="Реквізити замовника">

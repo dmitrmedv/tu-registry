@@ -26,6 +26,22 @@ export const OBJECT_CATEGORIES = [
 ] as const;
 export type ObjectCategory = (typeof OBJECT_CATEGORIES)[number];
 
+/**
+ * Who takes on a part of the connection (2026-12-11): the customer or the gas distribution
+ * system operator. Asked for four parts, see `RESPONSIBILITY_FIELDS`.
+ */
+export const RESPONSIBLE_PARTIES = ['CUSTOMER', 'GRM_OPERATOR'] as const;
+export type ResponsibleParty = (typeof RESPONSIBLE_PARTIES)[number];
+
+/** The parts of the connection whose doer the application names (2026-12-11). */
+export const RESPONSIBILITY_FIELDS = [
+  'projectDeveloper',
+  'connectionContractor',
+  'meterInstaller',
+  'equipmentSupplier',
+] as const;
+export type ResponsibilityField = (typeof RESPONSIBILITY_FIELDS)[number];
+
 export const REGISTRATION_MODES = ['AUTO', 'MANUAL'] as const;
 export type RegistrationMode = (typeof REGISTRATION_MODES)[number];
 

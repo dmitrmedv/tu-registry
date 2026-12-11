@@ -81,26 +81,26 @@ describe('technical conditions in the application card', () => {
       expect(valid).toHaveTextContent(row);
     }
     expect(valid).not.toHaveTextContent('робоч');
-    expect(within(valid).getByRole('button', { name: 'Наступні ТУ' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Наступні ТУ' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Додати ТУ' })).toBeNull();
 
     // The same frame, paged back to the cancelled set (2026-11-20).
-    await user.click(within(valid).getByRole('button', { name: 'Попередні ТУ' }));
+    await user.click(screen.getByRole('button', { name: 'Попередні ТУ' }));
     const old = await validSet();
     expect(old).toHaveAccessibleName('Технічні умови № 0031/ТУ від 20.03.2026');
-    expect(old).toHaveTextContent('Скасовано');
+    expect(screen.getByText('Скасовано')).toBeVisible();
     expect(old).toHaveTextContent('Помилка в розрахунку');
-    expect(within(old).getByRole('button', { name: 'Попередні ТУ' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Попередні ТУ' })).toBeDisabled();
     expect(within(old).queryByRole('link', { name: 'Редагувати' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Додати ТУ' })).toBeNull();
   });
 
   it('offers a new set in the tab once the valid one is cancelled', async () => {
     openCard([cancelled()]);
-    const shown = await validSet();
-    expect(shown).toHaveTextContent('Скасовано');
-    expect(within(shown).queryByRole('button', { name: 'Попередні ТУ' })).toBeNull();
-    expect(within(shown).getByRole('button', { name: 'Додати ТУ' })).toBeVisible();
+    expect(await validSet()).toBeVisible();
+    expect(screen.getByText('Скасовано')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Попередні ТУ' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Додати ТУ' })).toBeVisible();
   });
 
   it('adds technical conditions with a scan, the gas flow written with a comma', async () => {
@@ -119,7 +119,7 @@ describe('technical conditions in the application card', () => {
       }),
     );
 
-    await user.click(await within(await section()).findByRole('button', { name: 'Додати ТУ' }));
+    await user.click(await screen.findByRole('button', { name: 'Додати ТУ' }));
     const dialog = screen.getByRole('dialog', { name: 'Нові технічні умови' });
     await user.type(within(dialog).getByLabelText('Реєстраційний номер ТУ'), '0032/ТУ');
     // Filled in from the application; the conditions may name the customer otherwise.
@@ -182,7 +182,7 @@ describe('technical conditions in the application card', () => {
     );
   });
 
-  it('takes a reconstruction without gas flow, pressure or point; shows them as «—»', async () => {
+  it('takes a reconstruction without gas flow, pressure or point; shows no such rows', async () => {
     const saved = makeTechnicalConditions({
       connectionType: 'RECONSTRUCTION',
       gasFlow: null,
@@ -217,8 +217,10 @@ describe('technical conditions in the application card', () => {
       connectionPoint: null,
     });
     const set = await validSet();
-    expect(set).toHaveTextContent('Тиск—');
-    expect(set).toHaveTextContent('Витрати газу—');
+    // Nothing entered — no row (2026-12-11).
+    expect(set).not.toHaveTextContent('Тиск');
+    expect(set).not.toHaveTextContent('Витрати газу');
+    expect(set).not.toHaveTextContent('Точка приєднання');
   });
 
   it('edits on its own page only what changed, then returns to the tab', async () => {

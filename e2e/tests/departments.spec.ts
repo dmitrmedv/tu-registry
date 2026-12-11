@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN } from '../support/accounts';
-import { apiLogin, chooseSetting, createApplication, uniqueName } from '../support/api';
+import {
+  apiLogin,
+  chooseResponsibleParties,
+  chooseSetting,
+  createApplication,
+  uniqueName,
+} from '../support/api';
 
 test('a user sees and numbers only their department; the admin sees all', async ({
   page,
@@ -32,18 +38,19 @@ test('a user sees and numbers only their department; the admin sees all', async 
 
   const reniCustomer = uniqueName('ТОВ Рені');
   await reniPage.goto('/applications/new');
-  await reniPage.getByLabel('Замовник', { exact: true }).fill(reniCustomer);
-  await reniPage.getByLabel('Телефон').fill('067 123 45 67');
+  await reniPage.getByRole('textbox', { name: /^Замовник( \*)?$/ }).fill(reniCustomer);
+  await reniPage.getByLabel('Телефон', { exact: true }).fill('067 123 45 67');
   await reniPage.getByLabel('Адреса', { exact: true }).fill('м. Рені, вул. Дунайська, 1');
   await reniPage.getByRole('radio', { name: 'Нова газифікація' }).check();
   await reniPage.getByRole('radio', { name: 'Міська' }).check();
   await reniPage.getByRole('radio', { name: 'Побутовий', exact: true }).check();
   await reniPage.getByLabel('Категорія обʼєкта').selectOption({ label: 'Квартира' });
+  await chooseResponsibleParties(reniPage);
   await reniPage.getByRole('button', { name: 'Внести заяву' }).click();
   await expect(reniPage.getByText('Заяву зареєстровано:')).toContainText(/\d+т\/\d{2}-11 /);
 
   // The user's registry: their department only, no department filter.
-  await reniPage.getByRole('link', { name: 'Головна' }).click();
+  await reniPage.getByRole('link', { name: 'На головну' }).click();
   const reniTable = reniPage.getByRole('table', { name: 'Реєстр заяв' });
   await expect(reniTable.getByRole('cell', { name: reniCustomer })).toBeVisible();
   await expect(reniTable.getByRole('cell', { name: odesaCustomer })).toHaveCount(0);
@@ -69,13 +76,14 @@ test('an admin registers an application into a chosen department', async ({ page
   await page.getByLabel('Управління', { exact: true }).selectOption({ label: 'Ренійське' });
   await expect(page.getByText(/за номером \d+т\/\d{2}-11 від/)).toBeVisible(); // the next number
   const customer = uniqueName('ТОВ Рені від адміністратора');
-  await page.getByLabel('Замовник', { exact: true }).fill(customer);
-  await page.getByLabel('Телефон').fill('067 123 45 67');
+  await page.getByRole('textbox', { name: /^Замовник( \*)?$/ }).fill(customer);
+  await page.getByLabel('Телефон', { exact: true }).fill('067 123 45 67');
   await page.getByLabel('Адреса', { exact: true }).fill('м. Рені, вул. Дунайська, 2');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
   await page.getByRole('radio', { name: 'Побутовий', exact: true }).check();
   await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Квартира' });
+  await chooseResponsibleParties(page);
   await page.getByRole('button', { name: 'Внести заяву' }).click();
 
   await expect(page.getByText('Заяву зареєстровано:')).toContainText(/\d+т\/\d{2}-11 /);
@@ -100,13 +108,16 @@ test('an admin adds a department, registers into it, re-codes and archives it', 
   // Register into it: the number carries its code.
   await page.goto('/applications/new');
   await page.getByLabel('Управління').selectOption({ label: name });
-  await page.getByLabel('Замовник', { exact: true }).fill(uniqueName('ТОВ Нове управління'));
-  await page.getByLabel('Телефон').fill('067 123 45 67');
+  await page
+    .getByRole('textbox', { name: /^Замовник( \*)?$/ })
+    .fill(uniqueName('ТОВ Нове управління'));
+  await page.getByLabel('Телефон', { exact: true }).fill('067 123 45 67');
   await page.getByLabel('Адреса', { exact: true }).fill('м. Одеса, вул. Нова, 1');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
   await page.getByRole('radio', { name: 'Побутовий', exact: true }).check();
   await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Квартира' });
+  await chooseResponsibleParties(page);
   await page.getByRole('button', { name: 'Внести заяву' }).click();
   await expect(page.getByText('Заяву зареєстровано:')).toContainText(`1т/26-${code} `);
 

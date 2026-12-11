@@ -3,7 +3,7 @@ import { Badge, IconButton, Table } from '@/shared/ui';
 import styles from './supervisors.module.scss';
 
 type Props = {
-  /** «СВП — Служба врізок та підключень». */
+  /** «Служба врізок та підключень». */
   caption: string;
   supervisors: SupervisorDto[];
   onEdit: (row: SupervisorDto) => void;

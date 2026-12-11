@@ -17,6 +17,10 @@ export const applicationFields = {
   objectAddress: 'вул. Прикладна, 1',
   objectType: 'DOMESTIC',
   objectCategory: 'RESIDENTIAL_HOUSE',
+  projectDeveloper: 'CUSTOMER',
+  connectionContractor: 'GRM_OPERATOR',
+  meterInstaller: 'GRM_OPERATOR',
+  equipmentSupplier: 'CUSTOMER',
 };
 
 export type ApiSession = Awaited<ReturnType<typeof signedInWithAuth>>;

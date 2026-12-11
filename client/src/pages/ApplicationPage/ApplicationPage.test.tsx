@@ -83,7 +83,19 @@ function openCard(
 }
 
 describe('ApplicationPage', () => {
-  it('names the latest contract in force above the connection (2026-11-26)', async () => {
+  it('shows the inventory number in the title only when given (mock-up of 2026-12-10)', async () => {
+    openCard(owner, makeApplication({ inventoryNumber: '75032' }));
+    const heading = await screen.findByRole('heading', { name: 'Заява 14т/26-8' });
+    expect(heading.closest('header')).toHaveTextContent('інв. №75032');
+  });
+
+  it('shows no inventory column without the number', async () => {
+    openCard();
+    const heading = await screen.findByRole('heading', { name: 'Заява 14т/26-8' });
+    expect(heading.closest('header')).not.toHaveTextContent('інв.');
+  });
+
+  it('names the valid TU, its connection and the latest contract in force (2026-12-10)', async () => {
     openCard(owner, makeApplication(), {
       withDocuments: true,
       contracts: [
@@ -100,10 +112,14 @@ describe('ApplicationPage', () => {
         }),
       ],
     });
-    const contract = await screen.findByText('Договір № 5994 від 10.11.2025');
-    // Above the valid TU's connection, in the same block.
+    // Its number only, as in the mock-up.
+    const contract = await screen.findByText('Договір № 5994');
+    // Then the valid TU with its date, then its connection, in the same block.
+    const tu = await screen.findByText('ТУ № 0032/ТУ від 20.03.2026');
     const connection = await screen.findByText('Нестандартне приєднання');
-    expect(contract.nextElementSibling).toBe(connection);
+    // The TU as the title, then the connection and the contract (2026-12-10).
+    expect(tu.nextElementSibling).toBe(connection);
+    expect(connection.nextElementSibling).toBe(contract);
     expect(screen.queryByText(/Договір № 6001/)).not.toBeInTheDocument();
   });
 
@@ -117,8 +133,19 @@ describe('ApplicationPage', () => {
     );
     expect(screen.getByText('12.03.2026')).toBeInTheDocument();
     expect(screen.getByText('Побутовий')).toBeInTheDocument();
-    expect(screen.getByText('м. Київ')).toBeInTheDocument();
-    expect(screen.getByText('вул. Прикладна, 1')).toBeInTheDocument();
+    // The settlement and the address on one line (mock-up of 2026-12-10).
+    expect(
+      within(screen.getByRole('tabpanel', { name: 'Заява' })).getByText(
+        'м. Київ, вул. Прикладна, 1',
+      ),
+    ).toBeInTheDocument();
+
+    // Who does each part of the connection (2026-12-11), as badges under the registration.
+    const parties = within(screen.getByRole('tabpanel', { name: 'Заява' }));
+    expect(parties.getByText('Розробник проєкту').nextElementSibling).toHaveTextContent('Замовник');
+    expect(parties.getByText('Встановлення ВОГ').nextElementSibling).toHaveTextContent(
+      'Оператор ГРМ',
+    );
 
     // In a dialog, and not loaded until asked for.
     expect(screen.queryByRole('list', { name: 'Історія змін' })).toBeNull();
@@ -229,13 +256,11 @@ describe('ApplicationPage', () => {
     const header = heading.closest('header')!;
     expect(header).toHaveTextContent('ТОВ «Приклад»');
     expect(header).toHaveTextContent('м. Київ, вул. Прикладна, 1');
-    expect(header).toHaveTextContent('Одеське');
-    // Only «Додати модуль» in the title: the application's own actions are in its tab.
-    expect(
-      within(header)
-        .queryAllByRole('button')
-        .map((button) => button.textContent),
-    ).toEqual(['Додати модуль']);
+    // No buttons in the title: «Додати модуль» is the last tab (2026-12-09), the application's
+    // own actions are in its tab.
+    expect(within(header).queryAllByRole('button')).toHaveLength(0);
+    const tabs = screen.getByRole('tablist', { name: 'Модулі заяви' });
+    expect(tabs.nextElementSibling).toBe(screen.getByRole('button', { name: 'Додати модуль' }));
     expect(within(header).queryAllByRole('link')).toHaveLength(0);
     // No «← До реєстру» on the card: the app header leads to the registry.
     expect(screen.queryByRole('link', { name: /До реєстру/ })).toBeNull();
@@ -330,7 +355,7 @@ describe('ApplicationPage', () => {
     const heading = await screen.findByRole('heading', { name: 'Заява 14т/26-8' });
     expect(screen.getByRole('link', { name: 'Редагувати' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Анулювати' })).toBeInTheDocument();
-    expect(heading.closest('header')).toHaveTextContent('Одеське управління');
+    expect(heading.closest('header')).toHaveTextContent('ТОВ «Приклад»');
   });
 
   it("offers no actions on another department's application", async () => {
@@ -426,9 +451,10 @@ describe('ApplicationPage', () => {
       }),
     );
 
+    // In the «Заява» tab only: the title has no category (mock-up of 2026-12-10).
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Заява 14т/26-8' });
     expect(await screen.findByText('Інше: Котельня')).toBeInTheDocument();
-    // The title has it too, as a line starting in lower case.
-    expect(screen.getByText('інше: Котельня')).toBeInTheDocument();
+    expect(heading.closest('header')).not.toHaveTextContent('Котельня');
     // Its own titled block beside the object (mock-up of 2026-11-20).
     expect(screen.getByRole('region', { name: 'Коментар' })).toHaveTextContent(
       'Перший рядок Другий рядок',

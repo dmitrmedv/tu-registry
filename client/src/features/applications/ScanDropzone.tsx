@@ -80,7 +80,12 @@ export function ScanDropzone({
         </p>
         <div className={styles.actions}>
           {file && wordy ? (
-            <Button data-action="remove" disabled={disabled} onClick={() => onChange(null)}>
+            <Button
+              data-action="remove"
+              variant="danger"
+              disabled={disabled}
+              onClick={() => onChange(null)}
+            >
               {texts.remove}
             </Button>
           ) : file ? (
@@ -101,7 +106,12 @@ export function ScanDropzone({
                   onClick={pick}
                 />
                 {wordy ? (
-                  <Button data-action="remove" disabled={disabled} onClick={current.onRemove}>
+                  <Button
+                    data-action="remove"
+                    variant="danger"
+                    disabled={disabled}
+                    onClick={current.onRemove}
+                  >
                     {texts.remove}
                   </Button>
                 ) : (

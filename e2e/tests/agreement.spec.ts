@@ -79,7 +79,8 @@ test('adds an additional agreement to the contract from the calculation; a Word 
 
   const frame = page.getByRole('region', { name: 'Додаткова угода № 1' });
   await expect(frame).toContainText(/Вартість приєднання\s*1\s280,50 грн/);
-  await expect(frame).toContainText(/Строк приєднання\s*—/);
+  // No term yet — no row (2026-12-11).
+  await expect(frame).not.toContainText('Строк приєднання');
 
   // The term is set when editing.
   await frame.getByRole('button', { name: 'Редагувати додаткову угоду' }).click();

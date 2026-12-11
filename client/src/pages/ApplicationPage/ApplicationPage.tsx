@@ -26,14 +26,13 @@ import {
   useModulePresence,
 } from '@/features/cardModules';
 import { useContracts } from '@/features/contracts';
-import { useDepartments } from '@/features/departments';
-import { ScanButton } from '@/features/documents';
+import { ScanButton, TabToolsContext } from '@/features/documents';
 import { ProcessingSection } from '@/features/processing';
 import { useTechnicalConditions } from '@/features/technicalConditions';
 import { toApiError } from '@/shared/api/apiError';
-import { useHeightVariable } from '@/shared/hooks/useHeightVariable';
 import { formatCalendarDate } from '@/shared/lib/format';
-import { CONNECTION_TYPE_TITLES, formatObjectCategory } from '@/shared/lib/labels';
+import { useHeightVariable } from '@/shared/hooks/useHeightVariable';
+import { CONNECTION_TYPE_TITLES } from '@/shared/lib/labels';
 import {
   Badge,
   Button,
@@ -56,9 +55,6 @@ export type ApplicationPageState = { registrySearch?: string } | null;
 
 type TabId = 'application' | CardModuleId;
 
-/** «Житловий будинок» → «житловий будинок», as a line of the title. */
-const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase('uk') + text.slice(1);
-
 /** The tab of a timeline event: the module it belongs to, or the application itself. */
 const tabOfEvent = (event: TimelineEventDto): TabId =>
   CARD_MODULES.find((module) => (module.eventTypes as string[]).includes(event.type))?.id ??
@@ -75,21 +71,21 @@ export function ApplicationPage() {
   const restore = useRestoreApplication(id);
   const presence = useModulePresence(id);
   const modules = useCardModules(id);
-  // The valid TU's connection names the case in the header (mock-up of 2026-11-20).
-  const connection = useTechnicalConditions(id).data?.find(
-    (tu) => !tu.cancellation,
-  )?.connectionType;
-  // Above it, the latest contract in force (2026-11-26): «Договір № 5994 від 10.11.2025».
+  // The valid TU: its number, date and connection name the case in the header.
+  const validTu = useTechnicalConditions(id).data?.find((tu) => !tu.cancellation);
+  const connection = validTu?.connectionType;
+  // Above them, the latest contract in force (2026-11-26): «Договір № 5994».
   const contract = useContracts(id)
     .data?.filter((item) => !item.cancellation)
     .sort((a, b) => a.contractDate.localeCompare(b.contractDate))
     .at(-1);
-  const { nameOf } = useDepartments();
   const headerRef = useHeightVariable<HTMLElement>('--card-header-height');
   const [dialog, setDialog] = useState<
     'annul' | 'restore' | 'delete' | 'history' | 'module' | null
   >(null);
   const [adding, setAdding] = useState<CardModuleId | null>(null);
+  // The strip under the tabs, where a tab puts its paging and ＋ (2026-12-11).
+  const [tabTools, setTabTools] = useState<HTMLDivElement | null>(null);
 
   const registry = { pathname: '/', search: state?.registrySearch ?? '' };
 
@@ -146,40 +142,43 @@ export function ApplicationPage() {
 
   return (
     <section className={pageStyles.wide}>
-      {/* The title stays in view while the card scrolls: which application this is. */}
+      {/* The title stays in view while the card scrolls: which application this is. As in the
+          mock-up (2026-12-09): one sheet, its columns parted by lines. */}
       <header ref={headerRef} className={styles.header}>
-        <div className={styles.heading}>
+        <div className={styles.column}>
           <div className={styles.title}>
             <h1>Заява {app.regNumber}</h1>
             {/* No stage badge (agreed 2026-11-17): the timeline and the tabs show it. */}
             {app.status === 'ANNULLED' && <Badge tone="danger">Анульовано</Badge>}
           </div>
           {/* A long address (2026-12-05): shortened with «…», all of it on hover. */}
-          <p className={styles.strong}>
+          <p>
             <ShortText text={fullAddress(app.settlement, app.objectAddress)} />
           </p>
-          <p className={styles.strong}>{app.customer}</p>
+          <p>{app.customer}</p>
         </div>
-        {/* Right of the number, level with it: the department and the kind of object. */}
-        <div className={styles.meta}>
-          <p>{nameOf(app.department)} управління</p>
-          <p>{lowerFirst(formatObjectCategory(app.objectCategory, app.objectCategoryOther))}</p>
-        </div>
-        {(contract || connection) && (
-          <div className={styles.connection}>
-            {contract && (
-              // In the connection's own font (2026-11-26).
-              <p>
-                Договір № {contract.contractNumber} від {formatCalendarDate(contract.contractDate)}
+        {(contract || validTu) && (
+          <div className={styles.column}>
+            {/* The valid TU as the title, its connection and the latest contract in force
+                under it (2026-12-10). */}
+            {validTu && (
+              <p className={styles.columnTitle}>
+                ТУ № {validTu.tuNumber} від {formatCalendarDate(validTu.preparedDate)}
               </p>
             )}
             {connection && <p>{CONNECTION_TYPE_TITLES[connection]}</p>}
+            {contract && (
+              <p className={validTu ? undefined : styles.columnTitle}>
+                Договір № {contract.contractNumber}
+              </p>
+            )}
           </div>
         )}
-        {canManageDocuments(app, user) && (
-          <Button className={styles.addModule} onClick={() => setDialog('module')}>
-            Додати модуль
-          </Button>
+        {/* The object's inventory number, when given (mock-up of 2026-12-10). */}
+        {app.inventoryNumber && (
+          <div className={styles.column}>
+            <p className={styles.columnTitle}>інв. №{app.inventoryNumber}</p>
+          </div>
         )}
       </header>
 
@@ -195,65 +194,83 @@ export function ApplicationPage() {
             }
           />
         </aside>
-        <Tabs
-          label="Модулі заяви"
-          tabs={tabs}
-          selected={selected}
-          onSelect={selectTab}
-          panelClassName={styles.tabPanel}
-          listClassName={styles.tabList}
-        >
-          {SelectedTab ? (
-            <SelectedTab key={selected} app={app} />
-          ) : (
-            <>
-              <ApplicationDetails app={app} />
-              <CardFooter
-                start={app.scan && <ScanButton title={app.scan.name} onClick={viewScan} />}
-                actions={
-                  (canEdit(app, user) ||
-                    canAnnul(app, user) ||
-                    canRestore(app, user) ||
-                    canDelete(app, user)) && (
-                    <>
-                      {canEdit(app, user) && (
-                        <IconLink
-                          icon="pencil"
-                          label="Редагувати"
-                          to={`/applications/${app.id}/edit`}
-                          state={state}
-                        />
-                      )}
-                      {canAnnul(app, user) && (
-                        <IconButton
-                          icon="ban"
-                          label="Анулювати"
-                          tone="danger"
-                          onClick={() => setDialog('annul')}
-                        />
-                      )}
-                      {canRestore(app, user) && (
-                        <IconButton
-                          icon="restore"
-                          label="Відновити"
-                          onClick={() => setDialog('restore')}
-                        />
-                      )}
-                      {canDelete(app, user) && (
-                        <IconButton
-                          icon="trash"
-                          label="Видалити"
-                          tone="danger"
-                          onClick={() => setDialog('delete')}
-                        />
-                      )}
-                    </>
-                  )
-                }
-              />
-            </>
-          )}
-        </Tabs>
+        <TabToolsContext.Provider value={tabTools}>
+          <Tabs
+            label="Модулі заяви"
+            tabs={tabs}
+            selected={selected}
+            onSelect={selectTab}
+            panelClassName={styles.tabPanel}
+            listClassName={styles.tabList}
+            toolbar={<div ref={setTabTools} className={styles.tabTools} />}
+            after={
+              // «Додати модуль» after the modules' tabs: a tab with a folder and a plus (2026-12-09).
+              canManageDocuments(app, user) && (
+                <button
+                  type="button"
+                  aria-label="Додати модуль"
+                  className={styles.addModule}
+                  onClick={() => setDialog('module')}
+                >
+                  <svg viewBox="17 11 28 24" aria-hidden="true" focusable="false">
+                    <path d="M27.4 12.71c.32 0 .62.12.85.34l2.05 1.95H40.6c1.32 0 2.4 1.03 2.4 2.29V31c0 1.26-1.08 2.29-2.4 2.29H21.4c-1.32 0-2.4-1.03-2.4-2.29V15c0-1.26 1.08-2.29 2.4-2.29h6ZM21.4 17.29V31h19.2l-.01-13.71H21.4Zm10.8 2.28V23h3.6v2.29h-3.6v3.42h-2.4v-3.42h-3.6V23h3.6v-3.43h2.4Z" />
+                  </svg>
+                </button>
+              )
+            }
+          >
+            {SelectedTab ? (
+              <SelectedTab key={selected} app={app} />
+            ) : (
+              <>
+                <ApplicationDetails app={app} />
+                <CardFooter
+                  start={app.scan && <ScanButton title={app.scan.name} onClick={viewScan} />}
+                  actions={
+                    (canEdit(app, user) ||
+                      canAnnul(app, user) ||
+                      canRestore(app, user) ||
+                      canDelete(app, user)) && (
+                      <>
+                        {canEdit(app, user) && (
+                          <IconLink
+                            icon="pencil"
+                            label="Редагувати"
+                            to={`/applications/${app.id}/edit`}
+                            state={state}
+                          />
+                        )}
+                        {canAnnul(app, user) && (
+                          <IconButton
+                            icon="ban"
+                            label="Анулювати"
+                            tone="danger"
+                            onClick={() => setDialog('annul')}
+                          />
+                        )}
+                        {canRestore(app, user) && (
+                          <IconButton
+                            icon="restore"
+                            label="Відновити"
+                            onClick={() => setDialog('restore')}
+                          />
+                        )}
+                        {canDelete(app, user) && (
+                          <IconButton
+                            icon="trash"
+                            label="Видалити"
+                            tone="danger"
+                            onClick={() => setDialog('delete')}
+                          />
+                        )}
+                      </>
+                    )
+                  }
+                />
+              </>
+            )}
+          </Tabs>
+        </TabToolsContext.Provider>
       </div>
 
       {adding && AddDialog && (

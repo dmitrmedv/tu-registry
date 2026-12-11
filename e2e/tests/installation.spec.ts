@@ -81,7 +81,7 @@ test('an installation: the kind, an organization of the register and its person,
     name: `Монтаж (зовнішні мережі, ${shortName}) від ${shownToday}`,
   });
   await expect(frame.getByRole('heading', { name: 'Зовнішні мережі' })).toBeVisible();
-  await expect(frame).toContainText(`${shortName} — ${organizationName}`);
+  await expect(frame).toContainText(organizationName);
   await expect(frame).toContainText(supervisorName);
   // The application's stage, as the registry shows it: «Передано на монтаж».
   const application = (await (await page.request.get(base, { headers })).json()) as {

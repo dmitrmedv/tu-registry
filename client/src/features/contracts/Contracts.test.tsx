@@ -174,7 +174,7 @@ describe('the «Договір» module', () => {
       `/applications/${APP.id}/contracts/ct000000000000000000001/edit`,
     );
     expect(within(frame).queryByRole('button', { name: 'Видалити' })).toBeNull();
-    expect(within(frame).getByRole('link', { name: 'Додати договір' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Додати договір' })).toHaveAttribute(
       'href',
       `/applications/${APP.id}/contracts/new`,
     );
@@ -187,7 +187,7 @@ describe('the «Договір» module', () => {
     expect(await screen.findByText('Договір № 125-8 анульовано')).toBeInTheDocument();
     expect(cancelled).toEqual([{ reason: 'Помилка в даних', version: 1 }]);
     const annulled = await screen.findByRole('region', { name: 'Договір № 125-8' });
-    await waitFor(() => expect(annulled).toHaveTextContent('Анульовано'));
+    await waitFor(() => expect(screen.getByText('Анульовано')).toBeVisible());
     expect(within(annulled).queryByRole('link', { name: 'Редагувати' })).toBeNull();
   });
 
@@ -213,17 +213,17 @@ describe('the «Договір» module', () => {
     // The latest valid one first; the last of the list, so › is off.
     const shown = await screen.findByRole('region', { name: 'Договір № 127-8' });
     expect(shown).toHaveTextContent('Франко Тарас');
-    expect(within(shown).getByRole('button', { name: 'Наступний договір' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Наступний договір' })).toBeDisabled();
 
-    await user.click(within(shown).getByRole('button', { name: 'Попередній договір' }));
-    const second = screen.getByRole('region', { name: 'Договір № 126-8' });
-    expect(second).not.toHaveTextContent('Анульовано');
+    await user.click(screen.getByRole('button', { name: 'Попередній договір' }));
+    expect(screen.getByRole('region', { name: 'Договір № 126-8' })).toBeVisible();
+    expect(screen.queryByText('Анульовано')).toBeNull();
 
-    await user.click(within(second).getByRole('button', { name: 'Попередній договір' }));
+    await user.click(screen.getByRole('button', { name: 'Попередній договір' }));
     const first = screen.getByRole('region', { name: 'Договір № 125-8' });
-    expect(first).toHaveTextContent('Анульовано');
+    expect(screen.getByText('Анульовано')).toBeVisible();
     expect(first).toHaveTextContent('Помилка в даних');
-    expect(within(first).getByRole('button', { name: 'Попередній договір' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Попередній договір' })).toBeDisabled();
     expect(within(first).queryByRole('link', { name: 'Редагувати' })).toBeNull();
     expect(screen.queryAllByRole('region', { name: /^Договір №/ })).toHaveLength(1);
   });
@@ -232,8 +232,8 @@ describe('the «Договір» module', () => {
     stubCard([makeContract()]);
     renderApp(`/applications/${APP.id}?tab=contract`);
 
-    const frame = await screen.findByRole('region', { name: 'Договір № 125-8' });
-    expect(within(frame).queryByRole('button', { name: 'Попередній договір' })).toBeNull();
+    expect(await screen.findByRole('region', { name: 'Договір № 125-8' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Попередній договір' })).toBeNull();
   });
 
   it('lets an administrator delete a contract for good', async () => {

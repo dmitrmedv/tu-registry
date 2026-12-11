@@ -1,10 +1,4 @@
-import {
-  type Department,
-  formatRegNumber,
-  type NextNumberDto,
-  regDateField,
-  regSeqField,
-} from '@tu-registry/shared';
+import { type Department, formatRegNumber, regDateField, regSeqField } from '@tu-registry/shared';
 import clsx from 'clsx';
 import { useDepartments } from '@/features/departments';
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
@@ -15,7 +9,6 @@ import { useManualNumberCheck } from './queries';
 type Props = {
   regDate: string;
   regSeq: string;
-  next: NextNumberDto | undefined;
   /** The number is checked (and its code taken) in this department. */
   department: Department;
   /** When editing: the application itself does not count as holding its number. */
@@ -26,7 +19,7 @@ type Props = {
  * Shows the full number the digits will become ("14" + 2024 → "14т/24-8") and whether it is
  * free in that year and department. Informational only: the server checks again when saving.
  */
-export function ManualNumberStatus({ regDate, regSeq, next, department, excludeId }: Props) {
+export function ManualNumberStatus({ regDate, regSeq, department, excludeId }: Props) {
   const date = regDateField.safeParse(regDate);
   const seq = regSeqField.safeParse(regSeq);
   const year = date.success ? Number(date.data.slice(0, 4)) : null;
@@ -44,7 +37,6 @@ export function ManualNumberStatus({ regDate, regSeq, next, department, excludeI
   if (!year || !regNumber) return null;
 
   const isCurrent = check.data?.regNumber === regNumber;
-  const ahead = next && year === next.regYear && seq.data! >= next.regSeq;
 
   return (
     <div className={styles.numberStatus}>
@@ -62,12 +54,6 @@ export function ManualNumberStatus({ regDate, regSeq, next, department, excludeI
         )}
         {!isCurrent && check.isFetching && <span className={styles.muted}> — перевірка…</span>}
       </p>
-      {ahead && (
-        <p className={styles.muted}>
-          Номер не менший за наступний автоматичний ({next.regNumber}) — автоматична нумерація
-          пропустить його.
-        </p>
-      )}
     </div>
   );
 }

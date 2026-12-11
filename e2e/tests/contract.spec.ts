@@ -73,7 +73,8 @@ test('a contract after the TU: numbered by the department, signed later, annulle
   const dialog = page.getByRole('dialog', { name: `Анулювати договір № ${contractNumber}?` });
   await dialog.getByLabel('Причина скасування').fill('Помилка в даних');
   await dialog.getByRole('button', { name: 'Анулювати договір' }).click();
-  await expect(frame.getByText('Анульовано')).toBeVisible();
+  // «Анульовано» at the right end of the tab bar (decision 91).
+  await expect(page.getByText('Анульовано', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Додати договір' }).click();
   // «126-Р» → «127-Р»: no department code since 2026-11-26.
   const sequence = Number(contractNumber.split('-')[0]);

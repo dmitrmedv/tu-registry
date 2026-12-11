@@ -111,8 +111,8 @@ describe('the installation (2026-12-02)', () => {
     const organization = within(dialog).getByLabelText('Монтажна організація');
     expect(optionsOf(organization)).toEqual([
       'Оберіть організацію',
-      'МД — Монтажна дільниця',
-      'СВП — Служба врізок та підключень',
+      'Монтажна дільниця',
+      'Служба врізок та підключень',
     ]);
     const people = within(dialog).getByLabelText('Відповідальна особа');
     expect(optionsOf(people)).toEqual(['Спершу оберіть організацію']);
@@ -166,7 +166,7 @@ describe('the installation (2026-12-02)', () => {
       name: 'Монтаж (зовнішні мережі, СВП) від 19.02.2026',
     });
     expect(frame).toHaveTextContent('Зовнішні мережі');
-    expect(frame).toHaveTextContent('СВП — Служба врізок та підключень');
+    expect(frame).toHaveTextContent('Служба врізок та підключень');
     expect(frame).toHaveTextContent('Людковський В.О.');
     expect(frame).toHaveTextContent('21.03.2026');
     expect(within(frame).getByText('Прострочено на 4 дн.')).toBeVisible();

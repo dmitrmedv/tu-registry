@@ -10,21 +10,26 @@
 }
 
 // A fixed label column and roomier rows: the tabs «Заява» and «ТУ».
+// The mock-up of 2026-12-10: a 150px label column, the value up to 350px, 54px between them;
+// on narrower screens the gap and the value give way first, so two lists still fit side by side.
 .fixed {
-  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
-  gap: var(--space-3) var(--space-6);
+  grid-template-columns: minmax(120px, 150px) minmax(0, 350px);
+  gap: var(--space-2) clamp(var(--space-4), 3vw, 54px);
 }
 
+// A lighter label and a dark bold value, so the eye finds the values (agreed 2026-12-10).
 .row {
   display: contents;
 
   dt {
-    color: var(--color-text-muted);
+    color: var(--color-text-faint);
+    font-weight: 400;
   }
 
   dd {
     margin: 0;
-    font-weight: 600;
+    color: var(--color-text);
+    font-weight: 700;
     overflow-wrap: anywhere;
   }
 }

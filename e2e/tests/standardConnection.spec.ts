@@ -79,12 +79,18 @@ test('a standard connection: contract, the calculation, its paid bill, the term 
   await line
     .getByLabel('PDF-файл (скан рахунку: Стандартне приєднання)')
     .setInputFiles({ name: 'Рахунок.pdf', mimeType: 'application/pdf', buffer: pdf('р') });
+  await bill.getByRole('button', { name: 'Додати', exact: true }).click();
+  await expect(bill).toBeHidden();
+  const row = page.getByRole('row', { name: 'Стандартне приєднання' });
+  // The payments, from the row (decision 90).
+  await row.getByRole('button', { name: 'Внести оплату: Стандартне приєднання' }).click();
+  const paying = page.getByRole('dialog', { name: 'Оплата: Стандартне приєднання' });
   for (const [n, sum] of [
     [1, '10000'],
     [2, '14000'],
   ] as const) {
-    await line.getByRole('button', { name: 'Додати оплату' }).click();
-    const payment = line.getByRole('group', { name: `Оплата ${n}` });
+    if (n > 1) await paying.getByRole('button', { name: 'Додати оплату' }).click();
+    const payment = paying.getByRole('group', { name: `Оплата ${n}` });
     const receipt = payment.getByRole('button', {
       name: `Додати скан квитанції (оплата ${n}): Стандартне приєднання`,
     });
@@ -96,11 +102,11 @@ test('a standard connection: contract, the calculation, its paid bill, the term 
       .getByLabel(`PDF-файл (скан квитанції (оплата ${n}): Стандартне приєднання)`)
       .setInputFiles({ name: `Квитанція ${n}.pdf`, mimeType: 'application/pdf', buffer: pdf('к') });
   }
-  await bill.getByRole('button', { name: 'Додати', exact: true }).click();
-  await expect(bill).toBeHidden();
-  const row = page.getByRole('row', { name: 'Стандартне приєднання' });
+  await paying.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(paying).toBeHidden();
   await expect(row).toContainText(/10\s000,00 грн.*14\s000,00 грн.*разом 24\s000,00 грн/);
-  await expect(row.getByRole('button')).toHaveCount(3);
+  // The bill's scan, the two receipts and ✏️ of the payments.
+  await expect(row.getByRole('button')).toHaveCount(4);
 
   // The contract shows the term of the works: 90 days from the next day.
   await page.getByRole('tab', { name: 'Договір' }).click();

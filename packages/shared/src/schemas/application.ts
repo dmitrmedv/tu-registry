@@ -13,6 +13,8 @@ import {
   type ObjectType,
   type ProcessingStage,
   type RegistrationMode,
+  RESPONSIBLE_PARTIES,
+  type ResponsibleParty,
 } from '../enums';
 import type { Department } from '../departments';
 import { normalizePhone } from '../phone';
@@ -62,10 +64,11 @@ export const emailField = z
   .optional();
 
 /**
- * Several phones and emails (2026-11-26): the main ones stay as they were (the phone required),
- * the others are kept in their own lists, up to this many each.
+ * Other phones and emails (2026-11-26): the main ones stay as they were (the phone required),
+ * the others are kept in their own lists. One of each since 2026-12-11 (up to 5 before): older
+ * records keep theirs until their list is changed.
  */
-export const EXTRA_CONTACTS_MAX = 5;
+export const EXTRA_CONTACTS_MAX = 1;
 
 /** The form sends an empty input for a row just added: it is not a contact. */
 const withoutBlanks = (values: string[]) => values.filter((value) => value.trim() !== '');
@@ -73,11 +76,7 @@ const contactList = z.array(z.string('Вкажіть контакт тексто
 
 export const extraPhonesField = contactList
   .transform(withoutBlanks)
-  .pipe(
-    z
-      .array(phoneField)
-      .max(EXTRA_CONTACTS_MAX, `Додаткових телефонів — не більше ${EXTRA_CONTACTS_MAX}`),
-  );
+  .pipe(z.array(phoneField).max(EXTRA_CONTACTS_MAX, 'Додатковий телефон може бути лише один'));
 
 export const extraEmailsField = contactList
   .transform(withoutBlanks)
@@ -91,7 +90,7 @@ export const extraEmailsField = contactList
           .max(254, 'Email: не більше 254 символів')
           .pipe(z.email('Невірний email')),
       )
-      .max(EXTRA_CONTACTS_MAX, `Додаткових email — не більше ${EXTRA_CONTACTS_MAX}`),
+      .max(EXTRA_CONTACTS_MAX, 'Додатковий email може бути лише один'),
   );
 
 type ContactsInput = {
@@ -124,6 +123,12 @@ export const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ');
 export const COMMENT_MAX = 2000;
 /** A personal account (domestic) or a contract number (non-domestic), as written: free text. */
 export const ACCOUNT_NUMBER_MAX = 50;
+/** The object's inventory number (2026-12-10), shown in the card's header as «інв. №». */
+export const INVENTORY_NUMBER_MAX = 50;
+
+/** «Замовник» or «Оператор ГРМ» for each part of the connection (2026-12-11). */
+const partyField = () =>
+  z.enum(RESPONSIBLE_PARTIES, { error: 'Оберіть: замовник чи оператор ГРМ' });
 
 const objectCategoryField = z.enum(OBJECT_CATEGORIES, { error: 'Оберіть категорію обʼєкта' });
 const otherRequired = 'Уточніть категорію обʼєкта';
@@ -147,9 +152,15 @@ const applicationFields = z.object({
   objectType: z.enum(OBJECT_TYPES, { error: 'Оберіть тип обʼєкта' }),
   objectCategory: objectCategoryField,
   accountNumber: optionalText('Особовий рахунок / № договору', ACCOUNT_NUMBER_MAX),
+  inventoryNumber: optionalText('Інвентарний номер', INVENTORY_NUMBER_MAX),
   // Used only with OTHER; the server drops it for any other category.
   objectCategoryOther: optionalText('Категорія', OBJECT_CATEGORY_OTHER_MAX),
   comment: optionalText('Коментар', COMMENT_MAX),
+  // Required for new applications (2026-12-11); older ones have none until edited.
+  projectDeveloper: partyField(),
+  connectionContractor: partyField(),
+  meterInstaller: partyField(),
+  equipmentSupplier: partyField(),
   /** Admins choose where to register; users may only name their own (or omit it). */
   department: departmentField.optional(),
 });
@@ -271,9 +282,16 @@ export type ApplicationDto = {
   objectCategory: ObjectCategory;
   /** Personal account (domestic) or contract number (non-domestic); reconstruction only. */
   accountNumber: string | null;
+  /** Optional, for any application (2026-12-10). */
+  inventoryNumber: string | null;
   /** The user's wording for OTHER; null for any other category (and for migrated records). */
   objectCategoryOther: string | null;
   comment: string | null;
+  /** Who does each part of the connection (2026-12-11); null in older records. */
+  projectDeveloper: ResponsibleParty | null;
+  connectionContractor: ResponsibleParty | null;
+  meterInstaller: ResponsibleParty | null;
+  equipmentSupplier: ResponsibleParty | null;
   registrationMode: RegistrationMode;
   status: ApplicationStatus;
   createdBy: { id: string; fullName: string };
@@ -342,8 +360,13 @@ export function updateApplicationSchema(today: string) {
       // when only one of the two is sent.
       objectCategory: objectCategoryField.optional(),
       accountNumber: clearableText('Особовий рахунок / № договору', ACCOUNT_NUMBER_MAX).optional(),
+      inventoryNumber: clearableText('Інвентарний номер', INVENTORY_NUMBER_MAX).optional(),
       objectCategoryOther: clearableText('Категорія', OBJECT_CATEGORY_OTHER_MAX).optional(),
       comment: clearableText('Коментар', COMMENT_MAX).optional(),
+      projectDeveloper: applicationFields.shape.projectDeveloper.optional(),
+      connectionContractor: applicationFields.shape.connectionContractor.optional(),
+      meterInstaller: applicationFields.shape.meterInstaller.optional(),
+      equipmentSupplier: applicationFields.shape.equipmentSupplier.optional(),
       regDate: regDateField
         .refine((date) => date <= today, 'Дата реєстрації не може бути пізнішою за сьогодні')
         .optional(),

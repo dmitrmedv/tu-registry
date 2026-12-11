@@ -1,5 +1,13 @@
 import clsx from 'clsx';
-import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Link, useLocation } from 'react-router';
 import type { IconName } from '../Icon';
 import { IconButton } from '../IconButton';
@@ -14,6 +22,10 @@ type Props = {
   icon?: IconName;
   /** Where the list lines up with the button: its right edge (default) or its left one. */
   align?: 'start' | 'end';
+  /** What the button shows instead of the label (e.g. the user's avatar and name); the label
+   * stays its accessible name. */
+  children?: ReactNode;
+  className?: string;
 };
 
 /**
@@ -21,7 +33,7 @@ type Props = {
  * ↓ open it and focus the first item, ↑/↓/Home/End move between items, Esc closes it and
  * returns focus to the button. Tab, a click outside and a page change close it too.
  */
-export function MenuButton({ label, items, icon, align = 'end' }: Props) {
+export function MenuButton({ label, items, icon, align = 'end', children, className }: Props) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
@@ -108,6 +120,16 @@ export function MenuButton({ label, items, icon, align = 'end' }: Props) {
     <div className={styles.wrapper}>
       {icon ? (
         <IconButton ref={buttonRef} icon={icon} label={label} {...triggerProps} />
+      ) : children ? (
+        <button
+          ref={buttonRef}
+          type="button"
+          aria-label={label}
+          className={clsx(styles.custom, className)}
+          {...triggerProps}
+        >
+          {children}
+        </button>
       ) : (
         <button ref={buttonRef} type="button" className={styles.button} {...triggerProps}>
           {label}

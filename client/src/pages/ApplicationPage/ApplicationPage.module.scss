@@ -1,77 +1,80 @@
 @use '@/styles/mixins' as *;
 
-// The title of the card: stays under the app header while the card scrolls. On wide screens
-// the number, address and customer first, the department and category 50px to their right
-// (agreed 2026-11-17), «Додати модуль» at the far end.
+// The card page of the mock-up (Figma «fullHD», 2026-12-10): the application's card on top, the
+// processing timeline's card on the left, the modules' tabs and their panel on the right.
+$gap: var(--space-4);
+
+// Covers what scrolls under a sticky card in the gap above it.
+@mixin cover-gap-above {
+  &::before {
+    content: '';
+    position: absolute;
+    right: -20px;
+    bottom: 100%;
+    left: -20px;
+    height: $gap;
+    background: var(--color-bg);
+  }
+}
+
+// The title of the card: stays under the app header while the card scrolls; its columns are
+// parted by lines.
 .header {
   position: sticky;
-  top: var(--app-header-height, 0px);
+  top: calc(var(--app-header-height, 0px) + #{$gap});
   z-index: 5;
-  display: grid;
-  grid-template-areas:
-    'heading add'
-    'meta meta'
-    'connection connection';
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--space-2) var(--space-4);
-  // Covers what scrolls under it; the negative margin keeps the page's own spacing.
-  margin-block: calc(-1 * var(--space-2));
-  padding-block: var(--space-2);
-  padding-top: 0;
-  background: var(--color-bg);
-  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  background: var(--color-sheet);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  color: var(--color-text);
+  @include cover-gap-above;
 
   p {
     margin: 0;
     overflow-wrap: anywhere;
   }
-
-  @include up(lg) {
-    grid-template-areas: 'heading meta connection add';
-    grid-template-columns: fit-content(60%) fit-content(30%) minmax(0, 1fr) auto;
-    column-gap: 50px;
-  }
 }
 
-.meta {
-  grid-area: meta;
+.column {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  color: var(--color-text-muted);
-  font-weight: 600;
-}
-
-// Number, address and customer: 450px wide (agreed 2026-11-18), a long address wraps.
-.heading {
-  grid-area: heading;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  width: 350px;
-  max-width: 100%;
+  gap: 4px;
   min-width: 0;
+  padding: 0 var(--space-6);
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 400;
+  // One line height for every line, so the columns' rows line up.
+  line-height: 1.25;
 }
 
-// The valid TU's connection, large, in the free space before «Додати модуль».
-.connection {
-  grid-area: connection;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--text-xl);
-  font-weight: 700;
-
-  @include up(lg) {
-    align-self: center;
-    text-align: center;
+// Side by side on wide screens, parted by rounded lines; they narrow rather than wrap.
+@include up(lg) {
+  .header {
+    flex-direction: row;
+    gap: 0;
   }
-}
 
-.addModule {
-  grid-area: add;
-  justify-self: end;
+  .column {
+    position: relative;
+    flex: 0 1 auto;
+    max-width: 480px;
+
+    & + &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -1px;
+      width: 2px;
+      border-radius: 1px;
+      background: var(--color-divider);
+    }
+  }
 }
 
 .title {
@@ -82,47 +85,62 @@
 
   h1 {
     margin: 0;
+    font: inherit;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: inherit;
   }
 }
 
-.strong {
-  font-size: var(--text-lg);
-  font-weight: 600;
-}
-
-// Under the object category, in the customer's font (agreed 2026-11-18).
-.gasification {
-  composes: strong;
-  color: var(--color-text);
+// Each column: a bold 20px title over regular 16px lines (mock-up of 2026-12-10).
+.columnTitle {
+  font-size: 20px;
+  font-weight: 700;
 }
 
 // The processing timeline on the left, the tabs on the right; one column on phones.
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
+  gap: $gap;
   align-items: start;
 
   @include up(lg) {
-    grid-template-columns: 270px minmax(0, 1fr);
+    $top: calc(var(--app-header-height, 0px) + var(--card-header-height, 0px) + 2 * #{$gap});
+    grid-template-columns: 300px minmax(0, 1fr);
+    // One height on every tab (2026-12-11): enough for the tallest, «Заява» (about 550px), not
+    // the whole window — on a Full HD screen that left the card mostly empty. A lower window
+    // takes what it leaves under the card's title, never below 480px; longer content scrolls
+    // inside the panels. The timeline beside it as tall.
+    grid-template-rows: clamp(480px, calc(100dvh - #{$top} - #{$gap}), 100dvh);
+    align-items: stretch;
   }
 }
 
 .side {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
 
+  // The timeline's card as tall as the tabs beside it.
+  > * {
+    flex: 1;
+  }
+
   @include up(lg) {
-    $top: calc(var(--app-header-height, 0px) + var(--card-header-height, 0px) + var(--space-4));
+    $top: calc(var(--app-header-height, 0px) + var(--card-header-height, 0px) + 2 * #{$gap});
     position: sticky;
     top: $top;
-    max-height: calc(100vh - #{$top} - var(--space-4));
-    overflow-y: auto;
+    // The timeline scrolls inside its card (2026-12-10), not the whole column.
+    > * {
+      min-height: 0;
+    }
   }
 }
 
 .tabPanel {
   @include up(lg) {
-    height: 550px;
+    min-height: 0;
     overflow-y: auto;
   }
 }
@@ -131,21 +149,75 @@
 // processing timeline beside them.
 .tabList {
   position: sticky;
-  top: calc(var(--app-header-height, 0px) + var(--card-header-height, 0px));
+  top: calc(var(--app-header-height, 0px) + var(--card-header-height, 0px) + 2 * #{$gap});
   z-index: 4;
-  background: var(--color-bg);
+  @include cover-gap-above;
+}
 
-  // The panel's top edge, kept under the tabs while its content scrolls beneath them; at rest it
-  // lies on that edge, between the rounded corners. Under the tabs: the selected one still merges
-  // with the panel.
+// «Додати модуль»: after the tabs, a folder with a plus, as faint as the tabs not chosen.
+.addModule {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 33px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  // In the accent colour, so it does not pass for a disabled tab (2026-12-10).
+  color: var(--color-primary);
+  cursor: pointer;
+
+  svg {
+    width: 28px;
+    height: 24px;
+    fill: currentColor;
+  }
+
+  &:hover {
+    color: var(--color-primary-hover);
+  }
+
+  // Its name at once on hover or keyboard focus, not the browser's late title (2026-12-10).
   &::after {
+    content: attr(aria-label);
+    position: absolute;
+    top: calc(100% + var(--space-1));
+    left: 50%;
+    z-index: 1;
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--color-text);
+    color: var(--color-sheet);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateX(-50%);
+    transition: opacity 0.15s;
+  }
+
+  &:hover::after,
+  &:focus-visible::after {
+    opacity: 1;
+  }
+
+  &::before {
     content: '';
     position: absolute;
-    right: var(--radius-lg);
-    bottom: -1px;
-    left: var(--radius-lg);
-    z-index: -1;
-    height: 1px;
-    background: var(--color-border);
+    top: 50%;
+    left: -1px;
+    width: 2px;
+    height: 16px;
+    border-radius: 1px;
+    background: var(--color-divider);
+    transform: translateY(-50%);
   }
+}
+
+// The shown document's «Скасовано», ‹ 2 з 3 › and ＋, between the tabs and the panel.
+.tabTools {
+  display: flex;
+  align-items: center;
 }

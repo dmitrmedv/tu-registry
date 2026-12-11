@@ -40,10 +40,12 @@ describe('header', () => {
     expect(
       await within(banner).findByText('Інженеров Інженер Інженерович', { exact: false }),
     ).toBeInTheDocument();
-    expect(banner).toHaveTextContent('Інженеров Інженер Інженерович — Користувач');
+    expect(banner).toHaveTextContent('Інженеров Інженер Інженерович - Користувач');
+    // The avatar: the surname's and the first name's initials (mock-up of 2026-12-09).
+    expect(banner).toHaveTextContent('ІІ');
     // The department's name comes from the departments list, loaded separately.
     expect(await within(banner).findByText('Роздільнянське управління')).toBeInTheDocument();
-    expect(within(banner).getByRole('link', { name: 'Головна' })).toHaveAttribute('href', '/');
+    expect(within(banner).getByRole('link', { name: 'На головну' })).toHaveAttribute('href', '/');
   });
 
   it('offers a user the password change and sign-out only', async () => {

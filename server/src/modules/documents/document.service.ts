@@ -53,7 +53,7 @@ export const versionConflict = (kind: { messages: { conflict: string } }) =>
   new ApiError(409, 'VERSION_CONFLICT', kind.messages.conflict);
 
 /** Customer data: its values go to the application's history, never to the audit. */
-const CUSTOMER_FIELDS = new Set(['customer', 'address']);
+const CUSTOMER_FIELDS = new Set(['customer', 'address', 'emailSentTo']);
 
 /**
  * Journals a change of a document twice: in the application's «Історія змін» (with the values)

@@ -35,7 +35,12 @@ const CONTENT_FIELDS = [
   'objectCategory',
   'objectCategoryOther',
   'accountNumber',
+  'inventoryNumber',
   'comment',
+  'projectDeveloper',
+  'connectionContractor',
+  'meterInstaller',
+  'equipmentSupplier',
 ] as const;
 
 export const versionConflict = () =>

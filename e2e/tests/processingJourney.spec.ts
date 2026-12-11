@@ -70,6 +70,10 @@ test('a back-dated application through responses to technical conditions, by the
     objectAddress: 'вул. Календарна, 3',
     objectType: 'DOMESTIC',
     objectCategory: 'APARTMENT',
+    projectDeveloper: 'CUSTOMER',
+    connectionContractor: 'GRM_OPERATOR',
+    meterInstaller: 'GRM_OPERATOR',
+    equipmentSupplier: 'CUSTOMER',
     regDate: REG_DATE,
     regSeq: String(5000 + Math.floor(Math.random() * 4000)),
   });
@@ -182,8 +186,11 @@ test('a back-dated application through responses to technical conditions, by the
   await page.goto(`/applications/${app.id}?tab=response`);
   const responsesTab = page.getByRole('tabpanel', { name: 'Відповідь' });
   // The deactivated engineer stays on the responses they gave.
-  await expect(responsesTab.getByRole('article').getByTitle(leaving)).toHaveCount(2);
-  await responsesTab.getByRole('button', { name: 'Додати відповідь' }).click();
+  const shownResponse = responsesTab.getByRole('region', { name: /^Відповідь №/ });
+  await expect(shownResponse.getByTitle(leaving)).toBeVisible();
+  await page.getByRole('button', { name: 'Попередня відповідь' }).click();
+  await expect(shownResponse.getByTitle(leaving)).toBeVisible();
+  await page.getByRole('button', { name: 'Додати відповідь' }).click();
   const engineers = page.getByRole('dialog', { name: 'Нова відповідь' }).getByLabel('Інженер');
   await expect(engineers.getByRole('option', { name: staying })).toHaveCount(1);
   await expect(engineers.getByRole('option', { name: leaving })).toHaveCount(0);

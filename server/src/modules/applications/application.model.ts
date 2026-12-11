@@ -1,5 +1,6 @@
 import {
   ACCOUNT_NUMBER_MAX,
+  INVENTORY_NUMBER_MAX,
   ADDRESS_MAX,
   APPLICATION_STATUSES,
   AREA_TYPES,
@@ -11,6 +12,7 @@ import {
   PROCESSING_STAGES,
   CONNECTION_TYPES,
   REGISTRATION_MODES,
+  RESPONSIBLE_PARTIES,
   SETTLEMENT_MAX,
 } from '@tu-registry/shared';
 import { type HydratedDocument, type InferSchemaType, Schema, model } from 'mongoose';
@@ -72,6 +74,8 @@ const applicationSchema = new Schema(
     customerRepresentative: { type: String, trim: true, maxlength: 300 },
     // Personal account (domestic) or contract number (non-domestic): customer data.
     accountNumber: { type: String, trim: true, maxlength: ACCOUNT_NUMBER_MAX },
+    // The object's inventory number (2026-12-10): optional, for any application.
+    inventoryNumber: { type: String, trim: true, maxlength: INVENTORY_NUMBER_MAX },
     // Normalized by the shared phone helper before saving.
     phone: { type: String, required: true, match: /^\+380\d{9}$/ },
     email: { type: String, trim: true, lowercase: true, maxlength: 254 },
@@ -95,6 +99,12 @@ const applicationSchema = new Schema(
     objectCategory: { type: String, enum: OBJECT_CATEGORIES, required: true },
     objectCategoryOther: { type: String, trim: true, maxlength: OBJECT_CATEGORY_OTHER_MAX },
     comment: { type: String, trim: true, maxlength: COMMENT_MAX },
+    // Who does each part of the connection (2026-12-11): required by the API for new records,
+    // absent in older ones until edited.
+    projectDeveloper: { type: String, enum: RESPONSIBLE_PARTIES },
+    connectionContractor: { type: String, enum: RESPONSIBLE_PARTIES },
+    meterInstaller: { type: String, enum: RESPONSIBLE_PARTIES },
+    equipmentSupplier: { type: String, enum: RESPONSIBLE_PARTIES },
     registrationMode: { type: String, enum: REGISTRATION_MODES, required: true },
     status: { type: String, enum: APPLICATION_STATUSES, default: 'ACTIVE', required: true },
     annulment: { type: annulmentSchema, default: undefined },

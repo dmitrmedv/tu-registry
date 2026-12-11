@@ -9,6 +9,7 @@ import {
   DocumentFrame,
   DocumentNotes,
   documentStyles as styles,
+  PagedDocument,
 } from '@/features/documents';
 import { toApiError } from '@/shared/api/apiError';
 import { formatCalendarDate, formatDateTime } from '@/shared/lib/format';
@@ -109,118 +110,110 @@ export function SubcontractTab({ app }: { app: ApplicationDto }) {
   return (
     <>
       {shown ? (
-        <DocumentFrame
-          title="Договір субпідряду"
-          label={`Договір субпідряду ${titleOf(shown)}`}
-          cancelled={Boolean(shown.cancellation)}
-          footer={
-            <>
-              <div className={styles.frameScans}>
-                {(['scan', 'estimate', 'estimateScan'] as const).map(
-                  (kind) =>
-                    shown[kind] && (
-                      <IconButton
-                        key={kind}
-                        icon={kind === 'estimate' ? 'download' : 'eye'}
-                        label={FILE_LABELS[kind]}
-                        title={shown[kind].name}
-                        onClick={() => openFile(shown, kind)}
-                      />
-                    ),
-                )}
-              </div>
-              <div className={styles.frameFooterEnd}>
-                {subcontracts.length > 1 && (
-                  <div className={styles.frameActions}>
-                    <IconButton
-                      icon="chevronLeft"
-                      label="Попередній договір субпідряду"
-                      disabled={position === 0}
-                      onClick={() => setShownId(subcontracts[position - 1]!.id)}
-                    />
-                    <IconButton
-                      icon="chevronRight"
-                      label="Наступний договір субпідряду"
-                      disabled={position === subcontracts.length - 1}
-                      onClick={() => setShownId(subcontracts[position + 1]!.id)}
-                    />
-                  </div>
-                )}
-                <div className={styles.frameActions}>
-                  {addButton}
-                  {manage && !shown.cancellation && (
-                    <>
-                      <IconButton
-                        icon="pencil"
-                        label="Редагувати"
-                        onClick={() => setDialog({ kind: 'edit', subcontract: shown })}
-                      />
-                      <IconButton
-                        icon="ban"
-                        label="Скасувати"
-                        tone="danger"
-                        onClick={() => setDialog({ kind: 'cancel', subcontract: shown })}
-                      />
-                    </>
-                  )}
-                  {shown.cancellation && canRestoreDocument(app, user) && (
-                    <IconButton
-                      icon="restore"
-                      label="Відновити"
-                      loading={restore.isPending}
-                      onClick={() =>
-                        run(
-                          () => restore.mutateAsync({ id: shown.id, version: shown.version }),
-                          `Договір субпідряду № ${shown.contractNumber} відновлено`,
-                        )
-                      }
-                    />
-                  )}
-                  {canDeleteDocument(app, user) && (
-                    <IconButton
-                      icon="trash"
-                      label="Видалити"
-                      tone="danger"
-                      onClick={() => setDialog({ kind: 'delete', subcontract: shown })}
-                    />
+        <PagedDocument
+          title={`Договір субпідряду ${titleOf(shown)}`}
+          badge={shown.cancellation && <Badge tone="danger">Скасовано</Badge>}
+          pager={{
+            position,
+            count: subcontracts.length,
+            onMove: (index) => setShownId(subcontracts[index]!.id),
+            previous: 'Попередній договір субпідряду',
+            next: 'Наступний договір субпідряду',
+          }}
+          add={addButton}
+        >
+          <DocumentFrame
+            title="Договір субпідряду"
+            hideTitle
+            label={`Договір субпідряду ${titleOf(shown)}`}
+            cancelled={Boolean(shown.cancellation)}
+            footer={
+              <>
+                <div className={styles.frameScans}>
+                  {(['scan', 'estimate', 'estimateScan'] as const).map(
+                    (kind) =>
+                      shown[kind] && (
+                        <IconButton
+                          key={kind}
+                          icon={kind === 'estimate' ? 'download' : 'eye'}
+                          label={FILE_LABELS[kind]}
+                          title={shown[kind].name}
+                          onClick={() => openFile(shown, kind)}
+                        />
+                      ),
                   )}
                 </div>
+                <div className={styles.frameFooterEnd}>
+                  <div className={styles.frameActions}>
+                    {manage && !shown.cancellation && (
+                      <>
+                        <IconButton
+                          icon="pencil"
+                          label="Редагувати"
+                          onClick={() => setDialog({ kind: 'edit', subcontract: shown })}
+                        />
+                        <IconButton
+                          icon="ban"
+                          label="Скасувати"
+                          tone="danger"
+                          onClick={() => setDialog({ kind: 'cancel', subcontract: shown })}
+                        />
+                      </>
+                    )}
+                    {shown.cancellation && canRestoreDocument(app, user) && (
+                      <IconButton
+                        icon="restore"
+                        label="Відновити"
+                        loading={restore.isPending}
+                        onClick={() =>
+                          run(
+                            () => restore.mutateAsync({ id: shown.id, version: shown.version }),
+                            `Договір субпідряду № ${shown.contractNumber} відновлено`,
+                          )
+                        }
+                      />
+                    )}
+                    {canDeleteDocument(app, user) && (
+                      <IconButton
+                        icon="trash"
+                        label="Видалити"
+                        tone="danger"
+                        onClick={() => setDialog({ kind: 'delete', subcontract: shown })}
+                      />
+                    )}
+                  </div>
+                </div>
+              </>
+            }
+          >
+            <DataList labels="fixed">
+              <DataRow label="Договір">{titleOf(shown)}</DataRow>
+              <DataRow label="Субпідрядник">
+                {shown.subcontractor.name}
+                <span className={styles.muted}>
+                  {shown.subcontractor.vatPayer ? ' · платник ПДВ' : ' · єдиний податок'}
+                </span>
+              </DataRow>
+              <DataRow label="Сума договору">{formatHryvnias(shown.amount)}</DataRow>
+              <DataRow label="Днів на виконання">{shown.workDays}</DataRow>
+              <DataRow label="Строк виконання">{formatCalendarDate(shown.dueDate)}</DataRow>
+              <DataRow label="Підписант">{shown.signer.name}</DataRow>
+              <DataRow label="Внесено">{formatDateTime(shown.createdAt)}</DataRow>
+            </DataList>
+            {!shown.cancellation && (
+              <div className={tabStyles.word}>
+                <Button disabled={tus.isPending} onClick={() => download(shown)}>
+                  Завантажити договір
+                </Button>
               </div>
-            </>
-          }
-        >
-          {shown.cancellation && (
-            <span className={styles.frameBadge}>
-              <Badge tone="danger">Скасовано</Badge>
-            </span>
-          )}
-          <DataList labels="fixed">
-            <DataRow label="Договір">{titleOf(shown)}</DataRow>
-            <DataRow label="Субпідрядник">
-              {shown.subcontractor.name}
-              <span className={styles.muted}>
-                {shown.subcontractor.vatPayer ? ' · платник ПДВ' : ' · єдиний податок'}
-              </span>
-            </DataRow>
-            <DataRow label="Сума договору">{formatHryvnias(shown.amount)}</DataRow>
-            <DataRow label="Днів на виконання">{shown.workDays}</DataRow>
-            <DataRow label="Строк виконання">{formatCalendarDate(shown.dueDate)}</DataRow>
-            <DataRow label="Підписант">{shown.signer.name ?? '—'}</DataRow>
-            <DataRow label="Внесено">{formatDateTime(shown.createdAt)}</DataRow>
-          </DataList>
-          {!shown.cancellation && (
-            <div className={tabStyles.word}>
-              <Button disabled={tus.isPending} onClick={() => download(shown)}>
-                Завантажити договір
-              </Button>
-            </div>
-          )}
-          <DocumentNotes
-            cancellation={shown.cancellation}
-            previousScans={[]}
-            onOpenScan={() => {}}
-          />
-        </DocumentFrame>
+            )}
+            <DocumentNotes
+              cancellation={shown.cancellation}
+              previousScans={[]}
+              onOpenScan={() => {}}
+            />
+          </DocumentFrame>
+        </PagedDocument>
       ) : (
         <>
           <p className={styles.muted}>Договір субпідряду ще не внесено.</p>

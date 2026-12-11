@@ -204,6 +204,10 @@ describe('processing of an application: stage, deadlines, timeline', () => {
       objectAddress: 'вул. Стара, 1',
       objectType: 'DOMESTIC',
       objectCategory: 'APARTMENT',
+      projectDeveloper: 'CUSTOMER',
+      connectionContractor: 'GRM_OPERATOR',
+      meterInstaller: 'GRM_OPERATOR',
+      equipmentSupplier: 'CUSTOMER',
       regDate: '2025-03-03',
       regSeq: '7',
     });

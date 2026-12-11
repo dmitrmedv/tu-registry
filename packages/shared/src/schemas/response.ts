@@ -26,7 +26,17 @@ export const createResponseSchema = z
   })
   .strict();
 
-/** `documentsReceivedAt: null` clears a date entered by mistake. */
+/**
+ * How the response reached the customer (2026-12-11): sent by email on a date to one of the
+ * application's addresses, received in person on a date, or both (sent, then collected).
+ */
+const deliveryEmailField = z
+  .string('Оберіть адресу')
+  .trim()
+  .toLowerCase()
+  .pipe(z.email('Оберіть адресу'));
+
+/** `documentsReceivedAt: null` (and the delivery dates) clears a date entered by mistake. */
 export const updateResponseSchema = z
   .object({
     version: versionField,
@@ -34,12 +44,21 @@ export const updateResponseSchema = z
     responseDate: documentDateField.optional(),
     engineer: engineerField.optional(),
     documentsReceivedAt: documentDateField.nullable().optional(),
+    emailSentAt: documentDateField.nullable().optional(),
+    /** Given with `emailSentAt`; cleared with it. */
+    emailSentTo: deliveryEmailField.optional(),
+    handedOverAt: documentDateField.nullable().optional(),
   })
   .strict()
-  .refine(
-    (data) => Object.keys(data).some((key) => key !== 'version'),
-    'Немає змін для збереження',
-  );
+  .refine((data) => Object.keys(data).some((key) => key !== 'version'), 'Немає змін для збереження')
+  .refine((data) => !data.emailSentAt || data.emailSentTo, {
+    message: 'Оберіть адресу',
+    path: ['emailSentTo'],
+  })
+  .refine((data) => data.emailSentTo === undefined || data.emailSentAt, {
+    message: 'Вкажіть дату надсилання',
+    path: ['emailSentAt'],
+  });
 
 export const cancelDocumentSchema = z
   .object({
@@ -85,6 +104,11 @@ export type ResponseDto = {
   engineer: Person;
   /** When the customer brought the missing documents after this response. */
   documentsReceivedAt: string | null;
+  /** Sent to the customer by email (2026-12-11): the date and the address. */
+  emailSentAt: string | null;
+  emailSentTo: string | null;
+  /** Received by the customer in person (2026-12-11). */
+  handedOverAt: string | null;
   /** Working days from the registration date (not counted) to the response date. */
   workingDays: number;
   scan: ScanDto | null;

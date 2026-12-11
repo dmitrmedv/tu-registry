@@ -37,7 +37,12 @@ const created: ApplicationDto = {
   objectCategory: 'RESIDENTIAL_HOUSE',
   objectCategoryOther: null,
   accountNumber: null,
+  inventoryNumber: null,
   comment: null,
+  projectDeveloper: 'CUSTOMER',
+  connectionContractor: 'GRM_OPERATOR',
+  meterInstaller: 'GRM_OPERATOR',
+  equipmentSupplier: 'CUSTOMER',
   registrationMode: 'AUTO',
   status: 'ACTIVE',
   createdBy: { id: employee.id, fullName: employee.fullName },
@@ -66,7 +71,7 @@ function openPage(user = employee) {
 }
 
 async function fillRequiredFields(user: ReturnType<typeof openPage>['user']) {
-  await user.type(screen.getByLabelText('Замовник'), 'ТОВ «Приклад»');
+  await user.type(screen.getByRole('textbox', { name: 'Замовник' }), 'ТОВ «Приклад»');
   await user.type(screen.getByLabelText('Представник замовника'), 'Петренко Іван');
   await user.type(screen.getByLabelText('Телефон'), '(067) 123-45-67');
   await user.type(screen.getByLabelText('Адреса'), 'м. Київ, вул. Прикладна, 1');
@@ -74,7 +79,15 @@ async function fillRequiredFields(user: ReturnType<typeof openPage>['user']) {
   await user.click(screen.getByRole('radio', { name: 'Нова газифікація' }));
   await user.click(screen.getByRole('radio', { name: 'Міська' }));
   await user.selectOptions(screen.getByLabelText('Категорія обʼєкта'), 'Житловий будинок');
+  // Who does each part of the connection (2026-12-11).
+  await user.click(choiceIn('Розробник проєкту', 'Замовник'));
+  await user.click(choiceIn('Виконавець робіт', 'Оператор ГРМ'));
+  await user.click(choiceIn('Встановлення ВОГ', 'Оператор ГРМ'));
+  await user.click(choiceIn('Поставка обладнання', 'Замовник'));
 }
+
+const choiceIn = (group: string, option: string) =>
+  within(screen.getByRole('group', { name: group })).getByRole('radio', { name: option });
 
 describe('NewApplicationPage', () => {
   it('shows today and the expected number as a non-binding hint', async () => {
@@ -116,11 +129,11 @@ describe('NewApplicationPage', () => {
 
     await screen.findByText(/15т\/26-8/);
     await fillRequiredFields(user);
-    // Other phones and emails (2026-11-26): an empty added row is not sent.
+    // One other phone and email (2026-12-11): ＋ adds the row, then disappears.
     await user.click(screen.getByRole('button', { name: /Додати телефон/ }));
-    await user.type(screen.getByLabelText('Телефон 2'), '050 111 22 33');
-    await user.click(screen.getByRole('button', { name: /Додати телефон/ }));
+    expect(screen.queryByRole('button', { name: /Додати телефон/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Додати email/ }));
+    await user.type(screen.getByLabelText('Телефон 2'), '050 111 22 33');
     await user.type(screen.getByLabelText('Email 2'), 'Second@Example.ua');
     await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
 
@@ -141,6 +154,10 @@ describe('NewApplicationPage', () => {
       gasificationType: 'NEW',
       objectType: 'DOMESTIC',
       objectCategory: 'RESIDENTIAL_HOUSE',
+      projectDeveloper: 'CUSTOMER',
+      connectionContractor: 'GRM_OPERATOR',
+      meterInstaller: 'GRM_OPERATOR',
+      equipmentSupplier: 'CUSTOMER',
     });
   });
 
@@ -155,11 +172,13 @@ describe('NewApplicationPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Видалити телефон 2' }));
     expect(screen.queryByLabelText('Телефон 2')).not.toBeInTheDocument();
+    // One other phone at most (2026-12-11): ＋ is back once the row is gone.
+    expect(screen.getByRole('button', { name: /Додати телефон/ })).toBeInTheDocument();
   });
 
   it('leaves for the registry on «Скасувати», dropping what was typed', async () => {
     const { user, router } = openPage();
-    await user.type(await screen.findByLabelText('Замовник'), 'Чернетка');
+    await user.type(await screen.findByRole('textbox', { name: 'Замовник' }), 'Чернетка');
 
     await user.click(screen.getByRole('link', { name: 'Скасувати' }));
 
@@ -209,7 +228,7 @@ describe('NewApplicationPage', () => {
     await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Внутрішня помилка сервера');
-    expect(screen.getByLabelText('Замовник')).toHaveValue('ТОВ «Приклад»');
+    expect(screen.getByRole('textbox', { name: 'Замовник' })).toHaveValue('ТОВ «Приклад»');
   });
 });
 
@@ -253,9 +272,7 @@ describe('NewApplicationPage — object category and comment', () => {
     expect(sent).toHaveLength(0);
 
     await user.type(screen.getByLabelText('Уточніть категорію'), 'Котельня');
-    // The comment is folded until opened (mock-up of 2026-11-28).
-    expect(screen.queryByLabelText('Коментар')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Коментар' }));
+    // The comment beside the scan, open (2026-12-11).
     await user.type(screen.getByLabelText('Коментар'), 'Документи неповні');
     await user.click(screen.getByRole('button', { name: 'Внести заяву' }));
 
@@ -340,25 +357,29 @@ describe('NewApplicationPage — manual registration', () => {
     expect(await screen.findByText(/уже зайнятий \(заява від 02\.02\.2024\)/)).toBeInTheDocument();
   });
 
-  it('explains that a number ahead of the automatic sequence will be skipped', async () => {
+  it('recommends the next automatic number in the field (2026-12-11)', async () => {
     const today = kyivCalendarDate();
     const year = Number(today.slice(0, 4));
-    const { user } = await openManual();
     server.use(
       mock.get('*/api/v1/applications/next-number', () =>
         HttpResponse.json({
-          regNumber: `15т/${today.slice(2, 4)}`,
+          regNumber: `15т/${today.slice(2, 4)}-8`,
           regYear: year,
           regSeq: 15,
           regDate: today,
         }),
       ),
     );
+    const { user } = await openManual();
+    const seq = screen.getByLabelText('Порядковий номер');
+    expect(seq).toHaveAttribute('placeholder', `15т/${today.slice(2, 4)}-8`);
+
+    setDate(`${year - 1}-03-02`);
+    expect(seq).not.toHaveAttribute('placeholder');
 
     setDate(today);
-    await user.type(screen.getByLabelText('Порядковий номер'), '20');
-
-    expect(await screen.findByText(/автоматична нумерація пропустить його/)).toBeInTheDocument();
+    await user.type(seq, '20');
+    expect(screen.queryByText(/автоматична нумерація пропустить/)).not.toBeInTheDocument();
   });
 
   it('accepts digits only and no future dates', async () => {
@@ -437,18 +458,22 @@ describe('NewApplicationPage — unsaved draft', () => {
 
   it('restores typed data after a page reload and offers to clear it', async () => {
     const first = openPage();
-    await first.user.type(await screen.findByLabelText('Замовник'), 'ТОВ «Чернетка»');
+    await first.user.type(
+      await screen.findByRole('textbox', { name: 'Замовник' }),
+      'ТОВ «Чернетка»',
+    );
     await first.user.type(screen.getByLabelText('Телефон'), '0671234567');
 
     cleanup(); // simulates the reload: the app starts again from scratch
     const { user } = openPage();
 
-    expect(await screen.findByLabelText('Замовник')).toHaveValue('ТОВ «Чернетка»');
-    expect(screen.getByLabelText('Телефон')).toHaveValue('0671234567');
+    expect(await screen.findByRole('textbox', { name: 'Замовник' })).toHaveValue('ТОВ «Чернетка»');
+    // As the field shows it: masked while typed (2026-12-10).
+    expect(screen.getByLabelText('Телефон')).toHaveValue('+380 67 123 45 67');
     expect(screen.getByText(/Відновлено незбережені дані від/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Очистити форму' }));
-    expect(screen.getByLabelText('Замовник')).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Замовник' })).toHaveValue('');
     expect(screen.queryByText(/Відновлено незбережені дані/)).not.toBeInTheDocument();
     expect(localStorage.getItem(draftKey(employee.id))).toBeNull();
   });
@@ -472,7 +497,7 @@ describe('NewApplicationPage — unsaved draft', () => {
     const { user } = openPage();
     server.use(mock.post('*/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })));
 
-    await user.type(await screen.findByLabelText('Замовник'), 'ТОВ «Чернетка»');
+    await user.type(await screen.findByRole('textbox', { name: 'Замовник' }), 'ТОВ «Чернетка»');
     await chooseSetting(user, 'Вийти');
 
     await screen.findByRole('heading', { name: 'Вхід до системи' });
@@ -487,7 +512,7 @@ describe('NewApplicationPage — unsaved draft', () => {
 
     openPage(employee);
 
-    expect(await screen.findByLabelText('Замовник')).toHaveValue('');
+    expect(await screen.findByRole('textbox', { name: 'Замовник' })).toHaveValue('');
   });
 
   it('does not restore manual mode for a user who lost the right to use it', async () => {
@@ -501,7 +526,7 @@ describe('NewApplicationPage — unsaved draft', () => {
 
     openPage(employee);
 
-    expect(await screen.findByLabelText('Замовник')).toHaveValue('ТОВ «Архів»');
+    expect(await screen.findByRole('textbox', { name: 'Замовник' })).toHaveValue('ТОВ «Архів»');
     expect(screen.queryByLabelText('Порядковий номер')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Внести заяву' })).toBeInTheDocument();
   });

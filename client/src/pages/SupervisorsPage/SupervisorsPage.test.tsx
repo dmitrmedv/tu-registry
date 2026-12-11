@@ -73,7 +73,7 @@ describe('SupervisorsPage (2026-12-02)', () => {
     await user.click(within(organizationDialog).getByRole('button', { name: 'Додати' }));
     expect(await screen.findByText('МД: додано')).toBeVisible();
 
-    const md = await screen.findByRole('region', { name: 'МД — Монтажна дільниця' });
+    const md = await screen.findByRole('region', { name: 'Монтажна дільниця' });
     expect(md).toHaveTextContent('Відповідальних осіб ще не додано.');
     await user.click(within(md).getByRole('button', { name: 'Додати відповідальну особу' }));
     const dialog = await screen.findByRole('dialog', { name: 'Нова відповідальна особа: МД' });

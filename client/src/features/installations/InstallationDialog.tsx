@@ -186,9 +186,9 @@ function InstallationForm({
       organizations,
       currentOrganization && {
         id: currentOrganization.id,
-        label: `${currentOrganization.shortName} — ${currentOrganization.name}`,
+        label: `${currentOrganization.name}`,
       },
-      (row) => `${row.shortName} — ${row.name}`,
+      (row) => `${row.name}`,
       'неактивна',
     ),
   ];

@@ -49,7 +49,7 @@ describe('EditApplicationPage', () => {
     const sent = captureUpdates();
     const { user, router } = openEdit();
 
-    const customer = await screen.findByLabelText('Замовник');
+    const customer = await screen.findByRole('textbox', { name: 'Замовник' });
     expect(screen.getByRole('button', { name: 'Зберегти' })).toBeDisabled();
     await user.clear(customer);
     await user.type(customer, 'ТОВ «Нова назва»');
@@ -66,7 +66,7 @@ describe('EditApplicationPage', () => {
   it('shows date and number only to those allowed to change them', async () => {
     openEdit(owner);
 
-    await screen.findByLabelText('Замовник');
+    await screen.findByRole('textbox', { name: 'Замовник' });
     expect(screen.queryByLabelText('Порядковий номер')).not.toBeInTheDocument();
     expect(screen.getByText(/^Заява \S+ від /)).toBeInTheDocument();
   });
@@ -108,7 +108,7 @@ describe('EditApplicationPage', () => {
     const latest = makeApplication({ customer: 'Змінено колегою', version: 4 });
     const { user } = openEdit(owner, [makeApplication(), latest]);
 
-    const customer = await screen.findByLabelText('Замовник');
+    const customer = await screen.findByRole('textbox', { name: 'Замовник' });
     await user.clear(customer);
     await user.type(customer, 'Моя правка');
     await user.click(screen.getByRole('button', { name: 'Зберегти' }));
@@ -117,7 +117,7 @@ describe('EditApplicationPage', () => {
     await user.click(screen.getByRole('button', { name: 'Завантажити актуальні дані' }));
 
     await vi.waitFor(() =>
-      expect(screen.getByLabelText('Замовник')).toHaveValue('Змінено колегою'),
+      expect(screen.getByRole('textbox', { name: 'Замовник' })).toHaveValue('Змінено колегою'),
     );
   });
 
@@ -249,7 +249,7 @@ describe('EditApplicationPage — scan', () => {
       }),
     );
 
-    const customer = await screen.findByLabelText('Замовник');
+    const customer = await screen.findByRole('textbox', { name: 'Замовник' });
     await user.clear(customer);
     await user.type(customer, 'ТОВ «Нова назва»');
     await user.upload(screen.getByLabelText('PDF-файл скану'), makePdf('новий.pdf'));
@@ -304,5 +304,34 @@ describe('EditApplicationPage — scan', () => {
     expect(await screen.findByText('Скан не завантажено: Це не PDF')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Видалити скан' })).toBeVisible();
     expect(router.state.location.pathname).toBe('/applications/app00000000000000000001/edit');
+  });
+
+  it('asks an older record for who does each part, and lets it drop its extra phones (2026-12-11)', async () => {
+    const sent = captureUpdates();
+    const older = makeApplication({
+      projectDeveloper: null,
+      connectionContractor: 'CUSTOMER',
+      meterInstaller: 'CUSTOMER',
+      equipmentSupplier: 'CUSTOMER',
+      extraPhones: ['+380501112233', '+380631112233'],
+    });
+    const { user } = openEdit(owner, [older]);
+
+    // Both phones from before stay shown; the second one can be removed.
+    expect(await screen.findByLabelText('Телефон 3')).toHaveValue('+380 63 111 22 33');
+    await user.click(screen.getByRole('button', { name: 'Видалити телефон 3' }));
+    expect(screen.queryByLabelText('Телефон 3')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }));
+    expect(await screen.findByText('Оберіть: замовник чи оператор ГРМ')).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+
+    const developer = screen.getByRole('group', { name: 'Розробник проєкту' });
+    await user.click(within(developer).getByRole('radio', { name: 'Оператор ГРМ' }));
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }));
+
+    await screen.findByText('Зміни збережено');
+    expect(sent).toEqual([
+      { extraPhones: ['+380501112233'], projectDeveloper: 'GRM_OPERATOR', version: older.version },
+    ]);
   });
 });

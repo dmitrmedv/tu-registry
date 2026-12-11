@@ -17,7 +17,7 @@
   align-items: start;
 
   @include up(lg) {
-    grid-template-columns: minmax(0, 1fr) minmax(260px, 300px);
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 30px);
   }
 }
 

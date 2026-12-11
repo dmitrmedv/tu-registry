@@ -21,6 +21,7 @@ const PATHS = {
   archive: 'M3 4h18v4H3Z M5 8v12h14V8 M10 12h4',
   key: 'M15 5a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z M12.2 11.8 4 20 M7 17l2 2 M5 19l2 2',
   filterOff: 'M3 5h18l-7 8v6l-4 2v-8Z M3 3l18 18',
+  mail: 'M3 6h18v12H3Z M3 6l9 7 9-7',
 } as const;
 
 export type IconName = keyof typeof PATHS;

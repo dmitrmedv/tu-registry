@@ -103,7 +103,7 @@ export function describeDetails(entry: AuditLogDto): string {
       const show = (field: string, value: unknown) =>
         value === null || value === undefined
           ? '—'
-          : field === 'responseDate' || field === 'documentsReceivedAt' || field === 'preparedDate'
+          : /^\d{4}-\d{2}-\d{2}$/.test(text(value))
             ? formatCalendarDate(text(value))
             : (TU_VALUE_LABELS[field]?.[text(value)] ?? text(value));
       return changes
@@ -113,7 +113,7 @@ export function describeDetails(entry: AuditLogDto): string {
               ? 'замінено скан'
               : 'додано скан'
             : // Customer data is not journalled: only that it changed.
-              c.field === 'customer' || c.field === 'address'
+              c.field === 'customer' || c.field === 'address' || c.field === 'emailSentTo'
               ? `${DOCUMENT_FIELD_LABELS[c.field]}: змінено`
               : `${DOCUMENT_FIELD_LABELS[c.field] ?? c.field}: ${show(c.field, c.from)} → ${show(c.field, c.to)}`,
         )

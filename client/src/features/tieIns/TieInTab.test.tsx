@@ -88,7 +88,7 @@ describe('the tie-in (2026-12-06)', () => {
       .getAllByRole('option')
       .map((option) => option.textContent);
 
-  it('is added: the department, no date yet, no act until the date', async () => {
+  it('is added: the department and the scheme; the date and the act come later (decision 90)', async () => {
     const { created } = stubCard([]);
     const { user } = renderApp(`/applications/${APP.id}`);
     const dialog = await openDialog(user);
@@ -96,18 +96,15 @@ describe('the tie-in (2026-12-06)', () => {
     const department = within(dialog).getByLabelText('Відділ, що виконує врізання');
     expect(optionsOf(department)).toEqual([
       'Оберіть відділ',
-      'МД — Монтажна дільниця',
-      'СВП — Служба врізок та підключень',
+      'Монтажна дільниця',
+      'Служба врізок та підключень',
     ]);
     expect(within(dialog).getByText('Скан схеми')).toBeVisible();
     expect(within(dialog).getByText('Скан форми Н')).toBeVisible();
     expect(within(dialog).queryByText('Скан акта надання послуги з приєднання')).toBeNull();
-    await user.type(
-      within(dialog).getByLabelText('Дата фактичного врізання (наряд на врізання)'),
-      '2026-02-19',
-    );
-    expect(within(dialog).getByText('Скан акта надання послуги з приєднання')).toBeVisible();
-    await user.clear(within(dialog).getByLabelText('Дата фактичного врізання (наряд на врізання)'));
+    expect(
+      within(dialog).queryByLabelText('Дата фактичного врізання (наряд на врізання)'),
+    ).toBeNull();
 
     await user.selectOptions(department, SVP);
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
@@ -136,14 +133,53 @@ describe('the tie-in (2026-12-06)', () => {
     ]);
     renderApp(`/applications/${APP.id}?tab=tieIn`);
     const frame = await screen.findByRole('region', { name: 'Врізка (СВП) від 19.02.2026' });
-    expect(frame).toHaveTextContent('СВП — Служба врізок та підключень');
-    expect(frame).toHaveTextContent('20.02.2026');
+    expect(frame).toHaveTextContent('Служба врізок та підключень');
     expect(within(frame).getByRole('button', { name: 'Переглянути скан схеми' })).toBeVisible();
+    expect(within(frame).queryByRole('button', { name: 'Переглянути скан форми Н' })).toBeNull();
+    // The tie-in done: its own part, with its act (decision 91).
+    const done = screen.getByRole('region', { name: 'Виконання: Врізка (СВП)' });
+    expect(done).toHaveTextContent('Дата фактичного врізання20.02.2026');
     expect(
-      within(frame).getByRole('button', {
+      within(done).getByRole('button', {
         name: 'Переглянути скан акта надання послуги з приєднання',
       }),
     ).toBeVisible();
-    expect(within(frame).queryByRole('button', { name: 'Переглянути скан форми Н' })).toBeNull();
+    expect(within(done).getByRole('button', { name: 'Змінити виконання' })).toBeVisible();
+  });
+
+  it('marks the tie-in done from its own part: the date, then the act', async () => {
+    const patches: unknown[] = [];
+    const uploads: string[] = [];
+    stubCard([saved]);
+    server.use(
+      mock.patch(`${BASE}/tie-ins/:tid`, async ({ request }) => {
+        patches.push(await request.json());
+        return HttpResponse.json({ ...saved, tieInDate: '2026-02-20', version: 2 });
+      }),
+      mock.put(`${BASE}/tie-ins/:tid/files/:kind`, ({ params }) => {
+        uploads.push(String(params.kind));
+        return HttpResponse.json({ ...saved, tieInDate: '2026-02-20', act: scan, version: 2 });
+      }),
+    );
+    const { user } = renderApp(`/applications/${APP.id}?tab=tieIn`);
+    await screen.findByRole('region', { name: 'Врізка (СВП) від 19.02.2026' });
+    // Not done yet: one action in its part, nothing in the rows.
+    const done = screen.getByRole('region', { name: 'Виконання: Врізка (СВП)' });
+    await user.click(within(done).getByRole('button', { name: 'Врізання виконано' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Врізка (СВП)' });
+    await user.type(
+      within(dialog).getByLabelText('Дата фактичного врізання (наряд на врізання)'),
+      '2026-02-20',
+    );
+    await user.upload(
+      within(dialog).getByLabelText('PDF-файл скану'),
+      new File(['%PDF'], 'Акт.pdf', { type: 'application/pdf' }),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+
+    expect(await screen.findByText('Врізка (СВП) збережено')).toBeVisible();
+    expect(patches).toEqual([{ organizationId: SVP, tieInDate: '2026-02-20', version: 1 }]);
+    expect(uploads).toEqual(['act']);
   });
 });

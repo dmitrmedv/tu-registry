@@ -151,6 +151,26 @@ describe('application card, editing, annulment and history', () => {
       expect(cleared.body.extraPhones).toEqual([]);
     });
 
+    it('sets, changes and clears the inventory number of any application (2026-12-10)', async () => {
+      const created = await register(owner);
+
+      const set = await patch(owner, created.id, { inventoryNumber: ' 75032 ', version: 1 });
+      expect(set.status).toBe(200);
+      expect(set.body.inventoryNumber).toBe('75032');
+      const tooLong = await patch(owner, created.id, {
+        inventoryNumber: '1'.repeat(51),
+        version: 2,
+      });
+      expect(tooLong.status).toBe(400);
+      const cleared = await patch(owner, created.id, { inventoryNumber: '', version: 2 });
+      expect(cleared.body.inventoryNumber).toBeNull();
+      const changes = await ApplicationChange.find({ action: 'UPDATED' }).sort({ _id: 1 }).lean();
+      expect(changes.map((change) => change.changes)).toEqual([
+        [{ field: 'inventoryNumber', oldValue: null, newValue: '75032' }],
+        [{ field: 'inventoryNumber', oldValue: '75032', newValue: null }],
+      ]);
+    });
+
     it('keeps a personal account / contract number for a reconstruction only', async () => {
       const created = await register(owner);
 

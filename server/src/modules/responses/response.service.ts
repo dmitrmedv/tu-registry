@@ -31,7 +31,28 @@ export type ResponseRecord = DocumentRecord & {
   outgoingNumber: string;
   responseDate: Date;
   documentsReceivedAt?: Date | null;
+  emailSentAt?: Date | null;
+  emailSentTo?: string | null;
+  handedOverAt?: Date | null;
 };
+
+const isoOrNull = (date: Date | null | undefined) => (date ? toIsoDate(date) : null);
+
+/** The dates of a response's own events: none before the response, none in the future. */
+const RESPONSE_DATES = {
+  documentsReceivedAt: {
+    future: 'Дата надходження не може бути в майбутньому',
+    early: 'Документи не можуть надійти раніше дати відповіді',
+  },
+  emailSentAt: {
+    future: 'Дата надсилання не може бути в майбутньому',
+    early: 'Відповідь не можна надіслати раніше її дати',
+  },
+  handedOverAt: {
+    future: 'Дата отримання не може бути в майбутньому',
+    early: 'Відповідь не можна отримати раніше її дати',
+  },
+} as const;
 
 export const RESPONSE: DocumentKind<ResponseRecord> = {
   model: ApplicationResponse,
@@ -60,7 +81,10 @@ async function toDtos(app: ApplicationDocument, rows: ResponseRecord[]): Promise
     ...common(row),
     outgoingNumber: row.outgoingNumber,
     responseDate: toIsoDate(row.responseDate),
-    documentsReceivedAt: row.documentsReceivedAt ? toIsoDate(row.documentsReceivedAt) : null,
+    documentsReceivedAt: isoOrNull(row.documentsReceivedAt),
+    emailSentAt: isoOrNull(row.emailSentAt),
+    emailSentTo: row.emailSentAt ? (row.emailSentTo ?? null) : null,
+    handedOverAt: isoOrNull(row.handedOverAt),
     workingDays: countWorkingDays(regDate, toIsoDate(row.responseDate), exceptions),
   }));
 }
@@ -127,31 +151,43 @@ export async function updateResponse(
     outgoingNumber: current.outgoingNumber,
     responseDate: toIsoDate(current.responseDate),
     engineer: current.engineerName,
-    documentsReceivedAt: current.documentsReceivedAt
-      ? toIsoDate(current.documentsReceivedAt)
-      : null,
+    documentsReceivedAt: isoOrNull(current.documentsReceivedAt),
+    emailSentAt: isoOrNull(current.emailSentAt),
+    emailSentTo: current.emailSentAt ? (current.emailSentTo ?? null) : null,
+    handedOverAt: isoOrNull(current.handedOverAt),
   };
+  const given = <T>(value: T | undefined, before: T) => (value === undefined ? before : value);
   const next = {
     outgoingNumber: input.outgoingNumber ?? was.outgoingNumber,
     responseDate: input.responseDate ?? was.responseDate,
     engineer: was.engineer,
-    documentsReceivedAt:
-      input.documentsReceivedAt === undefined ? was.documentsReceivedAt : input.documentsReceivedAt,
+    documentsReceivedAt: given(input.documentsReceivedAt, was.documentsReceivedAt),
+    emailSentAt: given(input.emailSentAt, was.emailSentAt),
+    // Cleared with its date; a new date comes with its address (the schema asks for both).
+    emailSentTo:
+      input.emailSentAt === null ? null : given(input.emailSentTo ?? undefined, was.emailSentTo),
+    handedOverAt: given(input.handedOverAt, was.handedOverAt),
   };
 
   if (next.responseDate !== was.responseDate) {
     await assertDocumentDate(app, 'responseDate', next.responseDate, 'Дата відповіді');
   }
-  if (next.documentsReceivedAt && next.documentsReceivedAt !== was.documentsReceivedAt) {
-    if (next.documentsReceivedAt > kyivToday().iso) {
-      throw fieldError('documentsReceivedAt', 'Дата надходження не може бути в майбутньому');
+  for (const field of Object.keys(RESPONSE_DATES) as (keyof typeof RESPONSE_DATES)[]) {
+    const date = next[field];
+    if (!date) continue;
+    if (date !== was[field] && date > kyivToday().iso) {
+      throw fieldError(field, RESPONSE_DATES[field].future);
+    }
+    if (date < next.responseDate) {
+      throw fieldError(input[field] ? field : 'responseDate', RESPONSE_DATES[field].early);
     }
   }
-  if (next.documentsReceivedAt && next.documentsReceivedAt < next.responseDate) {
-    throw fieldError(
-      input.documentsReceivedAt ? 'documentsReceivedAt' : 'responseDate',
-      'Документи не можуть надійти раніше дати відповіді',
-    );
+  // Only to an address the application has (the main or the other one) at the time.
+  if (next.emailSentTo && next.emailSentTo !== was.emailSentTo) {
+    const addresses = [app.email, ...(app.extraEmails ?? [])].filter(Boolean);
+    if (!addresses.includes(next.emailSentTo)) {
+      throw fieldError('emailSentTo', 'Цієї адреси немає в заяві');
+    }
   }
 
   const $set: Record<string, unknown> = { updatedBy: actor.id };
@@ -168,9 +204,16 @@ export async function updateResponse(
 
   $set.outgoingNumber = next.outgoingNumber;
   $set.responseDate = fromIsoDate(next.responseDate);
+  const $unset: Record<string, 1> = {};
+  for (const field of Object.keys(RESPONSE_DATES) as (keyof typeof RESPONSE_DATES)[]) {
+    const date = next[field];
+    if (date) $set[field] = fromIsoDate(date);
+    else $unset[field] = 1;
+  }
+  if (next.emailSentTo) $set.emailSentTo = next.emailSentTo;
+  else $unset.emailSentTo = 1;
   const update: Record<string, unknown> = { $set, $inc: { version: 1 } };
-  if (next.documentsReceivedAt) $set.documentsReceivedAt = fromIsoDate(next.documentsReceivedAt);
-  else update.$unset = { documentsReceivedAt: 1 };
+  if (Object.keys($unset).length > 0) update.$unset = $unset;
 
   await changeDocuments(app, (session) => updateSeen(RESPONSE, current, update, session));
   await auditDocument(

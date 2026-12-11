@@ -20,6 +20,10 @@ const body = {
   objectAddress: 'вул. Прикладна, 1',
   objectType: 'NON_DOMESTIC',
   objectCategory: 'NON_RESIDENTIAL',
+  projectDeveloper: 'CUSTOMER',
+  connectionContractor: 'GRM_OPERATOR',
+  meterInstaller: 'GRM_OPERATOR',
+  equipmentSupplier: 'CUSTOMER',
 };
 
 async function employee() {
@@ -52,11 +56,44 @@ describe('applications API', () => {
       objectCategory: 'NON_RESIDENTIAL',
       objectCategoryOther: null,
       comment: null,
+      projectDeveloper: 'CUSTOMER',
+      connectionContractor: 'GRM_OPERATOR',
+      meterInstaller: 'GRM_OPERATOR',
+      equipmentSupplier: 'CUSTOMER',
       registrationMode: 'AUTO',
       createdBy: { id: user.id, fullName: user.fullName },
     });
     const audit = await AuditLog.findOne({ action: 'APPLICATION_CREATED' });
     expect(JSON.stringify(audit?.details)).not.toMatch(/Приклад|Петренко|380|example/);
+  });
+
+  it('needs who does each part of the connection (2026-12-11)', async () => {
+    const { auth } = await employee();
+    const { meterInstaller: _omitted, ...withoutOne } = body;
+
+    const res = await request(app).post(APPLICATIONS).set(auth).send(withoutOne);
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.fieldErrors.meterInstaller).toEqual([
+      'Оберіть: замовник чи оператор ГРМ',
+    ]);
+  });
+
+  it('takes one other phone and one other email (2026-12-11)', async () => {
+    const { auth } = await employee();
+
+    const two = await request(app)
+      .post(APPLICATIONS)
+      .set(auth)
+      .send({ ...body, extraPhones: ['0501112233', '0631112233'] });
+    const one = await request(app)
+      .post(APPLICATIONS)
+      .set(auth)
+      .send({ ...body, extraPhones: ['0501112233'], extraEmails: ['second@example.ua'] });
+
+    expect(two.status).toBe(400);
+    expect(JSON.stringify(two.body)).toContain('Додатковий телефон може бути лише один');
+    expect(one.status).toBe(201);
   });
 
   it('stores a missing representative as null', async () => {

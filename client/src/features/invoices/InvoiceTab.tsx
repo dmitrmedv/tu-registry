@@ -15,6 +15,7 @@ import {
   CancellationNote,
   DocumentFrame,
   documentStyles as styles,
+  PagedDocument,
 } from '@/features/documents';
 import { toApiError } from '@/shared/api/apiError';
 import { formatDateTime } from '@/shared/lib/format';
@@ -70,13 +71,13 @@ function InvoiceView({
   return (
     <div className={tabStyles.view}>
       <div className={tabStyles.columns}>
-        <DocumentFrame title="Загальна інформація">
+        <DocumentFrame title="Загальна інформація" hideTitle>
           <DataList labels="fixed">
             <DataRow label="Розрахунок">{titleOf(invoice)}</DataRow>
             {/* A standard connection's calculation goes to no agreement (2026-12-01). */}
             {!invoice.standard && (
               <DataRow label="Додаткова угода">
-                {invoice.agreementNumber === null ? '—' : `№ ${invoice.agreementNumber}`}
+                {invoice.agreementNumber !== null && `№ ${invoice.agreementNumber}`}
               </DataRow>
             )}
             {/* The term is agreement № 1's only (2026-11-29). */}
@@ -209,110 +210,98 @@ export function InvoiceTab({ app }: { app: ApplicationDto }) {
     <>
       {shown ? (
         // Straight on the tab, with no frame of its own (mock-up of 2026-11-22).
-        <section
-          aria-label={`Розрахунок ${titleOf(shown)}`}
-          className={clsx(tabStyles.document, shown.cancellation && tabStyles.cancelled)}
+        <PagedDocument
+          title={`Розрахунок ${titleOf(shown)}`}
+          badge={shown.cancellation && <Badge tone="danger">Скасовано</Badge>}
+          pager={{
+            position,
+            count: invoices.length,
+            onMove: (index) => setShownId(invoices[index]!.id),
+            previous: 'Попередній розрахунок',
+            next: 'Наступний розрахунок',
+          }}
+          add={addButton}
         >
-          {shown.cancellation && (
-            <span className={tabStyles.badge}>
-              <Badge tone="danger">Скасовано</Badge>
-            </span>
-          )}
-          <InvoiceView
-            invoice={shown}
-            note={shown.cancellation && <CancellationNote cancellation={shown.cancellation} />}
-            footer={
-              <div className={clsx(styles.frameFooter, tabStyles.footer)}>
-                <div className={styles.frameActions}>
-                  {shown.basis && (
-                    <IconButton
-                      icon="eye"
-                      label={
-                        shown.standard
-                          ? 'Відкрити скан довідки про вартість'
-                          : 'Відкрити підставу розрахунку'
-                      }
-                      title={shown.basis.name}
-                      onClick={() => openFile(shown, 'basis')}
-                    />
-                  )}
-                  {/* The works' calculation only: a standard one is a single sum (2026-12-01). */}
-                  {!shown.standard && (
-                    <MenuButton
-                      icon="download"
-                      label="Завантажити розрахунок"
-                      align="start"
-                      items={[
-                        { label: '.xlsx', onSelect: () => downloadExcel(shown) },
-                        { label: 'PDF', onSelect: () => openInvoicePdf(shown) },
-                      ]}
-                    />
-                  )}
-                </div>
-                <div className={styles.frameFooterEnd}>
-                  {invoices.length > 1 && (
-                    <div className={styles.frameActions}>
-                      <span className={tabStyles.position}>
-                        {position + 1} з {invoices.length}
-                      </span>
-                      <IconButton
-                        icon="chevronLeft"
-                        label="Попередній розрахунок"
-                        disabled={position === 0}
-                        onClick={() => setShownId(invoices[position - 1]!.id)}
-                      />
-                      <IconButton
-                        icon="chevronRight"
-                        label="Наступний розрахунок"
-                        disabled={position === invoices.length - 1}
-                        onClick={() => setShownId(invoices[position + 1]!.id)}
-                      />
-                    </div>
-                  )}
+          <section
+            aria-label={`Розрахунок ${titleOf(shown)}`}
+            className={clsx(tabStyles.document, shown.cancellation && tabStyles.cancelled)}
+          >
+            <InvoiceView
+              invoice={shown}
+              note={shown.cancellation && <CancellationNote cancellation={shown.cancellation} />}
+              footer={
+                <div className={clsx(styles.frameFooter, tabStyles.footer)}>
                   <div className={styles.frameActions}>
-                    {addButton}
-                    {manage && !shown.cancellation && (
-                      <>
-                        <IconButton
-                          icon="pencil"
-                          label="Редагувати"
-                          onClick={() => setDialog({ kind: 'edit', invoice: shown })}
-                        />
-                        <IconButton
-                          icon="ban"
-                          label="Скасувати"
-                          tone="danger"
-                          onClick={() => setDialog({ kind: 'cancel', invoice: shown })}
-                        />
-                      </>
-                    )}
-                    {shown.cancellation && canRestoreDocument(app, user) && (
+                    {shown.basis && (
                       <IconButton
-                        icon="restore"
-                        label="Відновити"
-                        loading={restore.isPending}
-                        onClick={() =>
-                          run(
-                            () => restore.mutateAsync({ id: shown.id, version: shown.version }),
-                            `Розрахунок ${invoiceName(shown)} відновлено`,
-                          )
+                        icon="eye"
+                        label={
+                          shown.standard
+                            ? 'Відкрити скан довідки про вартість'
+                            : 'Відкрити підставу розрахунку'
                         }
+                        title={shown.basis.name}
+                        onClick={() => openFile(shown, 'basis')}
                       />
                     )}
-                    {canDeleteDocument(app, user) && (
-                      <IconButton
-                        icon="trash"
-                        label="Видалити"
-                        tone="danger"
-                        onClick={() => setDialog({ kind: 'delete', invoice: shown })}
+                    {/* The works' calculation only: a standard one is a single sum (2026-12-01). */}
+                    {!shown.standard && (
+                      <MenuButton
+                        icon="download"
+                        label="Завантажити розрахунок"
+                        align="start"
+                        items={[
+                          { label: '.xlsx', onSelect: () => downloadExcel(shown) },
+                          { label: 'PDF', onSelect: () => openInvoicePdf(shown) },
+                        ]}
                       />
                     )}
                   </div>
+                  <div className={styles.frameFooterEnd}>
+                    <div className={styles.frameActions}>
+                      {manage && !shown.cancellation && (
+                        <>
+                          <IconButton
+                            icon="pencil"
+                            label="Редагувати"
+                            onClick={() => setDialog({ kind: 'edit', invoice: shown })}
+                          />
+                          <IconButton
+                            icon="ban"
+                            label="Скасувати"
+                            tone="danger"
+                            onClick={() => setDialog({ kind: 'cancel', invoice: shown })}
+                          />
+                        </>
+                      )}
+                      {shown.cancellation && canRestoreDocument(app, user) && (
+                        <IconButton
+                          icon="restore"
+                          label="Відновити"
+                          loading={restore.isPending}
+                          onClick={() =>
+                            run(
+                              () => restore.mutateAsync({ id: shown.id, version: shown.version }),
+                              `Розрахунок ${invoiceName(shown)} відновлено`,
+                            )
+                          }
+                        />
+                      )}
+                      {canDeleteDocument(app, user) && (
+                        <IconButton
+                          icon="trash"
+                          label="Видалити"
+                          tone="danger"
+                          onClick={() => setDialog({ kind: 'delete', invoice: shown })}
+                        />
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            }
-          />
-        </section>
+              }
+            />
+          </section>
+        </PagedDocument>
       ) : (
         <>
           <p className={styles.muted}>Розрахунків ще немає.</p>

@@ -38,6 +38,37 @@ describe('response schemas', () => {
     expect(updateResponseSchema.safeParse({ outgoingNumber: '1' }).success).toBe(false);
   });
 
+  it('marks how the customer got it: by email with the address, in person (2026-12-11)', () => {
+    expect(
+      updateResponseSchema.parse({
+        version: 1,
+        emailSentAt: '2026-12-10',
+        emailSentTo: ' Ivan@Mail.com ',
+        handedOverAt: '2026-12-11',
+      }),
+    ).toEqual({
+      version: 1,
+      emailSentAt: '2026-12-10',
+      emailSentTo: 'ivan@mail.com',
+      handedOverAt: '2026-12-11',
+    });
+    // Cleared by null; a date sent by email needs its address, an address its date.
+    expect(updateResponseSchema.parse({ version: 1, emailSentAt: null })).toEqual({
+      version: 1,
+      emailSentAt: null,
+    });
+    expect(updateResponseSchema.safeParse({ version: 1, emailSentAt: '2026-12-10' }).success).toBe(
+      false,
+    );
+    expect(updateResponseSchema.safeParse({ version: 1, emailSentTo: 'a@b.ua' }).success).toBe(
+      false,
+    );
+    expect(
+      updateResponseSchema.safeParse({ version: 1, emailSentAt: '2026-12-10', emailSentTo: 'x' })
+        .success,
+    ).toBe(false);
+  });
+
   it('cancels with a reason', () => {
     expect(cancelDocumentSchema.safeParse({ reason: ' ', version: 1 }).success).toBe(false);
     expect(cancelDocumentSchema.parse({ reason: ' Помилка ', version: 1 }).reason).toBe('Помилка');

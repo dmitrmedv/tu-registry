@@ -52,6 +52,10 @@ export async function createApplication(
       objectAddress: 'вул. Тестова, 1',
       objectType: 'DOMESTIC',
       objectCategory: 'RESIDENTIAL_HOUSE',
+      projectDeveloper: 'CUSTOMER',
+      connectionContractor: 'GRM_OPERATOR',
+      meterInstaller: 'GRM_OPERATOR',
+      equipmentSupplier: 'CUSTOMER',
       ...overrides,
     },
   });
@@ -82,3 +86,15 @@ export const kyivTodayText = () =>
     month: '2-digit',
     year: 'numeric',
   });
+
+/** Who does each part of the connection (2026-12-11): required in the application form. */
+export async function chooseResponsibleParties(page: Page) {
+  for (const [group, option] of [
+    ['Розробник проєкту', 'Замовник'],
+    ['Виконавець робіт', 'Оператор ГРМ'],
+    ['Встановлення ВОГ', 'Оператор ГРМ'],
+    ['Поставка обладнання', 'Замовник'],
+  ]) {
+    await page.getByRole('group', { name: group }).getByRole('radio', { name: option }).check();
+  }
+}

@@ -17,6 +17,11 @@ const responseSchema = new Schema(
     engineerName: { type: String, required: true },
     // The customer brought the missing documents: processing goes on.
     documentsReceivedAt: { type: Date, default: undefined },
+    // How it reached the customer (2026-12-11): sent by email (the date and the address), received
+    // in person, or both. Marked by hand for now; sending from here may set them later.
+    emailSentAt: { type: Date, default: undefined },
+    emailSentTo: { type: String, default: undefined },
+    handedOverAt: { type: Date, default: undefined },
     scan: { type: scanRecordSchema, default: undefined },
     // Replaced scans are kept: they were part of the processing.
     previousScans: { type: [scanRecordSchema], default: [] },

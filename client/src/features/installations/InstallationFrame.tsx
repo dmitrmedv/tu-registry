@@ -120,9 +120,7 @@ export function InstallationFrame({
         </span>
       )}
       <DataList labels="fixed">
-        <DataRow label="Монтажна організація">
-          {shown.organization.shortName} — {shown.organization.name}
-        </DataRow>
+        <DataRow label="Монтажна організація">{shown.organization.name}</DataRow>
         <DataRow label="Передано проєктну документацію">
           {formatCalendarDate(shown.transferDate)}
         </DataRow>

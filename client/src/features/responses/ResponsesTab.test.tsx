@@ -45,11 +45,9 @@ function openCard(rows: ResponseDto[], user: UserDto = owner, app: ApplicationDt
 }
 
 const section = () => screen.findByRole('tabpanel', { name: 'Відповідь' });
-/** The frames of the tab, in the order shown: the first response on the left. */
-const frames = async () => (await section()).querySelectorAll<HTMLElement>('article');
-const frameNames = async () =>
-  [...(await frames())].map((frame) => frame.getAttribute('aria-label'));
-const onlyFrame = () => screen.findByRole('article', { name: /^Відповідь/ });
+/** The response shown (2026-12-11): its left part, named after it, and its status. */
+const onlyFrame = () => screen.findByRole('region', { name: /^Відповідь №/ });
+const statusPart = () => screen.findByRole('region', { name: /^Статус відповіді/ });
 /** The choices of the «Додати модуль» dialog: name and whether it can be added. */
 async function moduleChoices(user: ReturnType<typeof renderApp>['user']) {
   await user.click(await screen.findByRole('button', { name: 'Додати модуль' }));
@@ -60,8 +58,8 @@ async function moduleChoices(user: ReturnType<typeof renderApp>['user']) {
 }
 
 describe('responses in the application card', () => {
-  it('shows every response in its frame, side by side in date order', async () => {
-    openCard([
+  it('shows one response at a time, the latest first, paging with ‹ › in the header', async () => {
+    const { user } = openCard([
       makeResponse({ workingDays: 4, documentsReceivedAt: '2026-03-20' }),
       makeResponse({
         id: 'resp0000000000000000003',
@@ -80,14 +78,14 @@ describe('responses in the application card', () => {
       }),
     ]);
 
-    await waitFor(async () =>
-      expect(await frameNames()).toEqual([
-        'Відповідь № 125/01-15 від 16.03.2026',
-        'Відповідь № помилкова від 16.03.2026',
-        'Відповідь № 130/01-15 від 25.03.2026',
-      ]),
-    );
-    const [first, wrong, latest] = [...(await frames())] as HTMLElement[];
+    const latest = await onlyFrame();
+    expect(latest).toHaveAccessibleName('Відповідь № 130/01-15 від 25.03.2026');
+    const region = await section();
+    expect(
+      within(region).getByRole('heading', { level: 3, name: /^Відповідь №/ }),
+    ).toHaveTextContent('Відповідь № 130/01-15 від 25.03.2026');
+    expect(screen.getByText('3 з 3')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Наступна відповідь' })).toBeDisabled();
     // Label and value per row, as on the mock-up; no deadline figures.
     for (const row of [
       'Відповідь№ 130/01-15',
@@ -98,16 +96,35 @@ describe('responses in the application card', () => {
       expect(latest).toHaveTextContent(row);
     }
     expect(latest).not.toHaveTextContent('робоч');
-    expect(within(latest!).getByText('Бойко А.')).toHaveAttribute('title', 'Бойко Андрій');
-    // Documents received through the API are still shown, but not entered in the card.
-    expect(first).toHaveTextContent('Документи надійшли20.03.2026');
-    expect(screen.queryByRole('button', { name: 'Документи надійшли' })).toBeNull();
-    // Each frame has its own actions; a cancelled one only says why.
-    expect(within(first!).getByRole('button', { name: 'Редагувати' })).toBeVisible();
-    expect(wrong).toHaveTextContent('Скасовано');
+    expect(within(latest).getByText('Бойко А.')).toHaveAttribute('title', 'Бойко Андрій');
+    expect(within(latest).getByRole('button', { name: 'Редагувати' })).toBeVisible();
+    // Nothing entered of its status yet: one action in its place, no buttons in rows.
+    const status = await statusPart();
+    expect(within(status).getByRole('button', { name: 'Додати статус відповіді' })).toBeVisible();
+    expect(within(status).queryByRole('button', { name: 'Змінити статус' })).toBeNull();
+
+    // A cancelled one only says why, and offers no status to add.
+    await user.click(screen.getByRole('button', { name: 'Попередня відповідь' }));
+    const wrong = await screen.findByRole('region', {
+      name: 'Відповідь № помилкова від 16.03.2026',
+    });
+    expect(screen.getByText('2 з 3')).toBeVisible();
+    expect(screen.getByText('Скасовано')).toBeVisible();
     expect(wrong).toHaveTextContent('Скасував: Олена Коваль');
     expect(wrong).toHaveTextContent('Причина: Внесено помилково');
-    expect(within(wrong!).queryByRole('button', { name: 'Редагувати' })).toBeNull();
+    expect(within(wrong).queryByRole('button', { name: 'Редагувати' })).toBeNull();
+    expect(within(await statusPart()).queryByRole('button')).toBeNull();
+    expect(await statusPart()).toHaveTextContent('Дані про передачу не внесено.');
+
+    // The first: its status shown, changed from the part's bottom.
+    await user.click(screen.getByRole('button', { name: 'Попередня відповідь' }));
+    expect(await onlyFrame()).toHaveAccessibleName('Відповідь № 125/01-15 від 16.03.2026');
+    expect(screen.getByRole('button', { name: 'Попередня відповідь' })).toBeDisabled();
+    const firstStatus = await statusPart();
+    expect(firstStatus).toHaveTextContent('Документи надійшли20.03.2026');
+    expect(firstStatus).not.toHaveTextContent('Отримано особисто');
+    expect(within(firstStatus).getByRole('button', { name: 'Змінити статус' })).toBeVisible();
+    expect(within(firstStatus).getByRole('button', { name: 'Очистити статус' })).toBeVisible();
   });
 
   it('has no tab until there is a response, and offers it in «Додати модуль»', async () => {
@@ -205,9 +222,7 @@ describe('responses in the application card', () => {
       }),
     );
 
-    await user.click(
-      await within(await section()).findByRole('button', { name: 'Додати відповідь' }),
-    );
+    await user.click(await screen.findByRole('button', { name: 'Додати відповідь' }));
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
     await user.type(within(dialog).getByLabelText('Номер вихідного'), '140/01-15');
     await user.clear(within(dialog).getByLabelText('Дата відповіді'));
@@ -217,13 +232,11 @@ describe('responses in the application card', () => {
 
     expect(await screen.findByText('Відповідь № 140/01-15 додано')).toBeVisible();
     expect(posted).toHaveLength(1);
-    // The new one to the right of the first.
+    // The new one is shown, the second of two.
     await waitFor(async () =>
-      expect(await frameNames()).toEqual([
-        'Відповідь № 125/01-15 від 16.03.2026',
-        'Відповідь № 140/01-15 від 30.03.2026',
-      ]),
+      expect(await onlyFrame()).toHaveAccessibleName('Відповідь № 140/01-15 від 30.03.2026'),
     );
+    expect(screen.getByText('2 з 2')).toBeVisible();
   });
 
   it('keeps a saved response when only its scan fails, and sends just the file again', async () => {
@@ -352,7 +365,8 @@ describe('responses in the application card', () => {
 
   it('does not let a user restore a cancelled response', async () => {
     openCard([cancelled]);
-    expect(await within(await onlyFrame()).findByText('Скасовано')).toBeVisible();
+    await onlyFrame();
+    expect(screen.getByText('Скасовано')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Відновити' })).toBeNull();
     // Another response can still be added in the tab.
     expect(screen.getByRole('button', { name: 'Додати відповідь' })).toBeVisible();
@@ -409,8 +423,149 @@ describe('responses in the application card', () => {
 
     expect(await onlyFrame()).toBeVisible();
     const region = await section();
-    expect(within(region).queryByRole('button', { name: 'Додати відповідь' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Додати відповідь' })).toBeNull();
     expect(within(region).queryByRole('button', { name: 'Редагувати' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Додати модуль' })).toBeNull();
+    expect(within(region).queryByRole('button', { name: 'Додати статус відповіді' })).toBeNull();
+  });
+
+  it('shows how the customer got it: by email, then in person (2026-12-11)', async () => {
+    openCard([
+      makeResponse({
+        emailSentAt: '2026-03-17',
+        emailSentTo: 'office@example.ua',
+        handedOverAt: '2026-03-19',
+      }),
+    ]);
+
+    const status = await statusPart();
+    expect(status).toHaveTextContent('Надіслано на email17.03.2026office@example.ua');
+    expect(status).toHaveTextContent('Отримано особисто19.03.2026');
+    expect(status).not.toHaveTextContent('Документи надійшли');
+    expect(within(status).queryByRole('button', { name: 'Додати статус відповіді' })).toBeNull();
+    expect(within(status).getByRole('button', { name: 'Змінити статус' })).toBeVisible();
+  });
+
+  it('marks the response sent by email to one of the addresses, then clears it', async () => {
+    const patched: unknown[] = [];
+    const app = makeApplication({ extraEmails: ['second@example.ua'] });
+    const { user } = openCard([makeResponse()], owner, app);
+    server.use(
+      mock.patch(`${RESPONSES}/resp0000000000000000001`, async ({ request }) => {
+        patched.push(await request.json());
+        return HttpResponse.json(
+          makeResponse({ emailSentAt: '2026-03-17', emailSentTo: 'second@example.ua', version: 2 }),
+        );
+      }),
+    );
+
+    await user.click(
+      within(await statusPart()).getByRole('button', { name: 'Додати статус відповіді' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
+    expect(within(dialog).getByLabelText('Адреса')).toHaveDisplayValue('office@example.ua');
+    await user.selectOptions(within(dialog).getByLabelText('Адреса'), 'second@example.ua');
+    await user.type(within(dialog).getByLabelText('Надіслано на email'), '2026-03-17');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+
+    expect(await screen.findByText('Статус відповіді № 125/01-15 збережено')).toBeVisible();
+    expect(patched).toEqual([
+      { version: 1, emailSentAt: '2026-03-17', emailSentTo: 'second@example.ua' },
+    ]);
+  });
+
+  it('without an email offers only the date it was received in person', async () => {
+    const patched: unknown[] = [];
+    const app = makeApplication({ email: null, extraEmails: [] });
+    const { user } = openCard([makeResponse()], owner, app);
+    server.use(
+      mock.patch(`${RESPONSES}/resp0000000000000000001`, async ({ request }) => {
+        patched.push(await request.json());
+        return HttpResponse.json(makeResponse({ handedOverAt: '2026-03-18', version: 2 }));
+      }),
+    );
+
+    await user.click(
+      within(await statusPart()).getByRole('button', { name: 'Додати статус відповіді' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
+    expect(within(dialog).queryByLabelText('Надіслано на email')).toBeNull();
+    expect(dialog).toHaveTextContent('У заяві немає email');
+    await user.type(within(dialog).getByLabelText('Отримано особисто'), '2026-03-18');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+
+    await waitFor(() => expect(patched).toEqual([{ version: 1, handedOverAt: '2026-03-18' }]));
+  });
+
+  it("shows the server's message under the field", async () => {
+    const { user } = openCard([makeResponse()]);
+    server.use(
+      mock.patch(`${RESPONSES}/resp0000000000000000001`, () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Помилка',
+              details: {
+                fieldErrors: { handedOverAt: ['Відповідь не можна отримати раніше її дати'] },
+              },
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+
+    await user.click(
+      within(await statusPart()).getByRole('button', { name: 'Додати статус відповіді' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
+    await user.type(within(dialog).getByLabelText('Отримано особисто'), '2026-03-10');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+
+    expect(
+      await within(dialog).findByText('Відповідь не можна отримати раніше її дати'),
+    ).toBeVisible();
+  });
+
+  it('enters the date the documents came in the status dialog', async () => {
+    const patched: unknown[] = [];
+    const { user } = openCard([makeResponse()]);
+    server.use(
+      mock.patch(`${RESPONSES}/resp0000000000000000001`, async ({ request }) => {
+        patched.push(await request.json());
+        return HttpResponse.json(makeResponse({ documentsReceivedAt: '2026-03-20', version: 2 }));
+      }),
+    );
+
+    await user.click(
+      within(await statusPart()).getByRole('button', { name: 'Додати статус відповіді' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
+    await user.type(within(dialog).getByLabelText('Документи надійшли'), '2026-03-20');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+
+    expect(await screen.findByText('Статус відповіді № 125/01-15 збережено')).toBeVisible();
+    expect(patched).toEqual([{ version: 1, documentsReceivedAt: '2026-03-20' }]);
+  });
+
+  it('clears the status, after confirming', async () => {
+    const patched: unknown[] = [];
+    const { user } = openCard([
+      makeResponse({ handedOverAt: '2026-03-18', documentsReceivedAt: '2026-03-20' }),
+    ]);
+    server.use(
+      mock.patch(`${RESPONSES}/resp0000000000000000001`, async ({ request }) => {
+        patched.push(await request.json());
+        return HttpResponse.json(makeResponse({ version: 2 }));
+      }),
+    );
+
+    await user.click(within(await statusPart()).getByRole('button', { name: 'Очистити статус' }));
+    const dialog = screen.getByRole('dialog', { name: 'Очистити статус відповіді № 125/01-15?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Очистити' }));
+
+    expect(await screen.findByText('Статус відповіді № 125/01-15 очищено')).toBeVisible();
+    expect(patched).toEqual([{ version: 1, handedOverAt: null, documentsReceivedAt: null }]);
   });
 });

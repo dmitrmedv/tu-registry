@@ -9,6 +9,8 @@ import type {
   ObjectCategory,
   ObjectType,
   ProcessingStage,
+  ResponsibilityField,
+  ResponsibleParty,
 } from './enums';
 
 // Names of enum values as people read them. Shared: the client shows them and the server
@@ -26,6 +28,22 @@ export const OBJECT_CATEGORY_LABELS: Record<ObjectCategory, string> = {
   NON_RESIDENTIAL: 'Нежитлове приміщення',
   BIOGAS_PRODUCER: 'Виробник біогазу',
   OTHER: 'Інше',
+};
+
+export const RESPONSIBLE_PARTY_LABELS: Record<ResponsibleParty, string> = {
+  CUSTOMER: 'Замовник',
+  GRM_OPERATOR: 'Оператор ГРМ',
+};
+
+/**
+ * The four parts of the connection, as the form, the card and the history name them: the short
+ * names of the form's mock-up (2026-12-11; ВОГ — вузол обліку газу).
+ */
+export const RESPONSIBILITY_FIELD_LABELS: Record<ResponsibilityField, string> = {
+  projectDeveloper: 'Розробник проєкту',
+  connectionContractor: 'Виконавець робіт',
+  meterInstaller: 'Встановлення ВОГ',
+  equipmentSupplier: 'Поставка обладнання',
 };
 
 export const AREA_TYPE_LABELS: Record<AreaType, string> = {

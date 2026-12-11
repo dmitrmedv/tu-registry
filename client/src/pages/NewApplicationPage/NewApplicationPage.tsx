@@ -59,7 +59,7 @@ export function NewApplicationPage() {
   };
 
   return (
-    <section className={pageStyles.centered}>
+    <section className={pageStyles.wide}>
       {/* The mock-up shows no title; the page keeps its h1 for screen readers. */}
       <h1 className="visually-hidden">Нова заява</h1>
       {created ? (

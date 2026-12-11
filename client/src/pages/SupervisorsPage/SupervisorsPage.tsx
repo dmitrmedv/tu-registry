@@ -24,9 +24,8 @@ type DialogState =
   | { kind: 'edit'; organization: InstallationOrganizationDto; supervisor: SupervisorDto }
   | { kind: 'deactivate'; supervisor: SupervisorDto };
 
-/** «СВП — Служба врізок та підключень». */
-const titleOf = (organization: InstallationOrganizationDto) =>
-  `${organization.shortName} — ${organization.name}`;
+/** «Служба врізок та підключень». */
+const titleOf = (organization: InstallationOrganizationDto) => `${organization.name}`;
 
 /**
  * «Відповідальні за монтаж» (2026-12-02): the installation organizations and the people of each,

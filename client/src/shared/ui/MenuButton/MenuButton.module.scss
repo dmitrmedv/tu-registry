@@ -20,6 +20,17 @@
   }
 }
 
+.custom {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
 .caret {
   font-size: 0.8em;
 }

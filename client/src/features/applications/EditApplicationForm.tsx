@@ -1,5 +1,3 @@
-import '@fontsource/inter/700.css';
-import '@fontsource/jetbrains-mono/400.css';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   type ApplicationDto,
@@ -11,6 +9,7 @@ import {
   type ManualApplicationData,
   type ManualApplicationInput,
   manualApplicationSchema,
+  RESPONSIBILITY_FIELDS,
   type UpdateApplicationInput,
 } from '@tu-registry/shared';
 import { type ReactNode, useState } from 'react';
@@ -19,7 +18,7 @@ import { useDepartments } from '@/features/departments';
 import { toApiError } from '@/shared/api/apiError';
 import { formatCalendarDate } from '@/shared/lib/format';
 import { Alert, Button, ConfirmDialog, LinkButton, SelectField, TextField } from '@/shared/ui';
-import { ApplicationContentFields } from './ApplicationContentFields';
+import { ApplicationContentFields, CommentField } from './ApplicationContentFields';
 import styles from './ApplicationForm.module.scss';
 import { ManualNumberStatus } from './ManualNumberStatus';
 import { useUpdateApplication } from './queries';
@@ -46,7 +45,14 @@ function formValues(app: ApplicationDto): ManualApplicationInput {
     objectCategory: app.objectCategory,
     objectCategoryOther: app.objectCategoryOther ?? '',
     accountNumber: app.accountNumber ?? '',
+    inventoryNumber: app.inventoryNumber ?? '',
     comment: app.comment ?? '',
+    // Older records have none (2026-12-11): the form then asks for them.
+    projectDeveloper: app.projectDeveloper ?? ('' as ManualApplicationInput['projectDeveloper']),
+    connectionContractor:
+      app.connectionContractor ?? ('' as ManualApplicationInput['connectionContractor']),
+    meterInstaller: app.meterInstaller ?? ('' as ManualApplicationInput['meterInstaller']),
+    equipmentSupplier: app.equipmentSupplier ?? ('' as ManualApplicationInput['equipmentSupplier']),
     regDate: app.regDate,
     regSeq: String(app.regSeq),
   };
@@ -95,7 +101,13 @@ function changedFields(
   ) {
     changes.accountNumber = values.accountNumber ?? '';
   }
+  if ((values.inventoryNumber ?? null) !== app.inventoryNumber) {
+    changes.inventoryNumber = values.inventoryNumber ?? '';
+  }
   if ((values.comment ?? null) !== app.comment) changes.comment = values.comment ?? '';
+  for (const field of RESPONSIBILITY_FIELDS) {
+    if (values[field] !== app[field]) changes[field] = values[field];
+  }
   if (withRegistration) {
     if (values.regDate !== app.regDate) changes.regDate = values.regDate;
     if (values.regSeq !== app.regSeq) changes.regSeq = values.regSeq;
@@ -247,45 +259,46 @@ export function EditApplicationForm({
           }
         />
 
-        <fieldset className={styles.section}>
-          <legend className={styles.heading}>Реєстрація</legend>
-          <div className={styles.registration}>
-            <div className={styles.registrationMain}>
-              {canEditRegistration ? (
-                <>
-                  <div className={styles.grid}>
-                    <TextField
-                      label="Дата реєстрації"
-                      type="date"
-                      aria-required
-                      max={today}
-                      error={errors.regDate?.message ?? dayOff(watch('regDate'))}
-                      {...register('regDate')}
-                    />
-                    <TextField
-                      label="Порядковий номер"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      aria-required
-                      title="Лише цифри; «т» і рік додаються автоматично"
-                      error={errors.regSeq?.message}
-                      {...register('regSeq')}
-                    />
-                  </div>
-                  <ManualNumberStatus
-                    regDate={watch('regDate')}
-                    regSeq={String(watch('regSeq') ?? '')}
-                    next={undefined}
-                    department={department}
-                    excludeId={app.id}
+        {/* The number, the comment, the scan and the buttons in one card (2026-12-11). */}
+        <fieldset className={`${styles.section} ${styles.registrationCard}`}>
+          <legend className="visually-hidden">Реєстрація</legend>
+          <div className={styles.registrationTop}>
+            {canEditRegistration ? (
+              <>
+                <div className={styles.grid}>
+                  <TextField
+                    label="Дата реєстрації"
+                    type="date"
+                    aria-required
+                    max={today}
+                    error={errors.regDate?.message ?? dayOff(watch('regDate'))}
+                    {...register('regDate')}
                   />
-                </>
-              ) : (
-                <p className={styles.preview}>
-                  Заява {app.regNumber} від {formatCalendarDate(app.regDate)}
-                </p>
-              )}
-            </div>
+                  <TextField
+                    label="Порядковий номер"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    aria-required
+                    title="Лише цифри; «т» і рік додаються автоматично"
+                    error={errors.regSeq?.message}
+                    {...register('regSeq')}
+                  />
+                </div>
+                <ManualNumberStatus
+                  regDate={watch('regDate')}
+                  regSeq={String(watch('regSeq') ?? '')}
+                  department={department}
+                  excludeId={app.id}
+                />
+              </>
+            ) : (
+              <p className={styles.preview}>
+                Заява {app.regNumber} від {formatCalendarDate(app.regDate)}
+              </p>
+            )}
+          </div>
+          <div className={styles.registration}>
+            <CommentField />
             {scan && <div className={styles.registrationScan}>{scan}</div>}
           </div>
           <div className={styles.actions}>
@@ -294,6 +307,7 @@ export function EditApplicationForm({
             </LinkButton>
             <Button
               type="submit"
+              variant="primary"
               className={styles.submit}
               loading={isSubmitting}
               disabled={(!isDirty && department === app.department && !scanChanged) || conflict}

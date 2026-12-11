@@ -62,10 +62,29 @@ import {
 
 const FORM_ID = 'bill-form';
 
+/** Opening a line's payments with none yet: one empty to fill in. */
+function withFirstPayment(values: FormInput, key: string | undefined): FormInput {
+  if (!key) return values;
+  return {
+    ...values,
+    lines: values.lines.map((line) =>
+      line.key === key && line.payments.length === 0
+        ? { ...line, payments: [emptyPayment()] }
+        : line,
+    ),
+  };
+}
+
 type Props = {
   app: ApplicationDto;
   /** The bill to change; a new one when absent. */
   bill?: BillDto;
+  /**
+   * The payments of this line only (decision 90, 2026-12-11): a later event, from its row in
+   * the table. Without it the dialog is the bill's own data — its sources and the lines' bills —
+   * with no payments.
+   */
+  paymentsOf?: string;
   onClose: () => void;
   onSaved: (saved: BillDto) => void;
 };
@@ -75,7 +94,11 @@ export function BillDialog(props: Props) {
   const invoices = useInvoices(props.app.id);
   const contracts = useContracts(props.app.id);
   const bills = useBills(props.app.id);
-  const title = props.bill ? `Рахунок ${billTitle(props.bill)}` : 'Новий рахунок';
+  const title = props.paymentsOf
+    ? `Оплата: ${billLineName(props.paymentsOf)}`
+    : props.bill
+      ? `Рахунок ${billTitle(props.bill)}`
+      : 'Новий рахунок';
   if (invoices.isPending || contracts.isPending || bills.isPending) {
     return (
       <Dialog open title={title} onClose={props.onClose}>
@@ -109,6 +132,7 @@ function BillForm({
   invoices,
   contracts,
   bills,
+  paymentsOf,
   onClose,
   onSaved,
 }: Props & {
@@ -134,13 +158,20 @@ function BillForm({
     formState: { errors, isSubmitting },
   } = useForm<FormInput, unknown, FormData>({
     resolver: billResolver,
-    defaultValues: formDefaults(
-      bill,
-      invoiceById(
-        bill?.invoiceId ??
-          defaultInvoiceId(invoices, bills, isStandard(contractById(defaultContractId(contracts)))),
+    defaultValues: withFirstPayment(
+      formDefaults(
+        bill,
+        invoiceById(
+          bill?.invoiceId ??
+            defaultInvoiceId(
+              invoices,
+              bills,
+              isStandard(contractById(defaultContractId(contracts))),
+            ),
+        ),
+        contractById(bill?.contractId ?? defaultContractId(contracts)),
       ),
-      contractById(bill?.contractId ?? defaultContractId(contracts)),
+      paymentsOf,
     ),
   });
   const { fields, replace } = useFieldArray({ control, name: 'lines' });
@@ -221,7 +252,7 @@ function BillForm({
     <Dialog
       busy={isSubmitting}
       open
-      size="2xl"
+      size={paymentsOf ? 'xl' : '2xl'}
       title={title}
       onClose={onClose}
       footer={
@@ -240,87 +271,97 @@ function BillForm({
         <p className={documentStyles.muted}>{missing}</p>
       ) : (
         <form id={FORM_ID} onSubmit={onSubmit} noValidate className={styles.form}>
-          <div className={styles.top}>
-            {!standard && (
-              <SelectField
-                label="Рахунок до додаткової угоди №"
-                className={styles.choice}
-                options={invoiceOptions.map((invoice) => ({
-                  value: invoice.id,
-                  label: agreementLabel(invoice),
-                }))}
-                error={errors.invoiceId?.message}
-                {...register('invoiceId', {
-                  // The lines follow the calculation; what was typed stays with its line.
-                  onChange: (event: ChangeEvent<HTMLSelectElement>) =>
-                    replace(
-                      formLines(
-                        lineSumsOf(invoiceById(event.target.value)),
-                        getValues('lines'),
-                        bill,
+          {/* The payments' dialog keeps the rest of the bill as it is, unseen. */}
+          {!paymentsOf && (
+            <div className={styles.top}>
+              {!standard && (
+                <SelectField
+                  label="Рахунок до додаткової угоди №"
+                  className={styles.choice}
+                  options={invoiceOptions.map((invoice) => ({
+                    value: invoice.id,
+                    label: agreementLabel(invoice),
+                  }))}
+                  error={errors.invoiceId?.message}
+                  {...register('invoiceId', {
+                    // The lines follow the calculation; what was typed stays with its line.
+                    onChange: (event: ChangeEvent<HTMLSelectElement>) =>
+                      replace(
+                        formLines(
+                          lineSumsOf(invoiceById(event.target.value)),
+                          getValues('lines'),
+                          bill,
+                        ),
                       ),
-                    ),
+                  })}
+                />
+              )}
+              <SelectField
+                label={standard ? 'Рахунок до договору №' : 'договору №'}
+                className={styles.choice}
+                options={contractOptions.map((option) => ({
+                  value: option.id,
+                  label: contractLabel(option),
+                }))}
+                error={errors.contractId?.message}
+                {...register('contractId', {
+                  // A standard contract takes the standard calculation; the others an agreement.
+                  onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+                    const kind = isStandard(contractById(event.target.value));
+                    const current = invoiceById(asId(getValues('invoiceId')));
+                    const agreement =
+                      current && current.standard === kind
+                        ? current.id
+                        : defaultInvoiceId(invoices, bills, kind);
+                    setValue('invoiceId', agreement);
+                    replace(
+                      formLines(lineSumsOf(invoiceById(agreement)), getValues('lines'), bill),
+                    );
+                  },
                 })}
               />
-            )}
-            <SelectField
-              label={standard ? 'Рахунок до договору №' : 'договору №'}
-              className={styles.choice}
-              options={contractOptions.map((option) => ({
-                value: option.id,
-                label: contractLabel(option),
-              }))}
-              error={errors.contractId?.message}
-              {...register('contractId', {
-                // A standard contract takes the standard calculation; the others an agreement.
-                onChange: (event: ChangeEvent<HTMLSelectElement>) => {
-                  const kind = isStandard(contractById(event.target.value));
-                  const current = invoiceById(asId(getValues('invoiceId')));
-                  const agreement =
-                    current && current.standard === kind
-                      ? current.id
-                      : defaultInvoiceId(invoices, bills, kind);
-                  setValue('invoiceId', agreement);
-                  replace(formLines(lineSumsOf(invoiceById(agreement)), getValues('lines'), bill));
-                },
-              })}
-            />
-          </div>
+            </div>
+          )}
 
           {fields.length === 0 && (
             <p className={documentStyles.muted}>У розрахунку немає робіт до оплати.</p>
           )}
-          {fields.map((field, index) => (
-            <BillLineFields
-              key={field.id}
-              app={app}
-              bill={bill}
-              index={index}
-              lineKey={field.key}
-              amount={sums.get(field.key)}
-              stored={stored(field.key)}
-              control={control}
-              register={register}
-              setValue={setValue}
-              errors={errors}
-              disabled={isSubmitting}
-            />
-          ))}
+          {fields.map((field, index) =>
+            paymentsOf && field.key !== paymentsOf ? null : (
+              <BillLineFields
+                key={field.id}
+                app={app}
+                bill={bill}
+                index={index}
+                lineKey={field.key}
+                amount={sums.get(field.key)}
+                stored={stored(field.key)}
+                control={control}
+                register={register}
+                setValue={setValue}
+                errors={errors}
+                disabled={isSubmitting}
+                part={paymentsOf ? 'payments' : 'bill'}
+              />
+            ),
+          )}
 
-          <dl className={styles.totals}>
-            <div>
-              <dt>Всього без ПДВ</dt>
-              <dd>{formatHryvnias(totals.net)}</dd>
-            </div>
-            <div>
-              <dt>ПДВ {BILL_VAT_PERCENT}%</dt>
-              <dd>{formatHryvnias(totals.vat)}</dd>
-            </div>
-            <div className={styles.grandTotal}>
-              <dt>Разом</dt>
-              <dd>{formatHryvnias(totals.total)}</dd>
-            </div>
-          </dl>
+          {!paymentsOf && (
+            <dl className={styles.totals}>
+              <div>
+                <dt>Всього без ПДВ</dt>
+                <dd>{formatHryvnias(totals.net)}</dd>
+              </div>
+              <div>
+                <dt>ПДВ {BILL_VAT_PERCENT}%</dt>
+                <dd>{formatHryvnias(totals.vat)}</dd>
+              </div>
+              <div className={styles.grandTotal}>
+                <dt>Разом</dt>
+                <dd>{formatHryvnias(totals.total)}</dd>
+              </div>
+            </dl>
+          )}
           {errors.lines?.message && (
             <p role="alert" className={styles.error}>
               {errors.lines.message}
@@ -345,6 +386,8 @@ type LineProps = {
   setValue: UseFormSetValue<FormInput>;
   errors: FieldErrors<FormInput>;
   disabled: boolean;
+  /** The line's bill (✏️ of the bill) or its payments (their own action, decision 90). */
+  part: 'bill' | 'payments';
 };
 
 /**
@@ -363,6 +406,7 @@ function BillLineFields({
   setValue,
   errors,
   disabled,
+  part,
 }: LineProps) {
   const dayOff = useDayOff();
   const name = billLineName(lineKey);
@@ -388,106 +432,112 @@ function BillLineFields({
           {amount === undefined ? 'немає в розрахунку' : formatHryvnias(amount)}
         </span>
       </h3>
-      <div className={styles.bill}>
-        <TextField
-          label="№ рахунку"
-          autoComplete="off"
-          error={lineErrors?.billNumber?.message}
-          {...register(`lines.${index}.billNumber`)}
-        />
-        <TextField
-          label="Дата рахунку"
-          type="date"
-          max={kyivCalendarDate()}
-          // The bill is dated on a working day; the customer pays on any day (2026-11-26).
-          error={lineErrors?.billDate?.message ?? dayOff(line?.billDate)}
-          {...register(`lines.${index}.billDate`)}
-        />
-      </div>
-      <PendingScan
-        app={app}
-        bill={bill}
-        target={{ key: lineKey }}
-        what={`скан рахунку: ${name}`}
-        stored={stored?.scan ?? null}
-        value={line?.scan === undefined ? 'keep' : line.scan}
-        onChange={(value) => setValue(`lines.${index}.scan`, value)}
-      />
-
-      <div className={styles.payments}>
-        {fields.map((field, at) => {
-          const payment = line?.payments?.[at];
-          const errorsOf = lineErrors?.payments?.[at];
-          const ready = amountField.safeParse(payment?.amount).success && !!payment?.date;
-          const label = `Оплата ${at + 1}`;
-          const kept = payment?.id ? storedPayment(payment.id) : undefined;
-          return (
-            <fieldset key={field.fieldKey} className={styles.payment} aria-label={label}>
-              <legend className={styles.paymentTitle}>
-                {label}
-                <IconButton
-                  icon="trash"
-                  tone="danger"
-                  label={`Видалити оплату ${at + 1}: ${name}`}
-                  disabled={disabled}
-                  onClick={() => remove(at)}
-                />
-              </legend>
-              <div className={styles.paymentFields}>
-                <TextField
-                  label="Оплачено, грн"
-                  amount
-                  required
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="1 234,56"
-                  error={errorsOf?.amount?.message}
-                  {...register(`lines.${index}.payments.${at}.amount`, {
-                    onBlur: (event: FocusEvent<HTMLInputElement>) =>
-                      setValue(
-                        `lines.${index}.payments.${at}.amount`,
-                        tidyAmount(event.target.value),
-                      ),
-                  })}
-                />
-                <TextField
-                  label="Дата оплати"
-                  type="date"
-                  required
-                  max={kyivCalendarDate()}
-                  error={errorsOf?.date?.message}
-                  {...register(`lines.${index}.payments.${at}.date`)}
-                />
-              </div>
-              <PendingScan
-                app={app}
-                bill={bill}
-                target={{ key: lineKey, paymentId: kept?.id ?? 'new' }}
-                what={`скан квитанції (оплата ${at + 1}): ${name}`}
-                stored={kept?.receipt ?? null}
-                value={payment?.receipt === undefined ? 'keep' : payment.receipt}
-                onChange={(value) => setValue(`lines.${index}.payments.${at}.receipt`, value)}
-                // The receipt follows the payment: its sum and date first (2026-12-01).
-                blocked={ready ? undefined : 'Спершу вкажіть суму й дату оплати'}
-              />
-            </fieldset>
-          );
-        })}
-        {lineErrors?.payments?.message && (
-          <p role="alert" className={styles.error}>
-            {lineErrors.payments.message}
-          </p>
-        )}
-        <div className={styles.paymentsFooter}>
-          {fields.length < BILL_PAYMENTS_MAX && (
-            <Button size="sm" disabled={disabled} onClick={() => append(emptyPayment())}>
-              <Icon name="plus" />
-              Додати оплату
-            </Button>
-          )}
-          {fields.length > 1 && <span>Сплачено разом: {formatHryvnias(paid / 100)}</span>}
+      {part === 'bill' && (
+        <div className={styles.bill}>
+          <TextField
+            label="№ рахунку"
+            autoComplete="off"
+            error={lineErrors?.billNumber?.message}
+            {...register(`lines.${index}.billNumber`)}
+          />
+          <TextField
+            label="Дата рахунку"
+            type="date"
+            max={kyivCalendarDate()}
+            // The bill is dated on a working day; the customer pays on any day (2026-11-26).
+            error={lineErrors?.billDate?.message ?? dayOff(line?.billDate)}
+            {...register(`lines.${index}.billDate`)}
+          />
         </div>
-      </div>
+      )}
+      {part === 'bill' && (
+        <PendingScan
+          app={app}
+          bill={bill}
+          target={{ key: lineKey }}
+          what={`скан рахунку: ${name}`}
+          stored={stored?.scan ?? null}
+          value={line?.scan === undefined ? 'keep' : line.scan}
+          onChange={(value) => setValue(`lines.${index}.scan`, value)}
+        />
+      )}
+
+      {part === 'payments' && (
+        <div className={styles.payments}>
+          {fields.map((field, at) => {
+            const payment = line?.payments?.[at];
+            const errorsOf = lineErrors?.payments?.[at];
+            const ready = amountField.safeParse(payment?.amount).success && !!payment?.date;
+            const label = `Оплата ${at + 1}`;
+            const kept = payment?.id ? storedPayment(payment.id) : undefined;
+            return (
+              <fieldset key={field.fieldKey} className={styles.payment} aria-label={label}>
+                <legend className={styles.paymentTitle}>
+                  {label}
+                  <IconButton
+                    icon="trash"
+                    tone="danger"
+                    label={`Видалити оплату ${at + 1}: ${name}`}
+                    disabled={disabled}
+                    onClick={() => remove(at)}
+                  />
+                </legend>
+                <div className={styles.paymentFields}>
+                  <TextField
+                    label="Оплачено, грн"
+                    amount
+                    required
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="1 234,56"
+                    error={errorsOf?.amount?.message}
+                    {...register(`lines.${index}.payments.${at}.amount`, {
+                      onBlur: (event: FocusEvent<HTMLInputElement>) =>
+                        setValue(
+                          `lines.${index}.payments.${at}.amount`,
+                          tidyAmount(event.target.value),
+                        ),
+                    })}
+                  />
+                  <TextField
+                    label="Дата оплати"
+                    type="date"
+                    required
+                    max={kyivCalendarDate()}
+                    error={errorsOf?.date?.message}
+                    {...register(`lines.${index}.payments.${at}.date`)}
+                  />
+                </div>
+                <PendingScan
+                  app={app}
+                  bill={bill}
+                  target={{ key: lineKey, paymentId: kept?.id ?? 'new' }}
+                  what={`скан квитанції (оплата ${at + 1}): ${name}`}
+                  stored={kept?.receipt ?? null}
+                  value={payment?.receipt === undefined ? 'keep' : payment.receipt}
+                  onChange={(value) => setValue(`lines.${index}.payments.${at}.receipt`, value)}
+                  // The receipt follows the payment: its sum and date first (2026-12-01).
+                  blocked={ready ? undefined : 'Спершу вкажіть суму й дату оплати'}
+                />
+              </fieldset>
+            );
+          })}
+          {lineErrors?.payments?.message && (
+            <p role="alert" className={styles.error}>
+              {lineErrors.payments.message}
+            </p>
+          )}
+          <div className={styles.paymentsFooter}>
+            {fields.length < BILL_PAYMENTS_MAX && (
+              <Button size="sm" disabled={disabled} onClick={() => append(emptyPayment())}>
+                <Icon name="plus" />
+                Додати оплату
+              </Button>
+            )}
+            {fields.length > 1 && <span>Сплачено разом: {formatHryvnias(paid / 100)}</span>}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

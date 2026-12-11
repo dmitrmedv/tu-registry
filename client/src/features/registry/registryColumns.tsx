@@ -1,6 +1,6 @@
 import type { ApplicationListItemDto, SortField } from '@tu-registry/shared';
 import type { ReactNode } from 'react';
-import { formatCalendarDate } from '@/shared/lib/format';
+import { formatCalendarDate, formatGasFlow } from '@/shared/lib/format';
 import { ShortText } from '@/shared/ui';
 import {
   AREA_TYPE_LABELS,
@@ -139,7 +139,7 @@ export const REGISTRY_COLUMNS: RegistryColumn[] = [
     id: 'gasFlow',
     label: 'Витрати газу, м³/год',
     size: 120,
-    cell: (row) => (row.gasFlow === null ? '—' : String(row.gasFlow).replace('.', ',')),
+    cell: (row) => (row.gasFlow === null ? '—' : formatGasFlow(row.gasFlow, false)),
     visibleByDefault: false,
   },
   {

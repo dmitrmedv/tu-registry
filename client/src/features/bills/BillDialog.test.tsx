@@ -92,6 +92,12 @@ const saved: BillDto = {
   version: 1,
 };
 
+/** The bill as it was before any payment: the payments are entered from the table's row. */
+const unpaid: BillDto = {
+  ...saved,
+  lines: saved.lines.map((line) => ({ ...line, payments: [], paid: 0 })),
+};
+
 /** The scans sent: «CONSTRUCTION scan», «CONSTRUCTION receipt <payment>», «… removed». */
 const scanCalls: string[] = [];
 const scanPath = ({
@@ -169,21 +175,9 @@ describe('bill in the application card', () => {
     const construction = lineOf(dialog, 'Будівельно-монтажні роботи');
     await user.type(construction.getByLabelText('№ рахунку'), '12');
     await user.type(construction.getByLabelText('Дата рахунку'), '2026-03-25');
-    // No payments until added; a bill may be paid in parts (2026-12-01).
-    expect(construction.queryByLabelText('Оплачено, грн')).toBeNull();
-    await user.click(construction.getByRole('button', { name: 'Додати оплату' }));
-    const first = within(construction.getByRole('group', { name: 'Оплата 1' }));
-    await user.type(first.getByLabelText(/Оплачено, грн/), '1000,12');
-    await user.tab();
-    expect((first.getByLabelText(/Оплачено, грн/) as HTMLInputElement).value).toMatch(
-      /^1\s000,12$/,
-    );
-    await user.type(first.getByLabelText(/Дата оплати/), '2026-03-25');
-    await user.click(construction.getByRole('button', { name: 'Додати оплату' }));
-    const second = within(construction.getByRole('group', { name: 'Оплата 2' }));
-    await user.type(second.getByLabelText(/Оплачено, грн/), '200');
-    await user.type(second.getByLabelText(/Дата оплати/), '2026-03-26');
-    expect(construction.getByText(/Сплачено разом: 1\s200,12\sгрн/)).toBeVisible();
+    // The payments are a later event, entered from the table (decision 90).
+    expect(construction.queryByLabelText(/Оплачено, грн/)).toBeNull();
+    expect(construction.queryByRole('button', { name: 'Додати оплату' })).toBeNull();
     await user.type(lineOf(dialog, 'Врізання').getByLabelText('№ рахунку'), '13');
 
     // Another agreement: its lines; what was typed stays with its line.
@@ -214,10 +208,7 @@ describe('bill in the application card', () => {
             key: 'CONSTRUCTION',
             billNumber: '12',
             billDate: '2026-03-25',
-            payments: [
-              { id: null, amount: 1000.12, date: '2026-03-25' },
-              { id: null, amount: 200, date: '2026-03-26' },
-            ],
+            payments: [],
           },
           { key: 'TIE_IN', billNumber: null, billDate: null, payments: [] },
           {
@@ -295,20 +286,103 @@ describe('bill in the application card', () => {
     ]);
   });
 
-  it('checks the payment date against the bill date', async () => {
-    stubCard([]);
+  it('enters a line’s payments from its row, in parts; the rest of the bill kept', async () => {
+    const sent: unknown[] = [];
+    stubCard(sent, [unpaid]);
     const { user } = renderApp(`/applications/${APP.id}`);
-    await addModule(user, 'Рахунок');
-    const dialog = await screen.findByRole('dialog', { name: 'Новий рахунок' });
+    await user.click(await screen.findByRole('tab', { name: 'Рахунок' }));
+    const row = within(await screen.findByRole('row', { name: 'Будівельно-монтажні роботи' }));
+    // A work no longer in the calculation is not paid.
+    expect(
+      within(screen.getByRole('row', { name: 'Стара робота' })).queryByRole('button'),
+    ).toBeNull();
+    await user.click(
+      row.getByRole('button', { name: 'Внести оплату: Будівельно-монтажні роботи' }),
+    );
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Оплата: Будівельно-монтажні роботи',
+    });
+    // The line's payments only: the bill's own data stays as it is.
+    expect(within(dialog).queryByLabelText('№ рахунку')).toBeNull();
+    expect(within(dialog).queryByLabelText('договору №')).toBeNull();
+    expect(within(dialog).getAllByRole('region')).toHaveLength(1);
+    const line = lineOf(dialog, 'Будівельно-монтажні роботи');
+    // One payment to fill in; more when paid in parts (2026-12-01).
+    const first = within(line.getByRole('group', { name: 'Оплата 1' }));
+    await user.type(first.getByLabelText(/Оплачено, грн/), '1000,12');
+    await user.tab();
+    expect((first.getByLabelText(/Оплачено, грн/) as HTMLInputElement).value).toMatch(
+      /^1\s000,12$/,
+    );
+    await user.type(first.getByLabelText(/Дата оплати/), '2026-03-25');
+    await user.click(line.getByRole('button', { name: 'Додати оплату' }));
+    const second = within(line.getByRole('group', { name: 'Оплата 2' }));
+    await user.type(second.getByLabelText(/Оплачено, грн/), '200');
+    const receipt = (n: number) =>
+      line.getByRole('button', {
+        name: `Додати скан квитанції (оплата ${n}): Будівельно-монтажні роботи`,
+      });
+    // The receipt once the payment's sum and date are in (2026-12-01).
+    expect(receipt(2)).toBeDisabled();
+    await user.type(second.getByLabelText(/Дата оплати/), '2026-03-26');
+    expect(receipt(2)).toBeEnabled();
+    await user.upload(
+      line.getByLabelText('PDF-файл (скан квитанції (оплата 2): Будівельно-монтажні роботи)'),
+      makePdf('Квитанція 2.pdf'),
+    );
+    expect(line.getByText(/Сплачено разом: 1\s200,12\sгрн/)).toBeVisible();
+    expect(scanCalls).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+
+    expect(await screen.findByText('Оплату збережено: Будівельно-монтажні роботи')).toBeVisible();
+    // The whole bill, as it was, with the line's payments; then the receipt to its payment.
+    expect(sent).toEqual([
+      {
+        version: 1,
+        invoiceId: SECOND.id,
+        contractId: CONTRACT.id,
+        lines: [
+          {
+            key: 'CONSTRUCTION',
+            billNumber: '12',
+            billDate: '2026-03-25',
+            payments: [
+              { id: null, amount: 1000.12, date: '2026-03-25' },
+              { id: null, amount: 200, date: '2026-03-26' },
+            ],
+          },
+          { key: 'TIE_IN', billNumber: null, billDate: null, payments: [] },
+          {
+            key: 'EARTHWORKS:Нанесення геодезії',
+            billNumber: null,
+            billDate: null,
+            payments: [],
+          },
+          { key: 'EARTHWORKS:Стара робота', billNumber: '7', billDate: null, payments: [] },
+        ],
+      },
+    ]);
+    expect(scanCalls).toEqual([`CONSTRUCTION receipt ${PAYMENT_2}`]);
+  });
+
+  it('checks the payment date against the bill date', async () => {
+    stubCard([], [unpaid]);
+    const { user } = renderApp(`/applications/${APP.id}`);
+    await user.click(await screen.findByRole('tab', { name: 'Рахунок' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Внести оплату: Будівельно-монтажні роботи' }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Оплата: Будівельно-монтажні роботи',
+    });
     const construction = lineOf(dialog, 'Будівельно-монтажні роботи');
-    await user.type(construction.getByLabelText('Дата рахунку'), '2026-03-25');
-    await user.click(construction.getByRole('button', { name: 'Додати оплату' }));
     await user.click(construction.getByRole('button', { name: 'Додати оплату' }));
     const first = within(construction.getByRole('group', { name: 'Оплата 1' }));
     await user.type(first.getByLabelText(/Оплачено, грн/), '100');
     await user.type(first.getByLabelText(/Дата оплати/), '2026-03-24');
 
-    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
     // A payment added is filled in or removed: its sum and date are required.
     const second = within(construction.getByRole('group', { name: 'Оплата 2' }));
@@ -319,7 +393,7 @@ describe('bill in the application card', () => {
     );
     expect(construction.queryByRole('group', { name: 'Оплата 2' })).toBeNull();
 
-    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
     expect(await first.findByText('Дата оплати не може бути раніше дати рахунку')).toBeVisible();
   });
 
@@ -372,7 +446,7 @@ describe('bill in the application card', () => {
     expect(within(bill).getByText('Платник: ТОВ «Платник»')).toBeVisible();
   });
 
-  it('takes the scans in a new bill: sent once it is saved, each receipt to its payment', async () => {
+  it('takes the bill’s scan in a new bill: sent once it is saved', async () => {
     const created: unknown[] = [];
     stubCard(created);
     const { user } = renderApp(`/applications/${APP.id}`);
@@ -391,35 +465,14 @@ describe('bill in the application card', () => {
       new File(['x'], 'scan.txt', { type: 'text/plain' }),
     );
     expect(line.queryByText('scan.txt')).toBeNull();
-
-    // The receipt once the payment's sum and date are in (2026-12-01).
-    await user.click(line.getByRole('button', { name: 'Додати оплату' }));
-    await user.click(line.getByRole('button', { name: 'Додати оплату' }));
-    const receipt = (n: number) =>
-      line.getByRole('button', {
-        name: `Додати скан квитанції (оплата ${n}): Будівельно-монтажні роботи`,
-      });
-    expect(receipt(1)).toBeDisabled();
-    const second = within(line.getByRole('group', { name: 'Оплата 2' }));
-    await user.type(second.getByLabelText(/Оплачено, грн/), '200');
-    expect(receipt(2)).toBeDisabled();
-    await user.type(second.getByLabelText(/Дата оплати/), '2026-03-26');
-    expect(receipt(2)).toBeEnabled();
-    await user.upload(
-      line.getByLabelText('PDF-файл (скан квитанції (оплата 2): Будівельно-монтажні роботи)'),
-      makePdf('Квитанція 2.pdf'),
-    );
-    const first = within(line.getByRole('group', { name: 'Оплата 1' }));
-    await user.type(first.getByLabelText(/Оплачено, грн/), '1000,12');
-    await user.type(first.getByLabelText(/Дата оплати/), '2026-03-25');
     expect(scanCalls).toEqual([]);
 
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
 
     expect(await screen.findByText('Рахунок до дод. угоди № 2 додано')).toBeVisible();
-    // The bill first, then its scans: the receipt to the second payment as saved.
+    // The bill first, then its scan.
     expect(created).toHaveLength(1);
-    expect(scanCalls).toEqual(['CONSTRUCTION scan', `CONSTRUCTION receipt ${PAYMENT_2}`]);
+    expect(scanCalls).toEqual(['CONSTRUCTION scan']);
   });
 
   it('opens the scans from the tab; without one the cells are plain text', async () => {
@@ -461,13 +514,15 @@ describe('bill in the application card', () => {
     expect(row.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
       'Відкрити скан рахунку: Будівельно-монтажні роботи',
       'Відкрити скан квитанції: Будівельно-монтажні роботи, оплата 2',
+      // Another part, or a correction (decision 90).
+      'Змінити оплату: Будівельно-монтажні роботи',
     ]);
     expect(
       within(screen.getByRole('row', { name: 'Стара робота' })).queryByRole('button'),
     ).toBeNull();
   });
 
-  it('in the edit dialog: removes a scan, replaces a receipt — on «Зберегти»', async () => {
+  it('removes a scan in the bill’s dialog, replaces a receipt in the payments’ — on «Зберегти»', async () => {
     const created: unknown[] = [];
     const withScan: BillDto = {
       ...saved,
@@ -490,30 +545,19 @@ describe('bill in the application card', () => {
     await user.click(await screen.findByRole('button', { name: 'Редагувати' }));
     const dialog = await screen.findByRole('dialog', { name: 'Рахунок до дод. угоди № 2' });
     const line = lineOf(dialog, 'Будівельно-монтажні роботи');
-    // Stored payments are filled in: their receipts may be added at once.
-    expect(
-      (
-        within(line.getByRole('group', { name: 'Оплата 1' })).getByLabelText(
-          /Оплачено, грн/,
-        ) as HTMLInputElement
-      ).value,
-    ).toMatch(/^1\s000,12$/);
+    // The bill's own data: the payments are their own action (decision 90).
+    expect(line.queryByRole('group', { name: 'Оплата 1' })).toBeNull();
 
     await user.click(
       line.getByRole('button', { name: 'Видалити скан рахунку: Будівельно-монтажні роботи' }),
     );
     expect(line.getByText('(буде видалено)')).toBeVisible();
-    await user.upload(
-      line.getByLabelText('PDF-файл (скан квитанції (оплата 1): Будівельно-монтажні роботи)'),
-      makePdf('Квитанція 1.pdf'),
-    );
-    await waitFor(() => expect(line.getByText('(буде додано)')).toBeVisible());
     expect(scanCalls).toEqual([]);
-
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
     expect(await screen.findByText('Рахунок до дод. угоди № 2 збережено')).toBeVisible();
-    expect((created[0] as { lines: unknown[] }).lines[0]).toEqual({
+    // The payments as they were, unseen in the dialog.
+    const stored = {
       key: 'CONSTRUCTION',
       billNumber: '12',
       billDate: '2026-03-25',
@@ -521,7 +565,34 @@ describe('bill in the application card', () => {
         { id: PAYMENT_1, amount: 1000.12, date: '2026-03-25' },
         { id: PAYMENT_2, amount: 200, date: '2026-03-26' },
       ],
+    };
+    expect((created[0] as { lines: unknown[] }).lines[0]).toEqual(stored);
+    expect(scanCalls).toEqual(['CONSTRUCTION scan removed']);
+
+    // Stored payments are filled in: their receipts may be added at once.
+    await user.click(
+      screen.getByRole('button', { name: 'Змінити оплату: Будівельно-монтажні роботи' }),
+    );
+    const paying = await screen.findByRole('dialog', {
+      name: 'Оплата: Будівельно-монтажні роботи',
     });
+    const paid = lineOf(paying, 'Будівельно-монтажні роботи');
+    expect(
+      (
+        within(paid.getByRole('group', { name: 'Оплата 1' })).getByLabelText(
+          /Оплачено, грн/,
+        ) as HTMLInputElement
+      ).value,
+    ).toMatch(/^1\s000,12$/);
+    await user.upload(
+      paid.getByLabelText('PDF-файл (скан квитанції (оплата 1): Будівельно-монтажні роботи)'),
+      makePdf('Квитанція 1.pdf'),
+    );
+    await waitFor(() => expect(paid.getByText('(буде додано)')).toBeVisible());
+    await user.click(within(paying).getByRole('button', { name: 'Зберегти' }));
+
+    expect(await screen.findByText('Оплату збережено: Будівельно-монтажні роботи')).toBeVisible();
+    expect((created[1] as { lines: unknown[] }).lines[0]).toEqual(stored);
     expect(scanCalls).toEqual(['CONSTRUCTION scan removed', `CONSTRUCTION receipt ${PAYMENT_1}`]);
   });
 });

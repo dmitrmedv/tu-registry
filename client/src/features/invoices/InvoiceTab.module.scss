@@ -1,3 +1,5 @@
+@use '@/styles/mixins' as *;
+
 // The calculation straight on the tab, no frame (mock-up of 2026-11-22); the actions at the
 // bottom right of the tab.
 .document {
@@ -6,7 +8,6 @@
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-2) var(--space-2);
 }
 
 // A cancelled one: «Скасовано» above the data, the reason in red under it.
@@ -47,9 +48,23 @@
   flex: 1;
   gap: var(--space-4);
 
+  // Parted by an upright line, like the parts of every other tab (2026-12-10).
   @container (min-width: 720px) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-    gap: var(--space-6);
+    gap: 0;
+
+    > :first-child {
+      padding-right: var(--space-6);
+    }
+
+    > * + * {
+      position: relative;
+      padding-left: var(--space-6);
+
+      &::before {
+        @include tear-line;
+      }
+    }
   }
 }
 

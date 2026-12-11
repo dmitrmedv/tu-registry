@@ -7,6 +7,7 @@ import {
   DocumentFrame,
   DocumentNotes,
   documentStyles as styles,
+  PagedDocument,
 } from '@/features/documents';
 import { toApiError } from '@/shared/api/apiError';
 import { formatCalendarDate, formatDateTime } from '@/shared/lib/format';
@@ -14,6 +15,7 @@ import { notifyError, notifySuccess } from '@/shared/lib/notify';
 import { openPdf } from '@/shared/lib/pdf';
 import {
   Badge,
+  Button,
   CardFooter,
   ConfirmDialog,
   DataList,
@@ -25,6 +27,7 @@ import {
 import { tieInsApi } from './api';
 import { useCancelTieIn, useDeleteTieIn, useRestoreTieIn, useTieIns } from './queries';
 import { TieInDialog } from './TieInDialog';
+import { TieInDoneDialog } from './TieInDoneDialog';
 import { tieInName } from './tieInName';
 
 type DialogState =
@@ -32,7 +35,8 @@ type DialogState =
   | { kind: 'create' }
   | { kind: 'edit'; tieIn: TieInDto }
   | { kind: 'cancel'; tieIn: TieInDto }
-  | { kind: 'delete'; tieIn: TieInDto };
+  | { kind: 'delete'; tieIn: TieInDto }
+  | { kind: 'done'; tieIn: TieInDto };
 
 const FILE_LABELS: Record<TieInFileKind, string> = {
   scheme: 'Переглянути скан схеми',
@@ -80,111 +84,148 @@ export function TieInTab({ app }: { app: ApplicationDto }) {
   return (
     <>
       {shown ? (
-        <DocumentFrame
-          title="Врізка"
-          label={`${tieInName(shown)} від ${formatCalendarDate(shown.enteredDate)}`}
-          cancelled={Boolean(shown.cancellation)}
-          footer={
-            <>
-              <div className={styles.frameScans}>
-                {(['scheme', 'formN', 'act'] as const).map(
-                  (kind) =>
-                    shown[kind] && (
-                      <IconButton
-                        key={kind}
-                        icon="eye"
-                        label={FILE_LABELS[kind]}
-                        title={shown[kind].name}
-                        onClick={() => openFile(shown, kind)}
-                      />
-                    ),
-                )}
-              </div>
-              <div className={styles.frameFooterEnd}>
-                {tieIns.length > 1 && (
-                  <div className={styles.frameActions}>
-                    <IconButton
-                      icon="chevronLeft"
-                      label="Попередня врізка"
-                      disabled={position === 0}
-                      onClick={() => setShownId(tieIns[position - 1]!.id)}
-                    />
-                    <IconButton
-                      icon="chevronRight"
-                      label="Наступна врізка"
-                      disabled={position === tieIns.length - 1}
-                      onClick={() => setShownId(tieIns[position + 1]!.id)}
-                    />
-                  </div>
-                )}
-                <div className={styles.frameActions}>
-                  {addButton}
-                  {manage && !shown.cancellation && (
-                    <>
-                      <IconButton
-                        icon="pencil"
-                        label="Редагувати"
-                        onClick={() => setDialog({ kind: 'edit', tieIn: shown })}
-                      />
-                      <IconButton
-                        icon="ban"
-                        label="Скасувати"
-                        tone="danger"
-                        onClick={() => setDialog({ kind: 'cancel', tieIn: shown })}
-                      />
-                    </>
-                  )}
-                  {shown.cancellation && canRestoreDocument(app, user) && (
-                    <IconButton
-                      icon="restore"
-                      label="Відновити"
-                      loading={restore.isPending}
-                      onClick={() =>
-                        run(
-                          () => restore.mutateAsync({ id: shown.id, version: shown.version }),
-                          `${tieInName(shown)} відновлено`,
-                        )
-                      }
-                    />
-                  )}
-                  {canDeleteDocument(app, user) && (
-                    <IconButton
-                      icon="trash"
-                      label="Видалити"
-                      tone="danger"
-                      onClick={() => setDialog({ kind: 'delete', tieIn: shown })}
-                    />
+        <PagedDocument
+          title={`${tieInName(shown)} від ${formatCalendarDate(shown.enteredDate)}`}
+          badge={shown.cancellation && <Badge tone="danger">Скасовано</Badge>}
+          pager={{
+            position,
+            count: tieIns.length,
+            onMove: (index) => setShownId(tieIns[index]!.id),
+            previous: 'Попередня врізка',
+            next: 'Наступна врізка',
+          }}
+          add={addButton}
+          split={Boolean(shown.organization)}
+        >
+          <DocumentFrame
+            title="Врізка"
+            hideTitle
+            label={`${tieInName(shown)} від ${formatCalendarDate(shown.enteredDate)}`}
+            cancelled={Boolean(shown.cancellation)}
+            footer={
+              <>
+                <div className={styles.frameScans}>
+                  {(['scheme', 'formN'] as const).map(
+                    (kind) =>
+                      shown[kind] && (
+                        <IconButton
+                          key={kind}
+                          icon="eye"
+                          label={FILE_LABELS[kind]}
+                          title={shown[kind].name}
+                          onClick={() => openFile(shown, kind)}
+                        />
+                      ),
                   )}
                 </div>
-              </div>
-            </>
-          }
-        >
-          {shown.cancellation && (
-            <span className={styles.frameBadge}>
-              <Badge tone="danger">Скасовано</Badge>
-            </span>
-          )}
-          <DataList labels="fixed">
-            <DataRow label="Виконує врізання">
-              {shown.organization
-                ? `${shown.organization.shortName} — ${shown.organization.name}`
-                : 'Без врізання'}
-            </DataRow>
-            <DataRow label="Дата внесення">{formatCalendarDate(shown.enteredDate)}</DataRow>
-            {shown.organization && (
-              <DataRow label="Дата фактичного врізання">
-                {shown.tieInDate ? formatCalendarDate(shown.tieInDate) : 'Ще не виконано'}
+                <div className={styles.frameFooterEnd}>
+                  <div className={styles.frameActions}>
+                    {manage && !shown.cancellation && (
+                      <>
+                        <IconButton
+                          icon="pencil"
+                          label="Редагувати"
+                          onClick={() => setDialog({ kind: 'edit', tieIn: shown })}
+                        />
+                        <IconButton
+                          icon="ban"
+                          label="Скасувати"
+                          tone="danger"
+                          onClick={() => setDialog({ kind: 'cancel', tieIn: shown })}
+                        />
+                      </>
+                    )}
+                    {shown.cancellation && canRestoreDocument(app, user) && (
+                      <IconButton
+                        icon="restore"
+                        label="Відновити"
+                        loading={restore.isPending}
+                        onClick={() =>
+                          run(
+                            () => restore.mutateAsync({ id: shown.id, version: shown.version }),
+                            `${tieInName(shown)} відновлено`,
+                          )
+                        }
+                      />
+                    )}
+                    {canDeleteDocument(app, user) && (
+                      <IconButton
+                        icon="trash"
+                        label="Видалити"
+                        tone="danger"
+                        onClick={() => setDialog({ kind: 'delete', tieIn: shown })}
+                      />
+                    )}
+                  </div>
+                </div>
+              </>
+            }
+          >
+            <DataList labels="fixed">
+              <DataRow label="Виконує врізання">
+                {shown.organization ? `${shown.organization.name}` : 'Без врізання'}
               </DataRow>
-            )}
-            <DataRow label="Внесено">{formatDateTime(shown.createdAt)}</DataRow>
-          </DataList>
-          <DocumentNotes
-            cancellation={shown.cancellation}
-            previousScans={[]}
-            onOpenScan={() => {}}
-          />
-        </DocumentFrame>
+              <DataRow label="Дата внесення">{formatCalendarDate(shown.enteredDate)}</DataRow>
+              <DataRow label="Внесено">{formatDateTime(shown.createdAt)}</DataRow>
+            </DataList>
+            <DocumentNotes
+              cancellation={shown.cancellation}
+              previousScans={[]}
+              onOpenScan={() => {}}
+            />
+          </DocumentFrame>
+          {/* The tie-in done, with its act (decision 91): its own part, as a response's status. */}
+          {shown.organization && (
+            <DocumentFrame
+              title="Виконання врізання"
+              hideTitle
+              label={`Виконання: ${tieInName(shown)}`}
+              footer={
+                shown.tieInDate && (
+                  <>
+                    {shown.act && (
+                      <div className={styles.frameScans}>
+                        <IconButton
+                          icon="eye"
+                          label={FILE_LABELS.act}
+                          title={shown.act.name}
+                          onClick={() => openFile(shown, 'act')}
+                        />
+                      </div>
+                    )}
+                    {manage && !shown.cancellation && (
+                      <div className={styles.frameActions}>
+                        <IconButton
+                          icon="pencil"
+                          label="Змінити виконання"
+                          onClick={() => setDialog({ kind: 'done', tieIn: shown })}
+                        />
+                      </div>
+                    )}
+                  </>
+                )
+              }
+            >
+              {shown.tieInDate ? (
+                <DataList labels="fixed">
+                  <DataRow label="Дата фактичного врізання">
+                    {formatCalendarDate(shown.tieInDate)}
+                  </DataRow>
+                </DataList>
+              ) : (
+                <div className={styles.frameEmpty}>
+                  {manage && !shown.cancellation ? (
+                    <Button onClick={() => setDialog({ kind: 'done', tieIn: shown })}>
+                      Врізання виконано
+                    </Button>
+                  ) : (
+                    <p className={styles.muted}>Врізання ще не виконано.</p>
+                  )}
+                </div>
+              )}
+            </DocumentFrame>
+          )}
+        </PagedDocument>
       ) : (
         <>
           <p className={styles.muted}>Врізку ще не внесено.</p>
@@ -199,6 +240,18 @@ export function TieInTab({ app }: { app: ApplicationDto }) {
           onClose={close}
           onSaved={(saved) => {
             notifySuccess(`${tieInName(saved)} ${dialog.kind === 'edit' ? 'збережено' : 'додано'}`);
+            close();
+          }}
+        />
+      )}
+      {dialog.kind === 'done' && (
+        <TieInDoneDialog
+          app={app}
+          // The tie-in as it is now: the act changed in the dialog bumps its version.
+          tieIn={list.data?.find((row) => row.id === dialog.tieIn.id) ?? dialog.tieIn}
+          onClose={close}
+          onSaved={() => {
+            notifySuccess(`${tieInName(dialog.tieIn)} збережено`);
             close();
           }}
         />

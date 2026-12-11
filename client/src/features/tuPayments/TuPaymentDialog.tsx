@@ -9,6 +9,7 @@ import { type FocusEvent, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { ScanPanel, useScanChange } from '@/features/applications';
 import { documentStyles } from '@/features/documents';
+import { notifyError } from '@/shared/lib/notify';
 import { downloadFile, openPdf } from '@/shared/lib/pdf';
 import { Button, Dialog, TextField } from '@/shared/ui';
 import { tuPaymentApi } from './api';
@@ -33,19 +34,34 @@ import { useDayOff } from '@/features/calendar';
 
 const FORM_ID = 'tu-payment-form';
 
+const STEP_FIELDS: Record<TuPaymentStep, (keyof FormInput)[]> = {
+  invoice: ['invoiceNumber', 'invoiceDate', 'amount', 'contractNumber', 'contractDate'],
+  payment: ['paidAmount', 'paidDate'],
+  act: ['actTransferMonth'],
+};
+
+/**
+ * What the dialog changes (decision 90): the invoice with the contract for the payment (✏️ in
+ * the frame); the payment with its receipt; the act with the month it went to accounting.
+ */
+export type TuPaymentStep = 'invoice' | 'payment' | 'act';
+
 type Props = {
   applicationId: string;
   tu: TechnicalConditionsDto;
+  step: TuPaymentStep;
   onClose: () => void;
   onSaved: (payment: TuPaymentDto) => void;
 };
 
 /**
  * «Оплата за технічні умови»: the invoice, then the payment with its receipt, then the act and
- * the month it went to accounting — one form, filled over time. Scans change only on «Зберегти»,
- * after the fields; if a scan fails, the fields are already saved and the dialog stays open.
+ * the month it went to accounting — each step its own dialog (decision 90, 2026-12-11; one form
+ * before), all saving the whole payment: the steps not shown keep their values. Scans change
+ * only on «Зберегти», after the fields; if a scan fails, the fields are already saved and the
+ * dialog stays open.
  */
-export function TuPaymentDialog({ applicationId, tu, onClose, onSaved }: Props) {
+export function TuPaymentDialog({ applicationId, tu, step, onClose, onSaved }: Props) {
   const [payment, setPayment] = useState(tu.payment);
   const save = useSaveTuPayment(applicationId, tu.id);
   const upload = useUploadTuPaymentScan(applicationId, tu.id);
@@ -83,6 +99,15 @@ export function TuPaymentDialog({ applicationId, tu, onClose, onSaved }: Props) 
     }
   }, [offeredNumber, getValues, setValue]);
 
+  // A step's dialog shows its own fields only: a refusal of another step's (an act left without
+  // its payment date) comes as a notification instead.
+  const onInvalid = (invalid: typeof errors) => {
+    const hidden = (Object.keys(invalid) as (keyof FormInput)[]).find(
+      (field) => !STEP_FIELDS[step].includes(field),
+    );
+    if (hidden) notifyError(invalid[hidden]?.message ?? 'Перевірте дані оплати');
+  };
+
   const onSubmit = handleSubmit(async (values) => {
     let saved: TechnicalConditionsDto;
     try {
@@ -102,7 +127,7 @@ export function TuPaymentDialog({ applicationId, tu, onClose, onSaved }: Props) 
       return; // The reason is in a notification.
     }
     onSaved(saved.payment!);
-  });
+  }, onInvalid);
 
   const files = { invoice, receipt, act, contract, contractDocument };
   const zone = (kind: TuPaymentScanKind, title: string) => {
@@ -144,8 +169,16 @@ export function TuPaymentDialog({ applicationId, tu, onClose, onSaved }: Props) 
     <Dialog
       busy={isSubmitting}
       open
-      size="xl"
-      title={payment ? `Рахунок № ${payment.invoiceNumber}` : 'Інформація про рахунок'}
+      size={step === 'invoice' ? 'xl' : undefined}
+      title={
+        step === 'payment'
+          ? `Оплата за рахунком № ${payment?.invoiceNumber}`
+          : step === 'act'
+            ? `Акт до рахунку № ${payment?.invoiceNumber}`
+            : payment
+              ? `Рахунок № ${payment.invoiceNumber}`
+              : 'Інформація про рахунок'
+      }
       onClose={onClose}
       footer={
         <Button type="submit" form={FORM_ID} variant="primary" loading={isSubmitting}>
@@ -159,72 +192,78 @@ export function TuPaymentDialog({ applicationId, tu, onClose, onSaved }: Props) 
           beside them — the invoice and the contract's Word document, the receipt and the signed
           contract, the act.
         */}
-        <div className={styles.layout}>
-          <div className={styles.row}>
-            <div className={styles.fields}>
-              <div className={styles.pair}>
+        {step === 'invoice' && (
+          <div className={styles.layout}>
+            <div className={styles.row}>
+              <div className={styles.fields}>
+                <div className={styles.pair}>
+                  <TextField
+                    label="№ рахунку"
+                    autoComplete="off"
+                    error={errors.invoiceNumber?.message}
+                    {...register('invoiceNumber')}
+                  />
+                  {amountField('amount', 'Сума, грн')}
+                </div>
                 <TextField
-                  label="№ рахунку"
-                  autoComplete="off"
-                  error={errors.invoiceNumber?.message}
-                  {...register('invoiceNumber')}
-                />
-                {amountField('amount', 'Сума, грн')}
-              </div>
-              <TextField
-                label="Дата рахунку"
-                type="date"
-                max={today}
-                error={errors.invoiceDate?.message ?? dayOff(watch('invoiceDate'))}
-                {...register('invoiceDate')}
-              />
-              <div className={styles.pair}>
-                <TextField
-                  label="№ договору"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  hint="Зберігається лише з датою договору"
-                  error={errors.contractNumber?.message}
-                  {...register('contractNumber')}
-                />
-                <TextField
-                  label="Дата договору"
+                  label="Дата рахунку"
                   type="date"
                   max={today}
-                  error={errors.contractDate?.message ?? dayOff(watch('contractDate'))}
-                  {...register('contractDate')}
+                  error={errors.invoiceDate?.message ?? dayOff(watch('invoiceDate'))}
+                  {...register('invoiceDate')}
                 />
+                <div className={styles.pair}>
+                  <TextField
+                    label="№ договору"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    hint="Зберігається лише з датою договору"
+                    error={errors.contractNumber?.message}
+                    {...register('contractNumber')}
+                  />
+                  <TextField
+                    label="Дата договору"
+                    type="date"
+                    max={today}
+                    error={errors.contractDate?.message ?? dayOff(watch('contractDate'))}
+                    {...register('contractDate')}
+                  />
+                </div>
               </div>
+              {zone('invoice', 'Скан рахунку')}
+              {zone('contractDocument', 'Договір (DOCX)')}
             </div>
-            {zone('invoice', 'Скан рахунку')}
-            {zone('contractDocument', 'Договір (DOCX)')}
+            <div className={styles.row}>
+              <div className={styles.fields} />
+              {zone('contract', 'Скан договору')}
+            </div>
           </div>
-          <div className={styles.row}>
-            <div className={styles.fields}>
-              {amountField('paidAmount', 'Фактична оплата, грн')}
-              <TextField
-                label="Дата оплати"
-                type="date"
-                max={today}
-                error={errors.paidDate?.message ?? dayOff(watch('paidDate'))}
-                {...register('paidDate')}
-              />
-            </div>
+        )}
+        {step === 'payment' && (
+          <>
+            {amountField('paidAmount', 'Фактична оплата, грн')}
+            <TextField
+              label="Дата оплати"
+              type="date"
+              min={payment?.invoiceDate}
+              max={today}
+              error={errors.paidDate?.message ?? dayOff(watch('paidDate'))}
+              {...register('paidDate')}
+            />
             {zone('receipt', 'Скан квитанції')}
-            {zone('contract', 'Скан договору')}
-          </div>
-          <div className={styles.row}>
-            <div className={styles.fields}>
-              <TextField
-                label="Місяць здачі акта"
-                type="month"
-                error={errors.actTransferMonth?.message}
-                {...register('actTransferMonth')}
-              />
-            </div>
+          </>
+        )}
+        {step === 'act' && (
+          <>
+            <TextField
+              label="Місяць здачі акта"
+              type="month"
+              error={errors.actTransferMonth?.message}
+              {...register('actTransferMonth')}
+            />
             {zone('act', 'Скан акта')}
-          </div>
-        </div>
+          </>
+        )}
       </form>
     </Dialog>
   );

@@ -1,13 +1,43 @@
-// A row's value on the left, the icons of its files at the right edge (2026-11-21).
-.withFiles {
+@use '@/styles/mixins' as *;
+
+// The invoice, the payment and the act one under the other (2026-12-11), parted by a line like
+// the parts of a tab; each block's buttons at its bottom. On lg the part is cut into three equal
+// rows, the act's kept even before the payment, so the blocks don't move as the stages are entered.
+.blocks {
   display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  flex-direction: column;
+
+  @include up(lg) {
+    display: grid;
+    flex: 1;
+    grid-template-rows: repeat(3, minmax(min-content, 1fr));
+  }
 }
 
-.files {
+.block {
+  position: relative;
   display: flex;
-  flex: none;
-  gap: var(--space-1);
-  margin-left: auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+
+  // The buttons at the block's bottom, clear of the line below it.
+  > :last-child:not(:first-child) {
+    margin-top: auto;
+  }
+
+  & + & {
+    padding-top: var(--space-4);
+
+    &::before {
+      @include tear-line(horizontal);
+    }
+  }
+}
+
+// A stage not entered yet: its action alone, in the middle.
+.blockEmpty {
+  align-items: center;
+  justify-content: center;
+  min-height: 96px;
 }

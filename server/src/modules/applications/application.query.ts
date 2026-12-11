@@ -30,6 +30,7 @@ const QUICK_SEARCH_FIELDS = [
   'customer',
   'customerRepresentative',
   'accountNumber',
+  'inventoryNumber',
   'settlement',
   'objectAddress',
   'comment',

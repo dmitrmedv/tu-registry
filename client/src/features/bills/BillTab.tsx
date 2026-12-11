@@ -2,6 +2,7 @@ import {
   type ApplicationDto,
   type BillDto,
   type BillLineDto,
+  billLineName,
   formatHryvnias,
   fromKopecks,
   toKopecks,
@@ -14,12 +15,14 @@ import {
   CancelDocumentDialog,
   CancellationNote,
   documentStyles as styles,
+  PagedDocument,
 } from '@/features/documents';
 import { toApiError } from '@/shared/api/apiError';
 import { formatCalendarDate } from '@/shared/lib/format';
 import { notifyError, notifySuccess } from '@/shared/lib/notify';
 import {
   Badge,
+  Button,
   CardFooter,
   ConfirmDialog,
   IconButton,
@@ -37,6 +40,7 @@ type DialogState =
   | { kind: 'none' }
   | { kind: 'create' }
   | { kind: 'edit'; bill: BillDto }
+  | { kind: 'payments'; bill: BillDto; key: string }
   | { kind: 'cancel'; bill: BillDto }
   | { kind: 'delete'; bill: BillDto };
 
@@ -67,10 +71,13 @@ function BillView({
   app,
   bill,
   footer,
+  onPayments,
 }: {
   app: ApplicationDto;
   bill: BillDto;
   footer: ReactNode;
+  /** A line's payments, their own action (decision 90); absent when the bill may not change. */
+  onPayments?: (key: string) => void;
 }) {
   const paid = bill.lines.reduce((sum, line) => sum + toKopecks(line.paid), 0);
   const left = toKopecks(bill.totals.total) - paid;
@@ -127,23 +134,48 @@ function BillView({
                 </td>
                 {/* Paid in parts (2026-12-01): a payment a row; its sum opens its receipt. */}
                 <td className={tabStyles.num}>
-                  {line.payments.length === 0
-                    ? '—'
-                    : line.payments.map((payment, at) => (
-                        <span key={payment.id} className={tabStyles.payment}>
-                          <ScanCell
-                            app={app}
-                            bill={bill}
-                            target={{ key: line.key, paymentId: payment.id }}
-                            name={`${line.name}, оплата ${at + 1}`}
-                            scan={payment.receipt}
-                          >
-                            {payment.amount === null ? '—' : formatHryvnias(payment.amount)}
-                          </ScanCell>
-                        </span>
-                      ))}
+                  {line.payments.length === 0 ? (
+                    onPayments && line.amount !== null ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className={styles.eventAction}
+                        aria-label={`Внести оплату: ${line.name}`}
+                        onClick={() => onPayments(line.key)}
+                      >
+                        Внести оплату
+                      </Button>
+                    ) : (
+                      '—'
+                    )
+                  ) : (
+                    line.payments.map((payment, at) => (
+                      <span key={payment.id} className={tabStyles.payment}>
+                        <ScanCell
+                          app={app}
+                          bill={bill}
+                          target={{ key: line.key, paymentId: payment.id }}
+                          name={`${line.name}, оплата ${at + 1}`}
+                          scan={payment.receipt}
+                        >
+                          {payment.amount === null ? '—' : formatHryvnias(payment.amount)}
+                        </ScanCell>
+                      </span>
+                    ))
+                  )}
                   {line.payments.length > 1 && (
                     <span className={tabStyles.sub}>разом {formatHryvnias(line.paid)}</span>
+                  )}
+                  {/* Another part, or a correction: the same action. */}
+                  {onPayments && line.payments.length > 0 && (
+                    <span className={styles.eventValue}>
+                      <IconButton
+                        icon="pencil"
+                        className={styles.eventEdit}
+                        label={`Змінити оплату: ${line.name}`}
+                        onClick={() => onPayments(line.key)}
+                      />
+                    </span>
                   )}
                 </td>
                 {/* Plain text (2026-11-26): the sum paid opens the receipt. */}
@@ -216,86 +248,79 @@ export function BillTab({ app }: { app: ApplicationDto }) {
   return (
     <>
       {shown ? (
-        <section
-          aria-label={`Рахунок ${billTitle(shown)}`}
-          className={clsx(tabStyles.document, shown.cancellation && tabStyles.cancelled)}
+        <PagedDocument
+          title={`Рахунок ${billTitle(shown)}`}
+          badge={shown.cancellation && <Badge tone="danger">Скасовано</Badge>}
+          pager={{
+            position,
+            count: bills.length,
+            onMove: (index) => setShownId(bills[index]!.id),
+            previous: 'Попередній рахунок',
+            next: 'Наступний рахунок',
+          }}
+          add={addButton}
         >
-          {shown.cancellation && (
-            <span className={tabStyles.badge}>
-              <Badge tone="danger">Скасовано</Badge>
-            </span>
-          )}
-          <BillView
-            app={app}
-            bill={shown}
-            footer={
-              <div className={clsx(styles.frameFooter, tabStyles.footer)}>
-                <div className={styles.frameFooterEnd}>
-                  {bills.length > 1 && (
+          <section
+            aria-label={`Рахунок ${billTitle(shown)}`}
+            className={clsx(tabStyles.document, shown.cancellation && tabStyles.cancelled)}
+          >
+            <BillView
+              app={app}
+              bill={shown}
+              onPayments={
+                manage && !shown.cancellation
+                  ? (key) => setDialog({ kind: 'payments', bill: shown, key })
+                  : undefined
+              }
+              footer={
+                <div className={clsx(styles.frameFooter, tabStyles.footer)}>
+                  <div className={styles.frameFooterEnd}>
                     <div className={styles.frameActions}>
-                      <span className={tabStyles.position}>
-                        {position + 1} з {bills.length}
-                      </span>
-                      <IconButton
-                        icon="chevronLeft"
-                        label="Попередній рахунок"
-                        disabled={position === 0}
-                        onClick={() => setShownId(bills[position - 1]!.id)}
-                      />
-                      <IconButton
-                        icon="chevronRight"
-                        label="Наступний рахунок"
-                        disabled={position === bills.length - 1}
-                        onClick={() => setShownId(bills[position + 1]!.id)}
-                      />
-                    </div>
-                  )}
-                  <div className={styles.frameActions}>
-                    {addButton}
-                    {manage && !shown.cancellation && (
-                      <>
+                      {manage && !shown.cancellation && (
+                        <>
+                          <IconButton
+                            icon="pencil"
+                            label="Редагувати"
+                            onClick={() => setDialog({ kind: 'edit', bill: shown })}
+                          />
+                          <IconButton
+                            icon="ban"
+                            label="Скасувати"
+                            tone="danger"
+                            onClick={() => setDialog({ kind: 'cancel', bill: shown })}
+                          />
+                        </>
+                      )}
+                      {shown.cancellation && canRestoreDocument(app, user) && (
                         <IconButton
-                          icon="pencil"
-                          label="Редагувати"
-                          onClick={() => setDialog({ kind: 'edit', bill: shown })}
+                          icon="restore"
+                          label="Відновити"
+                          loading={restore.isPending}
+                          onClick={async () => {
+                            try {
+                              await restore.mutateAsync({ id: shown.id, version: shown.version });
+                              notifySuccess(`Рахунок ${billTitle(shown)} відновлено`);
+                            } catch (e) {
+                              notifyError(toApiError(e).message);
+                            }
+                          }}
                         />
+                      )}
+                      {canDeleteDocument(app, user) && (
                         <IconButton
-                          icon="ban"
-                          label="Скасувати"
+                          icon="trash"
+                          label="Видалити"
                           tone="danger"
-                          onClick={() => setDialog({ kind: 'cancel', bill: shown })}
+                          onClick={() => setDialog({ kind: 'delete', bill: shown })}
                         />
-                      </>
-                    )}
-                    {shown.cancellation && canRestoreDocument(app, user) && (
-                      <IconButton
-                        icon="restore"
-                        label="Відновити"
-                        loading={restore.isPending}
-                        onClick={async () => {
-                          try {
-                            await restore.mutateAsync({ id: shown.id, version: shown.version });
-                            notifySuccess(`Рахунок ${billTitle(shown)} відновлено`);
-                          } catch (e) {
-                            notifyError(toApiError(e).message);
-                          }
-                        }}
-                      />
-                    )}
-                    {canDeleteDocument(app, user) && (
-                      <IconButton
-                        icon="trash"
-                        label="Видалити"
-                        tone="danger"
-                        onClick={() => setDialog({ kind: 'delete', bill: shown })}
-                      />
-                    )}
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            }
-          />
-        </section>
+              }
+            />
+          </section>
+        </PagedDocument>
       ) : (
         <>
           <p className={styles.muted}>Рахунків ще немає.</p>
@@ -303,19 +328,22 @@ export function BillTab({ app }: { app: ApplicationDto }) {
         </>
       )}
 
-      {(dialog.kind === 'create' || dialog.kind === 'edit') && (
+      {(dialog.kind === 'create' || dialog.kind === 'edit' || dialog.kind === 'payments') && (
         <BillDialog
           app={app}
           // The bill as it is now: a scan changed in the dialog bumps its version.
           bill={
-            dialog.kind === 'edit'
-              ? (bills.find((bill) => bill.id === dialog.bill.id) ?? dialog.bill)
-              : undefined
+            dialog.kind === 'create'
+              ? undefined
+              : (bills.find((bill) => bill.id === dialog.bill.id) ?? dialog.bill)
           }
+          paymentsOf={dialog.kind === 'payments' ? dialog.key : undefined}
           onClose={close}
           onSaved={(saved) => {
             notifySuccess(
-              `Рахунок ${billTitle(saved)} ${dialog.kind === 'edit' ? 'збережено' : 'додано'}`,
+              dialog.kind === 'payments'
+                ? `Оплату збережено: ${billLineName(dialog.key)}`
+                : `Рахунок ${billTitle(saved)} ${dialog.kind === 'edit' ? 'збережено' : 'додано'}`,
             );
             setShownId(saved.id);
             close();

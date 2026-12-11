@@ -18,6 +18,10 @@ const valid = {
   gasificationType: 'NEW',
   objectType: 'DOMESTIC',
   objectCategory: 'RESIDENTIAL_HOUSE',
+  projectDeveloper: 'CUSTOMER',
+  connectionContractor: 'GRM_OPERATOR',
+  meterInstaller: 'GRM_OPERATOR',
+  equipmentSupplier: 'CUSTOMER',
 };
 
 describe('createApplicationSchema', () => {
@@ -35,14 +39,14 @@ describe('createApplicationSchema', () => {
   it('takes other phones and emails, normalized, empty rows dropped (2026-11-26)', () => {
     const data = createApplicationSchema.parse({
       ...valid,
-      extraPhones: ['050 111 22 33', '  ', '(044) 555-66-77'],
+      extraPhones: ['050 111 22 33', '  '],
       extraEmails: ['', ' Second@Example.UA '],
     });
-    expect(data.extraPhones).toEqual(['+380501112233', '+380445556677']);
+    expect(data.extraPhones).toEqual(['+380501112233']);
     expect(data.extraEmails).toEqual(['second@example.ua']);
   });
 
-  it('refuses a bad, repeated or sixth additional contact', () => {
+  it('refuses a bad, repeated or second additional contact (one of each since 2026-12-11)', () => {
     const issues = (body: Record<string, unknown>) =>
       createApplicationSchema
         .safeParse({ ...valid, ...body })
@@ -53,13 +57,15 @@ describe('createApplicationSchema', () => {
     expect(issues({ extraPhones: ['067 123 45 67'] })).toEqual([
       ['extraPhones.0', 'Цей телефон уже вказано'],
     ]);
-    expect(issues({ extraEmails: ['a@b.ua', 'A@B.ua'] })).toEqual([
-      ['extraEmails.1', 'Цей email уже вказано'],
+    expect(issues({ email: 'a@b.ua', extraEmails: ['A@B.ua'] })).toEqual([
+      ['extraEmails.0', 'Цей email уже вказано'],
     ]);
     expect(issues({ extraEmails: ['nope'] })).toEqual([['extraEmails.0', 'Невірний email']]);
-    const six = Array.from({ length: 6 }, (_, i) => `05011122${String(i).padStart(2, '0')}`);
-    expect(issues({ extraPhones: six })).toEqual([
-      ['extraPhones', 'Додаткових телефонів — не більше 5'],
+    expect(issues({ extraPhones: ['0501112200', '0501112201'] })).toEqual([
+      ['extraPhones', 'Додатковий телефон може бути лише один'],
+    ]);
+    expect(issues({ extraEmails: ['a@b.ua', 'c@d.ua'] })).toEqual([
+      ['extraEmails', 'Додатковий email може бути лише один'],
     ]);
   });
 
@@ -249,5 +255,19 @@ describe('a long address (2026-12-05)', () => {
       objectAddress: 'а'.repeat(ADDRESS_MAX + 1),
     });
     expect(tooLong.success).toBe(false);
+  });
+});
+
+describe('who does each part of the connection (2026-12-11)', () => {
+  it('is required for a new application, the customer or the GRM operator', () => {
+    const { projectDeveloper: _omitted, ...without } = valid;
+    expect(
+      createApplicationSchema
+        .safeParse(without)
+        .error?.issues.map((issue) => [issue.path.join('.'), issue.message]),
+    ).toEqual([['projectDeveloper', 'Оберіть: замовник чи оператор ГРМ']]);
+    expect(
+      createApplicationSchema.safeParse({ ...valid, equipmentSupplier: 'SOMEONE' }).success,
+    ).toBe(false);
   });
 });

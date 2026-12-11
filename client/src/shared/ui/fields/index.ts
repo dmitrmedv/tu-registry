@@ -3,4 +3,4 @@ export { ChoiceField } from './ChoiceField';
 export { PasswordField } from './PasswordField';
 export { SelectField } from './SelectField';
 export { TextAreaField } from './TextAreaField';
-export { TextField } from './TextField';
+export { TextField, type TextFieldProps } from './TextField';

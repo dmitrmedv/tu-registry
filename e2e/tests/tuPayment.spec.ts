@@ -59,14 +59,19 @@ test('enters the payment for technical conditions over time; an admin deletes it
   await expect(payment.getByRole('button', { name: 'Завантажити договір (DOCX)' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Рахунок за ТУ № 125\/Б/ })).toBeVisible();
 
-  // Then the payment with its receipt, and the act handed to accounting.
-  await payment.getByRole('button', { name: 'Редагувати оплату' }).click();
-  dialog = page.getByRole('dialog', { name: 'Рахунок № 125/Б' });
+  // Then the payment with its receipt, and the act handed to accounting: each its own action
+  // (decision 90).
+  await payment.getByRole('button', { name: 'Внести оплату' }).click();
+  dialog = page.getByRole('dialog', { name: 'Оплата за рахунком № 125/Б' });
   await dialog.getByLabel('Дата оплати').fill(today);
   await dialog
     .getByRole('region', { name: 'Скан квитанції' })
     .getByLabel('PDF-файл скану')
     .setInputFiles({ name: 'квитанція.pdf', mimeType: 'application/pdf', buffer: pdf('к') });
+  await dialog.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(dialog).toBeHidden();
+  await payment.getByRole('button', { name: 'Внести акт' }).click();
+  dialog = page.getByRole('dialog', { name: 'Акт до рахунку № 125/Б' });
   await dialog.getByLabel('Місяць здачі акта').fill(today.slice(0, 7));
   await dialog
     .getByRole('region', { name: 'Скан акта' })

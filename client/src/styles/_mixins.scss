@@ -13,3 +13,32 @@ $breakpoints: (
     @content;
   }
 }
+
+// The line parting the parts of a tab (2026-12-11): 1 px of dots, like the tear-off line of a
+// paper receipt. Upright by default; `horizontal` for blocks one under another. Draw it on an
+// absolutely placed pseudo-element.
+@mixin tear-line($direction: vertical) {
+  content: '';
+  position: absolute;
+  @if $direction == vertical {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    background: repeating-linear-gradient(
+      to bottom,
+      var(--color-divider) 0 2px,
+      transparent 2px 5px
+    );
+  } @else {
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: repeating-linear-gradient(
+      to right,
+      var(--color-divider) 0 2px,
+      transparent 2px 5px
+    );
+  }
+}

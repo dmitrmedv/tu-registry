@@ -1,5 +1,4 @@
 import type { ApplicationDto, ProjectDto } from '@tu-registry/shared';
-import clsx from 'clsx';
 import { useState } from 'react';
 import { canDeleteDocument, canManageDocuments, canRestoreDocument } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
@@ -10,6 +9,7 @@ import {
   DocumentFrame,
   DocumentNotes,
   documentStyles as styles,
+  PagedDocument,
   ScanButton,
 } from '@/features/documents';
 import { toApiError } from '@/shared/api/apiError';
@@ -85,9 +85,22 @@ export function ProjectTab({ app }: { app: ApplicationDto }) {
   return (
     <>
       {shown ? (
-        <div className={clsx(styles.split, styles.splitFill)}>
+        <PagedDocument
+          title={`Проєкт ${titleOf(shown)}`}
+          badge={shown.cancellation && <Badge tone="danger">Скасовано</Badge>}
+          pager={{
+            position,
+            count: projects.length,
+            onMove: (index) => setShownId(projects[index]!.id),
+            previous: 'Попередній проєкт',
+            next: 'Наступний проєкт',
+          }}
+          add={addButton}
+          split
+        >
           <DocumentFrame
             title="Проєкт"
+            hideTitle
             label={`Проєкт ${titleOf(shown)}`}
             cancelled={Boolean(shown.cancellation)}
             footer={
@@ -96,24 +109,7 @@ export function ProjectTab({ app }: { app: ApplicationDto }) {
                   <ScanButton title={shown.scan.name} onClick={() => openScanOf(shown)} />
                 )}
                 <div className={styles.frameFooterEnd}>
-                  {projects.length > 1 && (
-                    <div className={styles.frameActions}>
-                      <IconButton
-                        icon="chevronLeft"
-                        label="Попередній проєкт"
-                        disabled={position === 0}
-                        onClick={() => setShownId(projects[position - 1]!.id)}
-                      />
-                      <IconButton
-                        icon="chevronRight"
-                        label="Наступний проєкт"
-                        disabled={position === projects.length - 1}
-                        onClick={() => setShownId(projects[position + 1]!.id)}
-                      />
-                    </div>
-                  )}
                   <div className={styles.frameActions}>
-                    {addButton}
                     {manage && !shown.cancellation && (
                       <>
                         <IconButton
@@ -155,14 +151,9 @@ export function ProjectTab({ app }: { app: ApplicationDto }) {
               </>
             }
           >
-            {shown.cancellation && (
-              <span className={styles.frameBadge}>
-                <Badge tone="danger">Скасовано</Badge>
-              </span>
-            )}
             <DataList labels="fixed">
               <DataRow label="Узгодження">{titleOf(shown)}</DataRow>
-              <DataRow label="Проєктна організація">{shown.designOrganization || '—'}</DataRow>
+              <DataRow label="Проєктна організація">{shown.designOrganization}</DataRow>
               <DataRow label="Виконавець">
                 <span title={shown.engineer.fullName}>{shortName(shown.engineer.fullName)}</span>
               </DataRow>
@@ -176,7 +167,7 @@ export function ProjectTab({ app }: { app: ApplicationDto }) {
           </DocumentFrame>
           {tus.data?.find((tu) => tu.id === shown.technicalConditionsId)?.connectionType !==
             'STANDARD' && <EstimateFrame key={shown.id} app={app} project={shown} />}
-        </div>
+        </PagedDocument>
       ) : (
         <>
           <p className={styles.muted}>Проєкт ще не внесено.</p>

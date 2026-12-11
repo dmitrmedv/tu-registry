@@ -22,6 +22,9 @@ import {
   OBJECT_TYPE_LABELS,
   PROCESSING_STAGE_LABELS,
   REGISTRY_STAGE_LABELS,
+  RESPONSIBILITY_FIELD_LABELS,
+  RESPONSIBLE_PARTY_LABELS,
+  type ResponsibleParty,
   type ObjectCategory,
   type ObjectType,
   type Role,
@@ -41,6 +44,8 @@ export {
   OBJECT_TYPE_LABELS,
   PROCESSING_STAGE_LABELS,
   REGISTRY_STAGE_LABELS,
+  RESPONSIBILITY_FIELD_LABELS,
+  RESPONSIBLE_PARTY_LABELS,
 };
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -192,7 +197,9 @@ export const APPLICATION_FIELD_LABELS: Record<string, string> = {
   objectCategory: 'Категорія обʼєкта',
   objectCategoryOther: 'Категорія (уточнення)',
   accountNumber: 'Особовий рахунок / № договору',
+  inventoryNumber: 'Інвентарний номер',
   comment: 'Коментар',
+  ...RESPONSIBILITY_FIELD_LABELS,
   regDate: 'Дата реєстрації',
   regNumber: 'Номер реєстрації',
   department: 'Управління',
@@ -342,6 +349,9 @@ export const DOCUMENT_FIELD_LABELS: Record<string, string> = {
   responseDate: 'дата',
   engineer: 'інженер',
   documentsReceivedAt: 'документи надійшли',
+  emailSentAt: 'надіслано на email',
+  emailSentTo: 'адреса надсилання',
+  handedOverAt: 'отримано особисто',
   tuNumber: 'номер',
   preparedDate: 'дата',
   gasFlow: 'витрати газу',
@@ -487,6 +497,11 @@ export function formatFieldValue(
       return formatCalendarDate(text);
     case 'objectType':
       return OBJECT_TYPE_LABELS[text as ObjectType] ?? text;
+    case 'projectDeveloper':
+    case 'connectionContractor':
+    case 'meterInstaller':
+    case 'equipmentSupplier':
+      return RESPONSIBLE_PARTY_LABELS[text as ResponsibleParty] ?? text;
     case 'department':
       return departmentName?.(text) || text;
     case 'areaType':

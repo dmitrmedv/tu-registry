@@ -10,7 +10,7 @@ import { type FocusEvent, useRef, useState } from 'react';
 import { type FieldPath, useForm } from 'react-hook-form';
 import { ScanPanel, useScanChange } from '@/features/applications';
 import { toApiError } from '@/shared/api/apiError';
-import { formatAmountInput, tidyAmount } from '@/shared/lib/format';
+import { formatAmountInput, formatGasFlow, tidyAmount } from '@/shared/lib/format';
 import { notifyError, notifySuccess } from '@/shared/lib/notify';
 import { openPdf } from '@/shared/lib/pdf';
 import { Button, Dialog, TextAreaField, TextField } from '@/shared/ui';
@@ -122,7 +122,7 @@ export function StandardInvoiceDialog({ app, invoice: initial, gasFlow, onClose,
             autoComplete="off"
             placeholder="1 234,56"
             hint={`За розрахунком НКРЕКП. Витрати газу за ТУ: ${
-              gasFlow === null ? 'не вказано' : `${String(gasFlow).replace('.', ',')} м³/год`
+              gasFlow === null ? 'не вказано' : formatGasFlow(gasFlow)
             }.`}
             error={errors.amount?.message}
             {...register('amount', {

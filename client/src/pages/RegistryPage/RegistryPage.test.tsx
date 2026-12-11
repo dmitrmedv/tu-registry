@@ -140,8 +140,8 @@ describe('RegistryPage', () => {
     ]);
     // Area, category, representative and author are hidden until chosen in «Колонки».
     expect(within(rows[1]!).queryByText('Міська')).not.toBeInTheDocument();
-    // One way back to the registry («Головна» in the header) and one "Нова заява" (on the page).
-    expect(screen.getAllByRole('link', { name: 'Головна' })).toHaveLength(1);
+    // One way back to the registry («На головну» in the header) and one "Нова заява" (on the page).
+    expect(screen.getAllByRole('link', { name: 'На головну' })).toHaveLength(1);
     expect(screen.getAllByRole('link', { name: 'Нова заява' })).toHaveLength(1);
   });
 

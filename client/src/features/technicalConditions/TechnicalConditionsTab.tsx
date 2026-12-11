@@ -1,5 +1,4 @@
 import { type ApplicationDto, type TechnicalConditionsDto } from '@tu-registry/shared';
-import clsx from 'clsx';
 import { useState } from 'react';
 import { canDeleteDocument, canManageDocuments, canRestoreDocument } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
@@ -8,11 +7,12 @@ import {
   DocumentFrame,
   DocumentNotes,
   documentStyles as styles,
+  PagedDocument,
   ScanButton,
 } from '@/features/documents';
 import { TuPaymentFrame } from '@/features/tuPayments';
 import { toApiError } from '@/shared/api/apiError';
-import { formatCalendarDate, formatDateTime, shortName } from '@/shared/lib/format';
+import { formatCalendarDate, formatDateTime, formatGasFlow, shortName } from '@/shared/lib/format';
 import {
   CONNECTION_POINT_LABELS,
   CONNECTION_TYPE_LABELS,
@@ -47,7 +47,6 @@ type DialogState =
   | { kind: 'cancel'; tu: TechnicalConditionsDto }
   | { kind: 'delete'; tu: TechnicalConditionsDto };
 
-const gasFlowText = (value: number) => `${String(value).replace('.', ',')} м³/год`;
 const titleOf = (tu: TechnicalConditionsDto) =>
   `№ ${tu.tuNumber} від ${formatCalendarDate(tu.preparedDate)}`;
 
@@ -61,11 +60,11 @@ function TechnicalConditionsView({ tu }: { tu: TechnicalConditionsDto }) {
       <DataRow label="Адреса за ТУ">
         <ShortText text={tu.address} />
       </DataRow>
-      <DataRow label="Тиск">{tu.gasPressure ? GAS_PRESSURE_LABELS[tu.gasPressure] : '—'}</DataRow>
+      <DataRow label="Тиск">{tu.gasPressure && GAS_PRESSURE_LABELS[tu.gasPressure]}</DataRow>
       <DataRow label="Точка приєднання">
-        {tu.connectionPoint ? CONNECTION_POINT_LABELS[tu.connectionPoint] : '—'}
+        {tu.connectionPoint && CONNECTION_POINT_LABELS[tu.connectionPoint]}
       </DataRow>
-      <DataRow label="Витрати газу">{tu.gasFlow === null ? '—' : gasFlowText(tu.gasFlow)}</DataRow>
+      <DataRow label="Витрати газу">{tu.gasFlow !== null && formatGasFlow(tu.gasFlow)}</DataRow>
       <DataRow label="Виконавець">
         <span title={tu.engineer.fullName}>{shortName(tu.engineer.fullName)}</span>
       </DataRow>
@@ -130,9 +129,22 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
       {shown ? (
         // The conditions and their payment side by side, each in a titled frame (2026-11-19);
         // with more than one set, ‹ › page through them in the order made (2026-11-20).
-        <div className={clsx(styles.split, styles.splitFill)}>
+        <PagedDocument
+          title={`Технічні умови ${titleOf(shown)}`}
+          badge={shown.cancellation && <Badge tone="danger">Скасовано</Badge>}
+          pager={{
+            position,
+            count: tus.length,
+            onMove: (index) => setShownId(tus[index]!.id),
+            previous: 'Попередні ТУ',
+            next: 'Наступні ТУ',
+          }}
+          add={addButton}
+          split
+        >
           <DocumentFrame
             title="Технічні умови"
+            hideTitle
             label={`Технічні умови ${titleOf(shown)}`}
             cancelled={Boolean(shown.cancellation)}
             footer={
@@ -141,24 +153,7 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
                   <ScanButton title={shown.scan.name} onClick={() => openScanOf(shown)} />
                 )}
                 <div className={styles.frameFooterEnd}>
-                  {tus.length > 1 && (
-                    <div className={styles.frameActions}>
-                      <IconButton
-                        icon="chevronLeft"
-                        label="Попередні ТУ"
-                        disabled={position === 0}
-                        onClick={() => setShownId(tus[position - 1]!.id)}
-                      />
-                      <IconButton
-                        icon="chevronRight"
-                        label="Наступні ТУ"
-                        disabled={position === tus.length - 1}
-                        onClick={() => setShownId(tus[position + 1]!.id)}
-                      />
-                    </div>
-                  )}
                   <div className={styles.frameActions}>
-                    {addButton}
                     {manage && !shown.cancellation && (
                       <>
                         <IconLink
@@ -193,11 +188,6 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
               </>
             }
           >
-            {shown.cancellation && (
-              <span className={styles.frameBadge}>
-                <Badge tone="danger">Скасовано</Badge>
-              </span>
-            )}
             <TechnicalConditionsView tu={shown} />
             <DocumentNotes
               cancellation={shown.cancellation}
@@ -212,7 +202,7 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
           {(shown.connectionType !== 'STANDARD' || shown.payment) && (
             <TuPaymentFrame app={app} tu={shown} />
           )}
-        </div>
+        </PagedDocument>
       ) : (
         <>
           <p className={styles.muted}>Технічні умови ще не підготовлено.</p>

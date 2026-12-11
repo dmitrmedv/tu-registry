@@ -73,22 +73,21 @@ test('a tie-in: the department, the scheme, then the date and the act; the stage
 
   const shownToday = today.split('-').reverse().join('.');
   const frame = page.getByRole('region', { name: `Врізка (${shortName}) від ${shownToday}` });
-  await expect(frame).toContainText(`${shortName} — ${organizationName}`);
-  await expect(frame).toContainText('Ще не виконано');
+  await expect(frame).toContainText(organizationName);
   await expect(frame.getByRole('button', { name: 'Переглянути скан схеми' })).toBeVisible();
 
-  // The tie-in done: its date, then the act of the connection service.
-  await frame.getByRole('button', { name: 'Редагувати' }).click();
+  // The tie-in done, in its own part (decision 91): its date, then the act.
+  const done = page.getByRole('region', { name: `Виконання: Врізка (${shortName})` });
+  await done.getByRole('button', { name: 'Врізання виконано' }).click();
   const edit = page.getByRole('dialog', { name: `Врізка (${shortName})` });
   await edit.getByLabel('Дата фактичного врізання (наряд на врізання)').fill(today);
   await edit
     .getByLabel('PDF-файл скану')
-    .last()
     .setInputFiles({ name: 'Акт.pdf', mimeType: 'application/pdf', buffer: pdf('а') });
   await edit.getByRole('button', { name: 'Зберегти' }).click();
   await expect(edit).toBeHidden();
   await expect(
-    frame.getByRole('button', { name: 'Переглянути скан акта надання послуги з приєднання' }),
+    done.getByRole('button', { name: 'Переглянути скан акта надання послуги з приєднання' }),
   ).toBeVisible();
 
   const application = (await (await page.request.get(base, { headers })).json()) as {

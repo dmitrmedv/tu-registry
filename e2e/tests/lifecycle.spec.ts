@@ -16,7 +16,7 @@ test('edits, annuls and restores an application; the journal records it', async 
   await expect(page.getByRole('heading', { name: `Заява ${app.regNumber}` })).toBeVisible();
 
   await page.getByRole('link', { name: 'Редагувати' }).click();
-  await page.getByLabel('Телефон').fill('050 111 22 33');
+  await page.getByLabel('Телефон', { exact: true }).fill('050 111 22 33');
   await page.getByRole('button', { name: 'Зберегти' }).click();
   await expect(page.getByText('Зміни збережено')).toBeVisible();
   // The change history opens in a dialog.

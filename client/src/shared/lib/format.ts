@@ -55,3 +55,12 @@ export function typedAmount(typed: unknown) {
   );
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
+
+/**
+ * Gas flow, m³/h (2026-12-10): always with a decimal part, as «4,0 м³/год», «2,5», «12,375»;
+ * the decimals given are kept.
+ */
+export function formatGasFlow(value: number, unit = true) {
+  const [whole, fraction] = String(value).split('.');
+  return `${whole},${fraction ?? '0'}${unit ? ' м³/год' : ''}`;
+}

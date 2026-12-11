@@ -1,6 +1,3 @@
-// The form's labels and buttons (mock-up of 2026-11-28), self-hosted: the registry may run offline.
-import '@fontsource/inter/700.css';
-import '@fontsource/jetbrains-mono/400.css';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   type ApplicationDto,
@@ -26,7 +23,7 @@ import { toApiError } from '@/shared/api/apiError';
 import { useFormDraft } from '@/shared/hooks/useFormDraft';
 import { formatCalendarDate, formatDateTime } from '@/shared/lib/format';
 import { Button, LinkButton, SelectField, Spinner, TextField } from '@/shared/ui';
-import { ApplicationContentFields } from './ApplicationContentFields';
+import { ApplicationContentFields, CommentField } from './ApplicationContentFields';
 import styles from './ApplicationForm.module.scss';
 import { ManualNumberStatus } from './ManualNumberStatus';
 import { useCreateApplication, useCreateManualApplication, useNextNumber } from './queries';
@@ -88,6 +85,10 @@ const EMPTY_VALUES: FormValues = {
   objectCategoryOther: '',
   accountNumber: '',
   comment: '',
+  projectDeveloper: '' as FormValues['projectDeveloper'],
+  connectionContractor: '' as FormValues['connectionContractor'],
+  meterInstaller: '' as FormValues['meterInstaller'],
+  equipmentSupplier: '' as FormValues['equipmentSupplier'],
   department: undefined,
   // Every new form starts in automatic mode, also right after a manual entry.
   manual: false,
@@ -143,6 +144,13 @@ export function ApplicationForm({ onCreated, scan }: Props) {
   const manual = watch('manual');
   const department = watch('department') ?? user.department;
   const next = useNextNumber(department);
+  // The number automatic registration would give next is the one to recommend (2026-12-11), in
+  // the field itself; only for a date of its year (or none yet), since numbering starts anew.
+  const regYear = watch('regDate')?.slice(0, 4);
+  const recommendedNumber =
+    next.data && (!regYear || Number(regYear) === next.data.regYear)
+      ? next.data.regNumber
+      : undefined;
 
   useEffect(() => {
     const subscription = watch((values) => draft.save(values as FormValues));
@@ -211,53 +219,53 @@ export function ApplicationForm({ onCreated, scan }: Props) {
 
         <ApplicationContentFields department={departmentField} />
 
-        <fieldset className={styles.section}>
-          {/* <legend className={styles.heading}>Реєстрація</legend> */}
-          <div className={styles.registration}>
-            <div className={styles.registrationMain}>
-              {manual ? (
-                <>
-                  <div className={styles.grid}>
-                    <TextField
-                      label="Дата реєстрації"
-                      type="date"
-                      aria-required
-                      max={today}
-                      error={errors.regDate?.message ?? dayOff(watch('regDate'))}
-                      {...register('regDate')}
-                    />
-                    <TextField
-                      label="Порядковий номер"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      aria-required
-                      placeholder="14"
-                      title="Лише цифри; «т» і рік додаються автоматично"
-                      error={errors.regSeq?.message}
-                      {...register('regSeq')}
-                    />
-                  </div>
-                  <ManualNumberStatus
-                    regDate={watch('regDate')}
-                    regSeq={watch('regSeq')}
-                    next={next.data}
-                    department={department}
+        {/* The number, the comment, the scan and the buttons in one card (2026-12-11). */}
+        <fieldset className={`${styles.section} ${styles.registrationCard}`}>
+          <legend className="visually-hidden">Реєстрація</legend>
+          <div className={styles.registrationTop}>
+            {!manual && <RegistrationPreview next={next} />}
+            {canRegisterManually && (
+              // For applications registered earlier but not yet in the electronic registry.
+              <Button
+                className={styles.secondary}
+                aria-pressed={manual}
+                onClick={() => setValue('manual', !manual)}
+              >
+                {manual ? 'Автоматична реєстрація' : 'Ручне встановлення дати'}
+              </Button>
+            )}
+            {manual && (
+              <>
+                <div className={styles.grid}>
+                  <TextField
+                    label="Дата реєстрації"
+                    type="date"
+                    aria-required
+                    max={today}
+                    error={errors.regDate?.message ?? dayOff(watch('regDate'))}
+                    {...register('regDate')}
                   />
-                </>
-              ) : (
-                <RegistrationPreview next={next} />
-              )}
-              {canRegisterManually && (
-                // For applications registered earlier but not yet in the electronic registry.
-                <Button
-                  className={styles.secondary}
-                  aria-pressed={manual}
-                  onClick={() => setValue('manual', !manual)}
-                >
-                  {manual ? 'Автоматична реєстрація' : 'Ручне встановлення дати'}
-                </Button>
-              )}
-            </div>
+                  <TextField
+                    label="Порядковий номер"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    aria-required
+                    placeholder={recommendedNumber}
+                    title="Лише цифри; «т» і рік додаються автоматично"
+                    error={errors.regSeq?.message}
+                    {...register('regSeq')}
+                  />
+                </div>
+                <ManualNumberStatus
+                  regDate={watch('regDate')}
+                  regSeq={watch('regSeq')}
+                  department={department}
+                />
+              </>
+            )}
+          </div>
+          <div className={styles.registration}>
+            <CommentField />
             {scan && <div className={styles.registrationScan}>{scan}</div>}
           </div>
           <div className={styles.actions}>
@@ -265,7 +273,12 @@ export function ApplicationForm({ onCreated, scan }: Props) {
             <LinkButton className={styles.secondary} to="/" onClick={draft.clear}>
               Скасувати
             </LinkButton>
-            <Button type="submit" className={styles.submit} loading={isSubmitting}>
+            <Button
+              type="submit"
+              variant="primary"
+              className={styles.submit}
+              loading={isSubmitting}
+            >
               Внести заяву
             </Button>
           </div>

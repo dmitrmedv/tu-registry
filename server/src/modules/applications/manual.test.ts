@@ -23,6 +23,10 @@ const fields = {
   objectAddress: 'вул. Архівна, 5',
   objectType: 'DOMESTIC',
   objectCategory: 'APARTMENT',
+  projectDeveloper: 'CUSTOMER',
+  connectionContractor: 'GRM_OPERATOR',
+  meterInstaller: 'GRM_OPERATOR',
+  equipmentSupplier: 'CUSTOMER',
 };
 const backdated = { ...fields, regDate: '2025-06-10', regSeq: '15' };
 

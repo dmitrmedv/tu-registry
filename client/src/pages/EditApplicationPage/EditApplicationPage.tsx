@@ -57,8 +57,10 @@ export function EditApplicationPage() {
   }
 
   return (
-    <section className={pageStyles.centered}>
-      <h1>Редагування заяви {app.regNumber}</h1>
+    <section className={pageStyles.wide}>
+      {/* For screen readers only (2026-12-11): the whole form fits a laptop's screen, and its
+          registration card names the application. */}
+      <h1 className="visually-hidden">Редагування заяви {app.regNumber}</h1>
       <EditApplicationForm
         // A new version (after a conflict reload) rebuilds the form from fresh data.
         key={app.version}

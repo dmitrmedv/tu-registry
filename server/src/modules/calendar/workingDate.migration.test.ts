@@ -1,7 +1,12 @@
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../app';
-import { APPLICATIONS, registerApplication, signedInWithAuth } from '../../test/applications';
+import {
+  APPLICATIONS,
+  designOrganizationId,
+  registerApplication,
+  signedInWithAuth,
+} from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
 import { fromIsoDate, toIsoDate } from '../../utils/kyivDate';
@@ -52,7 +57,7 @@ describe('moving the saved dates to working days', () => {
       .send({
         approvalNumber: '125/П',
         approvalDate: '2026-11-18',
-        designOrganization: 'ТОВ «Проєктбуд»',
+        designOrganizationId: await designOrganizationId(),
       });
     // Saved before the rule: on Sunday 15.11; Friday 13.11 is declared off since.
     await Project.updateOne(

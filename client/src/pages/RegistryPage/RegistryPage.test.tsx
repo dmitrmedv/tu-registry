@@ -274,6 +274,46 @@ describe('RegistryPage', () => {
   });
 });
 
+describe('RegistryPage — what was found is marked (2026-12-12)', () => {
+  it('marks the searched text in the cells, case ignored', async () => {
+    serveRegistry([row()]);
+    renderApp('/?q=приклад');
+    const table = await screen.findByRole('table', { name: 'Реєстр заяв' });
+    const marked = await within(table).findAllByText('Приклад', { selector: 'mark' });
+    expect(marked[0]!.closest('td')).toHaveTextContent('ТОВ «Приклад»');
+    expect(within(table).queryByText('15т/26-8', { selector: 'mark' })).toBeNull();
+  });
+
+  it('says under the number where a row was found when no shown cell holds it', async () => {
+    serveRegistry([
+      row({ customerRepresentative: 'Іваненко Петро' }),
+      row({ id: 'a2', regNumber: '16т/26-8' }),
+    ]);
+    renderApp('/?q=іваненко');
+    const table = await screen.findByRole('table', { name: 'Реєстр заяв' });
+    const first = (await within(table).findByRole('link', { name: '15т/26-8' })).closest('td')!;
+    expect(first).toHaveTextContent('Збіг: Представник');
+    // Found by the server in data the registry has no column for (the comment, the TU…).
+    const second = within(table).getByRole('link', { name: '16т/26-8' }).closest('td')!;
+    expect(second).toHaveTextContent('Збіг в інших даних заяви');
+  });
+
+  it('gives no hint when a shown cell is marked', async () => {
+    serveRegistry([row()]);
+    renderApp('/?q=приклад');
+    const table = await screen.findByRole('table', { name: 'Реєстр заяв' });
+    await within(table).findAllByText('Приклад', { selector: 'mark' });
+    expect(within(table).queryByText(/^Збіг/)).toBeNull();
+  });
+
+  it('marks the number whole when the row was found by it', async () => {
+    serveRegistry([row()]);
+    renderApp('/?q=15т/26');
+    const table = await screen.findByRole('table', { name: 'Реєстр заяв' });
+    expect(await within(table).findByText('15т/26-8', { selector: 'mark' })).toBeVisible();
+  });
+});
+
 describe('RegistryPage — card links and status', () => {
   it('links numbers to the card, keeping the filters, and marks annulled rows', async () => {
     serveRegistry([row(), row({ id: 'a2', regNumber: '16т/26-8', status: 'ANNULLED' })]);
@@ -600,9 +640,9 @@ describe('RegistryPage — card links and status', () => {
     await first.user.click(picker);
     expect(picker).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: 'Колонки як за замовчуванням' })).toBeDisabled();
-    await first.user.click(screen.getByRole('checkbox', { name: 'Витрати газу, м³/год' }));
+    await first.user.click(screen.getByRole('checkbox', { name: 'Потужність, м³/год' }));
     await first.user.click(screen.getByRole('checkbox', { name: 'Номер ТУ' }));
-    expect(within(table).getByRole('columnheader', { name: /^Витрати газу/ })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: /^Потужність/ })).toBeInTheDocument();
     expect(within(table).queryByRole('columnheader', { name: /^Номер ТУ/ })).toBeNull();
     expect(within(table).getByText('2,5')).toBeInTheDocument();
     await first.user.keyboard('{Escape}');
@@ -621,7 +661,7 @@ describe('RegistryPage — card links and status', () => {
 
     await first.user.click(picker);
     await first.user.click(screen.getByRole('button', { name: 'Колонки як за замовчуванням' }));
-    expect(within(table).queryByRole('columnheader', { name: /^Витрати газу/ })).toBeNull();
+    expect(within(table).queryByRole('columnheader', { name: /^Потужність/ })).toBeNull();
     expect(window.localStorage.getItem(`tu-registry:registry-columns:${me.id}`)).toBe('{}');
     await waitFor(() => expect(saved.at(-1)).toEqual({ visible: {}, widths: {}, order: [] }));
   });
@@ -641,7 +681,7 @@ describe('RegistryPage — card links and status', () => {
     const table = await screen.findByRole('table', { name: 'Реєстр заяв' });
 
     expect(
-      await within(table).findByRole('columnheader', { name: /^Витрати газу/ }),
+      await within(table).findByRole('columnheader', { name: /^Потужність/ }),
     ).toBeInTheDocument();
     const titles = within(table)
       .getAllByRole('columnheader')

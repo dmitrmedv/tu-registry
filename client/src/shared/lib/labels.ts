@@ -110,6 +110,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   SUBCONTRACTOR_CREATED: 'Додано субпідрядника',
   SUBCONTRACTOR_UPDATED: 'Змінено субпідрядника',
   SUBCONTRACTOR_DEACTIVATED: 'Деактивовано субпідрядника',
+  DESIGN_ORGANIZATION_CREATED: 'Додано проєктну організацію',
+  DESIGN_ORGANIZATION_UPDATED: 'Змінено проєктну організацію',
   SIGNER_CREATED: 'Додано підписанта Генпідрядника',
   SIGNER_UPDATED: 'Змінено підписанта Генпідрядника',
   SIGNER_DEACTIVATED: 'Деактивовано підписанта Генпідрядника',
@@ -349,17 +351,21 @@ export const DOCUMENT_FIELD_LABELS: Record<string, string> = {
   responseDate: 'дата',
   engineer: 'інженер',
   documentsReceivedAt: 'документи надійшли',
-  emailSentAt: 'надіслано на email',
+  emailSentAt: 'Дата відправки',
   emailSentTo: 'адреса надсилання',
   handedOverAt: 'отримано особисто',
   tuNumber: 'номер',
   preparedDate: 'дата',
-  gasFlow: 'витрати газу',
+  gasFlow: 'потужність',
   connectionType: 'тип приєднання',
   gasPressure: 'тиск',
   connectionPoint: 'точка приєднання',
   customer: 'замовник за ТУ',
   address: 'адреса за ТУ',
+  // Who does what and the comment by the conditions (2026-12-12).
+  projectDeveloper: 'розробник проєкту',
+  meterInstaller: 'облаштування ВОГ',
+  comment: 'коментар',
   scan: 'скан',
 };
 
@@ -368,6 +374,8 @@ export const TU_VALUE_LABELS: Record<string, Record<string, string>> = {
   connectionType: CONNECTION_TYPE_LABELS,
   gasPressure: GAS_PRESSURE_LABELS,
   connectionPoint: CONNECTION_POINT_LABELS,
+  projectDeveloper: RESPONSIBLE_PARTY_LABELS,
+  meterInstaller: RESPONSIBLE_PARTY_LABELS,
   kind: INSTALLATION_KIND_LABELS,
 };
 

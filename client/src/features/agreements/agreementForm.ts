@@ -2,6 +2,7 @@ import type {
   AgreementDto,
   AgreementKind,
   AgreementSigner,
+  BillDto,
   ContractDto,
   CreateAgreementData,
   CreateAgreementInput,
@@ -28,6 +29,19 @@ export const invoiceLabel = (invoice: InvoiceDto) =>
   `від ${formatCalendarDate(invoice.invoiceDate)}${
     invoice.agreementNumber === null ? '' : ` (дод. угода № ${invoice.agreementNumber})`
   }`;
+
+/**
+ * The calculations with a valid bill to this contract (2026-12-12): an agreement is drawn up on
+ * the bill, so only those take one.
+ */
+export const billedInvoices = (bills: BillDto[], contractId: string) =>
+  new Set(
+    bills.flatMap((bill) =>
+      !bill.cancellation && !bill.standard && bill.invoiceId && bill.contractId === contractId
+        ? [bill.invoiceId]
+        : [],
+    ),
+  );
 
 /** The valid ones, and the agreement's own even when cancelled since. */
 export const validInvoices = (invoices: InvoiceDto[], keep?: string) =>

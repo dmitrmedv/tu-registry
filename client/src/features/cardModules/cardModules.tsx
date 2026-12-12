@@ -17,7 +17,6 @@ import {
   AddProjectDialog,
   AddResponseDialog,
   AddSubcontractDialog,
-  AddTechnicalConditionsDialog,
   AddTieInDialog,
 } from './AddModuleDialogs';
 
@@ -57,7 +56,8 @@ export const CARD_MODULES = [
     menuLabel: 'Технічні умови',
     eventTypes: ['TECHNICAL_CONDITIONS', 'TU_INVOICE', 'TU_PAID', 'TU_ACT_TRANSFERRED'],
     Tab: TechnicalConditionsTab,
-    AddDialog: AddTechnicalConditionsDialog,
+    // A page like the application's (2026-12-12), as the contract's.
+    addPath: (applicationId) => `/applications/${applicationId}/technical-conditions/new`,
   },
   {
     id: 'contract',

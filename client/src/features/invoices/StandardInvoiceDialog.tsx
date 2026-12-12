@@ -121,7 +121,7 @@ export function StandardInvoiceDialog({ app, invoice: initial, gasFlow, onClose,
             inputMode="decimal"
             autoComplete="off"
             placeholder="1 234,56"
-            hint={`За розрахунком НКРЕКП. Витрати газу за ТУ: ${
+            hint={`За розрахунком НКРЕКП. Потужність за ТУ: ${
               gasFlow === null ? 'не вказано' : formatGasFlow(gasFlow)
             }.`}
             error={errors.amount?.message}

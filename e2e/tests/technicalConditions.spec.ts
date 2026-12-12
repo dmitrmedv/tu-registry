@@ -54,14 +54,14 @@ test('technical conditions after a response: one valid set, replaced only after 
   /** `open` opens the form: «Додати модуль» for the first set, ＋ in the tab after that. */
   const addTu = async (tuNumber: string, gasFlow: string, open: () => Promise<void>) => {
     await open();
-    const dialog = page.getByRole('dialog', { name: 'Нові технічні умови' });
-    await dialog.getByLabel('Реєстраційний номер ТУ').fill(tuNumber);
-    await dialog.getByLabel('Інженер, який розробив ТУ').selectOption({ label: engineerName });
-    await dialog.getByLabel('Витрати газу, м³/год').fill(gasFlow);
-    await dialog.getByRole('radio', { name: 'Нестандартне (збільшення потужності)' }).check();
-    await dialog.getByRole('radio', { name: 'Середній' }).check();
-    await dialog.getByRole('radio', { name: 'Надземний газопровід' }).check();
-    await dialog.getByRole('button', { name: 'Додати' }).click();
+    // A page like the application's (2026-12-12).
+    await page.getByLabel('Номер ТУ').fill(tuNumber);
+    await page.getByLabel('Виконавець').selectOption({ label: engineerName });
+    await page.getByLabel('Потужність, м³/год').fill(gasFlow);
+    await page.getByRole('radio', { name: 'Нестандартне (збільшення потужності)' }).check();
+    await page.getByRole('radio', { name: 'Середній' }).check();
+    await page.getByRole('radio', { name: 'Надземний' }).check();
+    await page.getByRole('button', { name: 'Внести ТУ' }).click();
     await expect(page.getByText(`Технічні умови № ${tuNumber} додано`)).toBeVisible();
   };
 
@@ -71,11 +71,11 @@ test('technical conditions after a response: one valid set, replaced only after 
   await expect.poll(stage).toBe('TU_PREPARED');
   const first = section.getByRole('region', { name: /^Технічні умови № 0032\/ТУ/ });
   await expect(first).toContainText('Нестандартне (збільшення потужності)');
-  await expect(first).toContainText('Витрати газу12,5 м³/год');
+  await expect(first).toContainText('Потужність12,5 м³/год');
   // The customer and address of the conditions: from the application unless changed.
   await expect(first).toContainText('Адреса за ТУм. Київ, вул. Тестова, 1');
   // One valid set: no second «Додати ТУ» until this one is cancelled; no module left to add.
-  await expect(page.getByRole('button', { name: 'Додати ТУ' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Додати ТУ' })).toHaveCount(0);
   // Both modules with documents are there and cannot be added again; «Договір», «Проєкт», «Рахунок», «Договір субпідряду», «Монтаж» and «Врізка» are still empty.
   await page.getByRole('button', { name: 'Додати модуль' }).click();
   const modules = page.getByRole('dialog', { name: 'Додати модуль' }).getByRole('list');
@@ -104,7 +104,7 @@ test('technical conditions after a response: one valid set, replaced only after 
   );
   await expect.poll(stage).toBe('IN_PROGRESS');
 
-  await addTu('0033/ТУ', '13', () => page.getByRole('button', { name: 'Додати ТУ' }).click());
+  await addTu('0033/ТУ', '13', () => page.getByRole('link', { name: 'Додати ТУ' }).click());
   await expect(section.getByRole('region', { name: /^Технічні умови № 0033\/ТУ/ })).toBeVisible();
   // The cancelled set is a page back in the same frame.
   await page.getByRole('button', { name: 'Попередні ТУ' }).click();
@@ -116,17 +116,17 @@ test('technical conditions after a response: one valid set, replaced only after 
   // Saved conditions are edited on their own page; the scan is sent only with «Зберегти».
   await section.getByRole('link', { name: 'Редагувати' }).click();
   await expect(page.getByRole('heading', { name: /Редагування ТУ № 0033\/ТУ/ })).toBeVisible();
-  await page.getByLabel('Витрати газу, м³/год').fill('14,5');
+  await page.getByLabel('Потужність, м³/год').fill('14,5');
   await page.getByLabel('PDF-файл скану').setInputFiles({
     name: 'ТУ 0033.pdf',
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-1.4\n% ТУ\n%%EOF\n'),
   });
-  await expect(page.getByText('Скан додано')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Скан додано' })).toBeVisible();
   await page.getByRole('button', { name: 'Зберегти' }).click();
   await expect(page.getByText('Технічні умови № 0033/ТУ збережено')).toBeVisible();
   const valid = section.getByRole('region', { name: /^Технічні умови № 0033\/ТУ/ });
-  await expect(valid).toContainText('Витрати газу14,5 м³/год');
+  await expect(valid).toContainText('Потужність14,5 м³/год');
   await expect(section.getByRole('button', { name: 'Відкрити скан' })).toBeVisible();
 
   // The timeline: registration, response, documents, the cancelled TU and the valid one.

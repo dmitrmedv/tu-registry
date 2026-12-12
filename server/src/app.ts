@@ -12,6 +12,7 @@ import { departmentRouter } from './modules/departments/department.routes';
 import { engineerRouter } from './modules/engineers/engineer.routes';
 import { signerRouter } from './modules/signers/signer.routes';
 import { subcontractorRouter } from './modules/subcontractors/subcontractor.routes';
+import { designOrganizationRouter } from './modules/designOrganizations/designOrganization.routes';
 import {
   installationOrganizationRouter,
   supervisorRouter,
@@ -48,6 +49,7 @@ export function createApp() {
   app.use('/api/v1/departments', departmentRouter);
   app.use('/api/v1/engineers', engineerRouter);
   app.use('/api/v1/subcontractors', subcontractorRouter);
+  app.use('/api/v1/design-organizations', designOrganizationRouter);
   app.use('/api/v1/signers', signerRouter);
   app.use('/api/v1/supervisors', supervisorRouter);
   app.use('/api/v1/installation-organizations', installationOrganizationRouter);

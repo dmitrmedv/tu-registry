@@ -6,9 +6,11 @@ import {
   type ConnectionType,
   GAS_PRESSURES,
   type GasPressure,
+  RESPONSIBLE_PARTIES,
+  type ResponsibleParty,
 } from '../enums';
 import type { ScanDto } from '../scan';
-import { ADDRESS_MAX, oneLine, SETTLEMENT_MAX } from './application';
+import { ADDRESS_MAX, COMMENT_MAX, oneLine, SETTLEMENT_MAX } from './application';
 import type { PreviousScanDto } from './response';
 import type { TuPaymentDto } from './tuPayment';
 
@@ -45,6 +47,13 @@ const textField = (label: string, max: number) =>
 const blankToNull = (value: unknown) =>
   typeof value === 'string' && value.trim() === '' ? null : value;
 
+/** «Замовник» or «Оператор ГРМ»; empty — not given. */
+const partyField = () =>
+  z.preprocess(
+    blankToNull,
+    z.enum(RESPONSIBLE_PARTIES, { error: 'Оберіть: замовник чи оператор ГРМ' }).nullish(),
+  );
+
 /**
  * m³/h with up to three decimals; the form sends "2,5", an API client 2.5. Null — not given
  * (only for a reconstruction, see `requireConnectionDetails`).
@@ -55,9 +64,9 @@ const gasFlowField = z.preprocess(
       ? Number(value.trim().replace(',', '.'))
       : blankToNull(value),
   z
-    .number('Вкажіть витрати газу числом')
-    .positive('Витрати газу мають бути більшими за нуль')
-    .max(GAS_FLOW_MAX, `Витрати газу: не більше ${GAS_FLOW_MAX.toLocaleString('uk-UA')} м³/год`)
+    .number('Вкажіть потужність числом')
+    .positive('Потужність має бути більшою за нуль')
+    .max(GAS_FLOW_MAX, `Потужність: не більше ${GAS_FLOW_MAX.toLocaleString('uk-UA')} м³/год`)
     .refine(
       (value) => Math.abs(value * 1000 - Math.round(value * 1000)) < 1e-6,
       'Не більше трьох знаків після коми',
@@ -73,7 +82,7 @@ export const connectionDetailsRequired = (connectionType: ConnectionType | null 
   connectionType !== RECONSTRUCTION_CONNECTION_TYPE;
 
 const CONNECTION_DETAILS = [
-  ['gasFlow', 'Вкажіть витрати газу'],
+  ['gasFlow', 'Вкажіть потужність'],
   ['gasPressure', 'Оберіть тиск газу'],
   ['connectionPoint', 'Оберіть точку приєднання'],
 ] as const;
@@ -126,11 +135,25 @@ const fields = {
   // As written in the conditions; may differ from the application's (stage 19).
   customer: textField('замовник за ТУ', TU_CUSTOMER_MAX),
   address: textField('адреса за ТУ', TU_ADDRESS_MAX).transform(oneLine),
+  // Who develops the project and who sets up the meter, as in the conditions (2026-12-12): the
+  // application's by default; null in older sets.
+  projectDeveloper: partyField(),
+  meterInstaller: partyField(),
+  comment: z.preprocess(
+    blankToNull,
+    z.string().trim().max(COMMENT_MAX, `Коментар: не більше ${COMMENT_MAX} символів`).nullish(),
+  ),
 };
 
-/** Without the customer or the address the server takes the application's (older clients). */
+/**
+ * Without the customer, the address or who does what the server takes the application's (older
+ * clients).
+ */
 export const createTechnicalConditionsSchema = requireConnectionDetails(
-  z.object(fields).partial({ customer: true, address: true }).strict(),
+  z
+    .object(fields)
+    .partial({ customer: true, address: true, projectDeveloper: true, meterInstaller: true })
+    .strict(),
 );
 
 /** The form: always with the customer and the address, filled in from the application. */
@@ -152,6 +175,9 @@ export const updateTechnicalConditionsSchema = z
     connectionPoint: true,
     customer: true,
     address: true,
+    projectDeveloper: true,
+    meterInstaller: true,
+    comment: true,
   })
   .strict()
   .refine(
@@ -179,6 +205,10 @@ export type TechnicalConditionsDto = {
   connectionPoint: ConnectionPoint | null;
   customer: string;
   address: string;
+  /** Null in sets entered before 2026-12-12. */
+  projectDeveloper: ResponsibleParty | null;
+  meterInstaller: ResponsibleParty | null;
+  comment: string | null;
   /** Working days from the registration date (not counted) to the preparation date. */
   workingDays: number;
   scan: ScanDto | null;

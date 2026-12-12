@@ -3,6 +3,7 @@ import { constructionTotal, formatHryvnias } from '@tu-registry/shared';
 import { useState } from 'react';
 import { canDeleteDocument, canManageDocuments } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
+import { useBills } from '@/features/bills';
 import {
   CancelDocumentDialog,
   CancellationNote,
@@ -25,7 +26,7 @@ import {
 } from '@/shared/ui';
 import { AgreementDialog } from './AgreementDialog';
 import frameStyles from './AgreementFrame.module.scss';
-import { agreementTitle } from './agreementForm';
+import { agreementTitle, billedInvoices } from './agreementForm';
 import { useAgreements, useCancelAgreement, useDeleteAgreement } from './queries';
 
 type DialogState =
@@ -42,6 +43,8 @@ type DialogState =
 export function AgreementFrame({ app, contract }: { app: ApplicationDto; contract: ContractDto }) {
   const user = useCurrentUser();
   const agreements = useAgreements(app.id);
+  // An agreement is drawn up on a bill, the bill on the calculation (2026-12-12).
+  const bills = useBills(app.id);
   const cancel = useCancelAgreement(app.id);
   const remove = useDeleteAgreement(app.id);
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
@@ -72,6 +75,9 @@ export function AgreementFrame({ app, contract }: { app: ApplicationDto; contrac
     list.findLast((agreement) => !agreement.cancellation) ??
     list.at(-1);
   const position = shown ? list.indexOf(shown) : -1;
+  const billed = billedInvoices(bills.data ?? [], contract.id);
+  const noBill =
+    billed.size === 0 ? 'Спершу додайте рахунок: додаткова угода складається на його основі' : null;
 
   const download = async (agreement: AgreementDto) => {
     try {
@@ -90,6 +96,7 @@ export function AgreementFrame({ app, contract }: { app: ApplicationDto; contrac
           app={app}
           contract={contract}
           agreements={all}
+          billed={billed}
           agreement={dialog.kind === 'edit' ? dialog.agreement : undefined}
           onClose={close}
           onSaved={(saved) => {
@@ -149,7 +156,12 @@ export function AgreementFrame({ app, contract }: { app: ApplicationDto; contrac
       <DocumentFrame title="Додаткова угода">
         <div className={styles.frameEmpty}>
           {manage ? (
-            <Button onClick={() => setDialog({ kind: 'create' })}>Додати додаткову угоду</Button>
+            <>
+              <Button disabled={!!noBill} onClick={() => setDialog({ kind: 'create' })}>
+                Додати додаткову угоду
+              </Button>
+              {noBill && <p className={styles.muted}>{noBill}.</p>}
+            </>
           ) : (
             <p className={styles.muted}>Додаткових угод немає.</p>
           )}
@@ -198,6 +210,8 @@ export function AgreementFrame({ app, contract }: { app: ApplicationDto; contrac
                 <IconButton
                   icon="plus"
                   label="Додати додаткову угоду"
+                  title={noBill ?? undefined}
+                  disabled={!!noBill}
                   onClick={() => setDialog({ kind: 'create' })}
                 />
               )}

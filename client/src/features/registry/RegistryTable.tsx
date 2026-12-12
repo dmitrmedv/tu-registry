@@ -1,14 +1,17 @@
 import {
   type ApplicationListItemDto,
   type ApplicationSort,
+  parseRegNumber,
+  parseRegNumberSearch,
+  type RegNumberSearch,
   type SortField,
 } from '@tu-registry/shared';
 import clsx from 'clsx';
 import { type MouseEvent, type ReactNode, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useDepartments } from '@/features/departments';
-import { Badge, type ColumnWidths, DataTable, type DataTableColumn } from '@/shared/ui';
-import type { RegistryColumn } from './registryColumns';
+import { Badge, type ColumnWidths, DataTable, type DataTableColumn, Highlight } from '@/shared/ui';
+import { REGISTRY_COLUMNS, type RegistryColumn } from './registryColumns';
 import styles from './registry.module.scss';
 
 type Row = ApplicationListItemDto;
@@ -24,7 +27,44 @@ type Props = {
   widths: ColumnWidths;
   onWidthsChange: (widths: ColumnWidths) => void;
   onColumnMove: (id: RegistryColumn['id'], targetId: RegistryColumn['id']) => void;
+  /** The search box's text: the found pieces are marked (2026-12-12). */
+  query?: string;
 };
+
+const contains = (text: string | null, needle: string) =>
+  !!text && text.toLocaleLowerCase('uk').includes(needle);
+
+/**
+ * Where a row was found when nothing shown is marked (2026-12-12): the hidden columns that hold
+ * the searched text, or the data the registry has no column for (the comment, the TU's and the
+ * contracts' customer and address, older numbers). Null when a shown cell is marked.
+ */
+function matchHint(row: Row, query: string, shown: RegistryColumn[], byNumber: boolean) {
+  const needle = query.trim().toLocaleLowerCase('uk');
+  if (!needle || byNumber) return null;
+  if (shown.some((column) => contains(column.searched?.(row) ?? null, needle))) return null;
+  const shownIds = new Set(shown.map((column) => column.id));
+  const hidden = REGISTRY_COLUMNS.filter(
+    (column) => !shownIds.has(column.id) && contains(column.searched?.(row) ?? null, needle),
+  );
+  return hidden.length > 0
+    ? `Збіг: ${hidden.map((column) => column.label).join(', ')}`
+    : 'Збіг в інших даних заяви';
+}
+
+/**
+ * Whether a row was found by its number: «15», «15т/26» or «15т/26-8» in the search box, read
+ * as the server reads it (searchedNumber). The number is then marked whole.
+ */
+function foundByNumber(regNumber: string, searched: RegNumberSearch | null) {
+  const number = searched && parseRegNumber(regNumber);
+  if (!number || !searched) return false;
+  return (
+    number.seq === searched.seq &&
+    (searched.year === undefined || number.year === searched.year) &&
+    (searched.departmentCode === undefined || number.departmentCode === searched.departmentCode)
+  );
+}
 
 /** Number and dates start from the newest; names start from А. A second click reverses. */
 const NEWEST_FIRST: SortField[] = ['regNumber', 'regDate', 'lastResponseDate', 'tuDate'];
@@ -79,6 +119,7 @@ export function RegistryTable({
   widths,
   onWidthsChange,
   onColumnMove,
+  query = '',
 }: Props) {
   // The card's "back to registry" link returns to exactly these filters.
   const { search } = useLocation();
@@ -86,6 +127,14 @@ export function RegistryTable({
   const { nameOf } = useDepartments();
 
   const tableColumns = useMemo<DataTableColumn<Row>[]>(() => {
+    const searched = query ? parseRegNumberSearch(query) : null;
+    // Found by the number: it is marked when «№» is shown; hidden, the hint names it.
+    const hint = (row: Row) => {
+      const byNumber = foundByNumber(row.regNumber, searched);
+      const text =
+        byNumber && !showNumber ? 'Збіг: № реєстрації' : matchHint(row, query, columns, byNumber);
+      return text && <span className={styles.matchHint}>{text}</span>;
+    };
     const rowLink = (row: Row, content: ReactNode, label?: string) => (
       <Link
         to={`/applications/${row.id}`}
@@ -118,8 +167,15 @@ export function RegistryTable({
               ...sortable('regNumber', '№', { sort, onSort }),
               cell: (row: Row) => (
                 <>
-                  {rowLink(row, row.regNumber)}
+                  {rowLink(
+                    row,
+                    <Highlight
+                      text={row.regNumber}
+                      query={foundByNumber(row.regNumber, searched) ? row.regNumber : undefined}
+                    />,
+                  )}
                   {annulled(row)}
+                  {hint(row)}
                 </>
               ),
             },
@@ -135,16 +191,17 @@ export function RegistryTable({
         // card) and «Анульовано».
         cell:
           showNumber || index > 0
-            ? (row: Row) => column.cell(row, nameOf)
+            ? (row: Row) => column.cell(row, nameOf, query)
             : (row: Row) => (
                 <>
-                  {rowLink(row, column.cell(row, nameOf), `Заява ${row.regNumber}`)}
+                  {rowLink(row, column.cell(row, nameOf, query), `Заява ${row.regNumber}`)}
                   {annulled(row)}
+                  {hint(row)}
                 </>
               ),
       })),
     ];
-  }, [columns, sort, onSort, search, nameOf, showNumber]);
+  }, [columns, sort, onSort, search, nameOf, showNumber, query]);
 
   return (
     <DataTable

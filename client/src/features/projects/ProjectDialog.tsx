@@ -3,6 +3,7 @@ import { type ApplicationDto, kyivCalendarDate, type ProjectDto } from '@tu-regi
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { ScanPanel, useScanChange } from '@/features/applications';
+import { designOrganizationOptions, useDesignOrganizations } from '@/features/designOrganizations';
 import { documentStyles } from '@/features/documents';
 import { useEngineerOptions } from '@/features/engineers';
 import { useTechnicalConditions } from '@/features/technicalConditions';
@@ -17,6 +18,7 @@ import {
   type FormInput,
   formSchema,
   showServerError,
+  typedOrganizationFormSchema,
 } from './projectForm';
 import {
   useCreateProject,
@@ -79,7 +81,25 @@ function ProjectForm({
     app.department,
     engineerId,
   );
+  const organizations = useDesignOrganizations();
   const dayOff = useDayOff();
+  const today = kyivCalendarDate();
+  // A project with the name typed in before the register keeps it until another is chosen.
+  const typedOrganization = Boolean(initial && !initial.designOrganizationId);
+  const organizationOptions = [
+    {
+      value: '',
+      label:
+        typedOrganization && initial?.designOrganization
+          ? `${initial.designOrganization} (не з довідника)`
+          : 'Оберіть проєктну організацію',
+    },
+    ...designOrganizationOptions(
+      organizations.data ?? [],
+      today,
+      initial?.designOrganizationId ?? null,
+    ),
+  ];
   const {
     register,
     watch,
@@ -87,7 +107,7 @@ function ProjectForm({
     setError,
     formState: { errors, isSubmitting },
   } = useForm<FormInput, unknown, FormData>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(typedOrganization ? typedOrganizationFormSchema : formSchema),
     defaultValues: formDefaults(initial, tuEngineerId),
   });
 
@@ -117,7 +137,6 @@ function ProjectForm({
     onSaved(saved);
   });
 
-  const today = kyivCalendarDate();
   const viewScan = () =>
     openPdf(() => projectsApi.scanFile(app.id, project!.id), project?.scan?.name ?? 'проєкт.pdf');
 
@@ -150,12 +169,19 @@ function ProjectForm({
               error={errors.approvalDate?.message ?? dayOff(watch('approvalDate'))}
               {...register('approvalDate')}
             />
-            <TextField
-              label="Проєктна організація"
-              autoComplete="off"
-              error={errors.designOrganization?.message}
-              {...register('designOrganization')}
-            />
+            {organizations.isPending ? (
+              <Spinner label="Завантаження проєктних організацій…" />
+            ) : organizations.isError ? (
+              <LoadFailed error={organizations.error} onRetry={() => organizations.refetch()} />
+            ) : (
+              <SelectField
+                label="Проєктна організація"
+                options={organizationOptions}
+                hint="З довідника; з простроченою ліцензією обрати не можна"
+                error={errors.designOrganizationId?.message}
+                {...register('designOrganizationId')}
+              />
+            )}
             {engineers.isPending ? (
               // An uncontrolled select would otherwise settle on whichever option comes first.
               <Spinner label="Завантаження інженерів…" />

@@ -1,6 +1,7 @@
 import type {
   CancelDocumentInput,
   ConnectionPoint,
+  ResponsibleParty,
   ConnectionType,
   CreateTechnicalConditionsData,
   GasPressure,
@@ -44,6 +45,9 @@ export type TechnicalConditionsRecord = DocumentRecord & {
   connectionPoint: ConnectionPoint;
   customer: string;
   address: string;
+  projectDeveloper?: ResponsibleParty | null;
+  meterInstaller?: ResponsibleParty | null;
+  comment?: string | null;
 };
 
 const ALREADY_VALID =
@@ -65,6 +69,8 @@ export const TECHNICAL_CONDITIONS: DocumentKind<TechnicalConditionsRecord> = {
   },
   onCancel: { active: false },
   onRestore: { active: true },
+  // Free text about the customer's case: its values stay out of the audit, as the application's.
+  customerFields: ['comment'],
 };
 
 const alreadyValid = () => new ApiError(409, 'DOCUMENT_TAKEN', ALREADY_VALID);
@@ -90,6 +96,9 @@ async function toDtos(
     connectionPoint: row.connectionPoint,
     customer: row.customer,
     address: row.address,
+    projectDeveloper: row.projectDeveloper ?? null,
+    meterInstaller: row.meterInstaller ?? null,
+    comment: row.comment ?? null,
     workingDays: countWorkingDays(regDate, toIsoDate(row.preparedDate), exceptions),
     payment: payments.get(String(row._id)) ?? null,
   }));
@@ -132,6 +141,9 @@ export async function createTechnicalConditions(
             connectionPoint: input.connectionPoint ?? null,
             customer: input.customer ?? app.customer,
             address: input.address ?? fullAddress(app.settlement ?? null, app.objectAddress),
+            projectDeveloper: input.projectDeveloper ?? app.projectDeveloper ?? null,
+            meterInstaller: input.meterInstaller ?? app.meterInstaller ?? null,
+            comment: input.comment ?? null,
             applicationId: app._id,
             preparedDate: fromIsoDate(input.preparedDate),
             engineer: engineer._id,
@@ -160,6 +172,9 @@ const PLAIN_FIELDS = [
   'connectionType',
   'gasPressure',
   'connectionPoint',
+  'projectDeveloper',
+  'meterInstaller',
+  'comment',
 ] as const;
 
 /**
@@ -190,8 +205,8 @@ export async function updateTechnicalConditions(
   // Customer data: `auditDocument` keeps its values for the history, out of the audit.
   for (const field of ['customer', 'address', ...PLAIN_FIELDS] as const) {
     const value = input[field];
-    if (value !== undefined && value !== current[field]) {
-      changes.push({ field, from: current[field], to: value });
+    if (value !== undefined && value !== (current[field] ?? null)) {
+      changes.push({ field, from: current[field] ?? null, to: value });
       $set[field] = value;
     }
   }

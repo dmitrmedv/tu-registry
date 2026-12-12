@@ -5,15 +5,13 @@ import { DataList, DataRow } from '@/shared/ui';
 /** The response itself: the left part of the «Відповідь» tab, «Загальна інформація». */
 export function ResponseInfo({ response }: { response: ResponseDto }) {
   return (
-    <DataList>
+    <DataList labels="fixed">
       <DataRow label="Відповідь">№ {response.outgoingNumber}</DataRow>
       <DataRow label="Дата реєстрації">{formatCalendarDate(response.responseDate)}</DataRow>
       <DataRow label="Виконавець">
         <span title={response.engineer.fullName}>{shortName(response.engineer.fullName)}</span>
       </DataRow>
-      <DataRow label="Фактична дата отримання відповіді">
-        {formatDateTime(response.createdAt)}
-      </DataRow>
+      <DataRow label="Фактична дата отримання">{formatDateTime(response.createdAt)}</DataRow>
     </DataList>
   );
 }
@@ -24,8 +22,8 @@ export function ResponseInfo({ response }: { response: ResponseDto }) {
  */
 export function ResponseStatus({ response }: { response: ResponseDto }) {
   return (
-    <DataList>
-      <DataRow label="Надіслано на email">
+    <DataList labels="fixed">
+      <DataRow label="Дата відправки">
         {response.emailSentAt && (
           <>
             {formatCalendarDate(response.emailSentAt)}

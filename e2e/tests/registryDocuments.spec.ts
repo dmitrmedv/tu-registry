@@ -76,11 +76,11 @@ test('the registry shows, sorts, filters and searches by responses and technical
 
   // Columns: the choice survives a reload.
   await page.getByRole('button', { name: /^Колонки/ }).click();
-  await page.getByRole('checkbox', { name: 'Витрати газу, м³/год' }).check();
+  await page.getByRole('checkbox', { name: 'Потужність, м³/год' }).check();
   await page.keyboard.press('Escape');
-  await expect(table.getByRole('columnheader', { name: /^Витрати газу/ })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: /^Потужність/ })).toBeVisible();
   await page.reload();
-  await expect(table.getByRole('columnheader', { name: /^Витрати газу/ })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: /^Потужність/ })).toBeVisible();
   await expect(table.getByRole('row').nth(1)).toContainText('2,5');
   // Back to the defaults, for the other tests in this shared browser profile.
   await page.getByRole('button', { name: /^Колонки/ }).click();

@@ -5,9 +5,10 @@ import styles from './DataList.module.scss';
 type Props = {
   children: ReactNode;
   /**
-   * `auto`: the label column as wide as the longest label (small frames, e.g. a response).
-   * `fixed`: the same label column in every list of a tab, longer labels wrap (agreed
-   * 2026-11-17 for «Заява» and «ТУ»), so lists side by side and one under another line up.
+   * `auto`: the label column as wide as the longest label (outside the card's tabs).
+   * `fixed`: the same label column and gap in every list, longer labels wrap (agreed
+   * 2026-11-17 for «Заява» and «ТУ»; every tab of the card since 2026-12-12, the response
+   * too), so the tabs look alike and lists side by side and one under another line up.
    */
   labels?: 'auto' | 'fixed';
 };

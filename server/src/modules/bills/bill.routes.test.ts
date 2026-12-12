@@ -6,6 +6,7 @@ import { createApp } from '../../app';
 import {
   APPLICATIONS,
   type ApiSession,
+  designOrganizationId,
   registerApplication,
   signedInWithAuth,
 } from '../../test/applications';
@@ -91,11 +92,14 @@ describe('bills', () => {
         gasPressure: 'LOW',
         connectionPoint: 'UNDERGROUND',
       });
-    await request(app).post(appUrl('/projects')).set(owner.auth).send({
-      approvalNumber: '86',
-      approvalDate: '2026-11-06',
-      designOrganization: 'ТОВ «Проєктбуд»',
-    });
+    await request(app)
+      .post(appUrl('/projects'))
+      .set(owner.auth)
+      .send({
+        approvalNumber: '86',
+        approvalDate: '2026-11-06',
+        designOrganizationId: await designOrganizationId(),
+      });
     invoiceId = await addInvoice();
     contractId = await addContract();
   });

@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN } from '../support/accounts';
-import { apiLogin, createApplication, signIn, uniqueName } from '../support/api';
+import {
+  apiLogin,
+  createApplication,
+  createDesignOrganization,
+  signIn,
+  uniqueName,
+} from '../support/api';
 
 test('adds an additional agreement to the contract from the calculation; a Word document', async ({
   page,
@@ -44,7 +50,11 @@ test('adds an additional agreement to the contract from the calculation; a Word 
   expect(contract.ok()).toBe(true);
   await page.request.post(`${base}/projects`, {
     headers,
-    data: { approvalNumber: '87', approvalDate: today, designOrganization: 'ТОВ «Проєктбуд»' },
+    data: {
+      approvalNumber: '87',
+      approvalDate: today,
+      designOrganizationId: (await createDesignOrganization(page.request, headers)).id,
+    },
   });
   const invoice = await page.request.post(`${base}/invoices`, {
     headers,
@@ -60,6 +70,16 @@ test('adds an additional agreement to the contract from the calculation; a Word 
     },
   });
   expect(invoice.ok()).toBe(true);
+  // An agreement is drawn up on the bill (2026-12-12).
+  const bill = await page.request.post(`${base}/bills`, {
+    headers,
+    data: {
+      invoiceId: ((await invoice.json()) as { id: string }).id,
+      contractId: ((await contract.json()) as { id: string }).id,
+      lines: [],
+    },
+  });
+  expect(bill.ok()).toBe(true);
   await signIn(page, ADMIN, `/applications/${id}?tab=contract`);
 
   // № 1, the calculation's date and total (with VAT), no term (2026-11-27).

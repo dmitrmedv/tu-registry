@@ -223,16 +223,27 @@ export function ApplicationForm({ onCreated, scan }: Props) {
         <fieldset className={`${styles.section} ${styles.registrationCard}`}>
           <legend className="visually-hidden">Реєстрація</legend>
           <div className={styles.registrationTop}>
-            {!manual && <RegistrationPreview next={next} />}
+            {/* The line stays in the manual mode too, so the switch doesn't jump (2026-12-12). */}
+            {manual ? (
+              <p className={styles.preview}>
+                Заяву буде зареєстровано за вказаними датою й номером
+              </p>
+            ) : (
+              <RegistrationPreview next={next} />
+            )}
             {canRegisterManually && (
               // For applications registered earlier but not yet in the electronic registry.
-              <Button
-                className={styles.secondary}
-                aria-pressed={manual}
-                onClick={() => setValue('manual', !manual)}
-              >
-                {manual ? 'Автоматична реєстрація' : 'Ручне встановлення дати'}
-              </Button>
+              // A switch, not a button (2026-12-12): it is a setting of the form, not its data.
+              <label className={styles.switch}>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={manual}
+                  onChange={(event) => setValue('manual', event.target.checked)}
+                />
+                <span aria-hidden className={styles.switchTrack} />
+                Ручне встановлення дати
+              </label>
             )}
             {manual && (
               <>

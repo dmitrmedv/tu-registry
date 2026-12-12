@@ -36,6 +36,11 @@ const editTechnicalConditionsPage = lazyPage(() =>
     default: m.EditTechnicalConditionsPage,
   })),
 );
+const newTechnicalConditionsPage = lazyPage(() =>
+  import('@/pages/EditTechnicalConditionsPage').then((m) => ({
+    default: m.NewTechnicalConditionsPage,
+  })),
+);
 const newContractPage = lazyPage(() =>
   import('@/pages/ContractPage').then((m) => ({ default: m.NewContractPage })),
 );
@@ -56,6 +61,9 @@ const supervisorsPage = lazyPage(() =>
 );
 const subcontractorsPage = lazyPage(() =>
   import('@/pages/SubcontractorsPage').then((m) => ({ default: m.SubcontractorsPage })),
+);
+const designOrganizationsPage = lazyPage(() =>
+  import('@/pages/DesignOrganizationsPage').then((m) => ({ default: m.DesignOrganizationsPage })),
 );
 const signersPage = lazyPage(() =>
   import('@/pages/SignersPage').then((m) => ({ default: m.SignersPage })),
@@ -81,6 +89,10 @@ export const routes: RouteObject[] = [
           { path: '/applications/:id', element: applicationPage },
           { path: '/applications/:id/edit', element: editApplicationPage },
           {
+            path: '/applications/:id/technical-conditions/new',
+            element: newTechnicalConditionsPage,
+          },
+          {
             path: '/applications/:id/technical-conditions/:tid/edit',
             element: editTechnicalConditionsPage,
           },
@@ -99,6 +111,7 @@ export const routes: RouteObject[] = [
               { path: '/departments', element: departmentsPage },
               { path: '/engineers', element: engineersPage },
               { path: '/subcontractors', element: subcontractorsPage },
+              { path: '/design-organizations', element: designOrganizationsPage },
               { path: '/supervisors', element: supervisorsPage },
               { path: '/calendar', element: calendarPage },
             ],

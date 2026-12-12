@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN } from '../support/accounts';
-import { apiLogin, createApplication, signIn, uniqueName } from '../support/api';
+import {
+  apiLogin,
+  createApplication,
+  createDesignOrganization,
+  signIn,
+  uniqueName,
+} from '../support/api';
 
 const pdf = (text: string) => Buffer.from(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -46,7 +52,11 @@ test('adds a bill to the latest agreement: the lines of the calculation, VAT, pa
   expect(contract.ok()).toBe(true);
   await page.request.post(`${base}/projects`, {
     headers,
-    data: { approvalNumber: '87', approvalDate: today, designOrganization: 'ТОВ «Проєктбуд»' },
+    data: {
+      approvalNumber: '87',
+      approvalDate: today,
+      designOrganizationId: (await createDesignOrganization(page.request, headers)).id,
+    },
   });
   const invoice = await page.request.post(`${base}/invoices`, {
     headers,

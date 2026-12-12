@@ -29,6 +29,7 @@ import {
   updateSeen,
   versionConflict,
 } from '../documents/document.service';
+import { chosenDesignOrganization } from '../designOrganizations/designOrganization.service';
 import { Estimate } from '../estimates/estimate.model';
 import { estimateFiles } from '../estimates/estimate.service';
 import { deleteStoredFile } from '../scans/scan.storage';
@@ -39,6 +40,7 @@ export type ProjectRecord = DocumentRecord & {
   technicalConditionsId: Types.ObjectId;
   approvalNumber: string;
   designOrganization?: string | null;
+  designOrganizationId?: Types.ObjectId | null;
   approvalDate: Date;
 };
 
@@ -85,6 +87,7 @@ async function toDtos(rows: ProjectRecord[]): Promise<ProjectDto[]> {
     approvalNumber: row.approvalNumber,
     approvalDate: toIsoDate(row.approvalDate),
     designOrganization: row.designOrganization ?? '',
+    designOrganizationId: row.designOrganizationId ? String(row.designOrganizationId) : null,
   }));
 }
 
@@ -137,6 +140,7 @@ export async function createProject(
   }
   if (await Project.exists({ applicationId: app._id, active: true })) throw alreadyValid();
   await assertDocumentDate(app, 'approvalDate', input.approvalDate, 'Дата узгодження');
+  const organization = await chosenDesignOrganization(input.designOrganizationId);
   // By default, the engineer of the technical conditions, even if deactivated since.
   const engineer = await resolveEngineer(
     app,
@@ -153,7 +157,8 @@ export async function createProject(
             technicalConditionsId: tu._id,
             approvalNumber: input.approvalNumber,
             approvalDate: fromIsoDate(input.approvalDate),
-            designOrganization: input.designOrganization,
+            designOrganization: organization.name,
+            designOrganizationId: organization._id,
             engineer: engineer._id,
             engineerName: engineer.fullName,
             createdBy: actor.id,
@@ -200,14 +205,18 @@ export async function updateProject(
     changes.push({ field: 'approvalDate', from: approvalDate, to: input.approvalDate });
     $set.approvalDate = fromIsoDate(input.approvalDate);
   }
-  const organization = current.designOrganization ?? '';
-  if (input.designOrganization !== undefined && input.designOrganization !== organization) {
+  // Only a different organization is checked: a project keeps its own even if the license has
+  // run out since, or if its name was typed in before the register (2026-12-12).
+  const organizationId = current.designOrganizationId ? String(current.designOrganizationId) : null;
+  if (input.designOrganizationId && input.designOrganizationId !== organizationId) {
+    const organization = await chosenDesignOrganization(input.designOrganizationId);
     changes.push({
       field: 'designOrganization',
-      from: organization || null,
-      to: input.designOrganization,
+      from: current.designOrganization || null,
+      to: organization.name,
     });
-    $set.designOrganization = input.designOrganization;
+    $set.designOrganization = organization.name;
+    $set.designOrganizationId = organization._id;
   }
   if (input.engineer && input.engineer !== String(current.engineer)) {
     const engineer = await resolveEngineer(app, input.engineer, String(current.engineer));

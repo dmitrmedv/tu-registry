@@ -21,6 +21,7 @@ import {
   moveCountersToDefaultDepartment,
 } from '../modules/applications/application.migration';
 import { moveProjectEstimates } from '../modules/estimates/estimate.migration';
+import { moveDesignOrganizationsToRegister } from '../modules/designOrganizations/designOrganization.migration';
 import { dropInvoiceScans } from '../modules/invoices/invoice.migration';
 import { dropBillAgreementIndex, moveBillPaymentsToList } from '../modules/bills/bill.migration';
 
@@ -76,6 +77,9 @@ async function main() {
     // Installations of the first version (МД / СВП as a word, no kind): the register's ones.
     const installations = await migrateInstallations();
     logger.info({ installations }, 'Installations given their organization and kind');
+    // The design organizations typed in the projects (2026-12-12): into the register, linked.
+    const designOrganizations = await moveDesignOrganizationsToRegister();
+    logger.info(designOrganizations, 'Design organizations of the projects put in the register');
   } finally {
     await disconnectDb();
   }

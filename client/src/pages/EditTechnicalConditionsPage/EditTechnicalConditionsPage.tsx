@@ -7,8 +7,8 @@ import {
 } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
 import {
-  EditTechnicalConditionsForm,
   openTechnicalConditionsScan,
+  TechnicalConditionsForm,
   useTechnicalConditions,
   useTechnicalConditionsScanChange,
 } from '@/features/technicalConditions';
@@ -16,7 +16,10 @@ import { notifySuccess } from '@/shared/lib/notify';
 import { LinkButton, LoadFailed, Spinner } from '@/shared/ui';
 import pageStyles from '../page.module.scss';
 
-/** Editing saved technical conditions: a page like the application's (agreed 2026-11-17). */
+/**
+ * Editing saved technical conditions: a page like the application's (agreed 2026-11-17; three
+ * cards by the mock-up of 2026-12-12).
+ */
 export function EditTechnicalConditionsPage() {
   const { id = '', tid = '' } = useParams();
   const user = useCurrentUser();
@@ -62,37 +65,42 @@ export function EditTechnicalConditionsPage() {
   }
 
   return (
-    <section className={pageStyles.centered}>
-      <h1>
+    <section className={pageStyles.wide}>
+      {/* The mock-up shows no title; the page keeps its h1 for screen readers. */}
+      <h1 className="visually-hidden">
         Редагування ТУ № {tu.tuNumber} · заява {app.regNumber}
       </h1>
-      <div className={pageStyles.withSide}>
-        <div className={pageStyles.side}>
+      <TechnicalConditionsForm
+        // A new version (saved fields, then a failed scan) rebuilds the form from fresh data.
+        key={tu.version}
+        app={app}
+        technicalConditions={tu}
+        scanChanged={scanChange.changed}
+        applyScan={scanChange.apply}
+        cancelTo={tabPath}
+        onSaved={({ fields }) => {
+          notifySuccess(
+            fields
+              ? `Технічні умови № ${tu.tuNumber} збережено`
+              : scanChangeMessage(scanChange.change, tu.scan !== null),
+          );
+          navigate(tabPath, { replace: true });
+        }}
+        scan={
           <ScanPanel
-            title="Скан технічних умов"
+            // Whether a scan is there once saved: the stored one kept, or a new one chosen.
+            title={
+              scanChange.change.kind === 'replace' || (tu.scan && scanChange.change.kind === 'keep')
+                ? 'Скан додано'
+                : 'Додати скан'
+            }
             scan={tu.scan}
             scanChange={scanChange}
             onView={() => openTechnicalConditionsScan(app.id, tu)}
+            wordy
           />
-        </div>
-        <EditTechnicalConditionsForm
-          // A new version (saved fields, then a failed scan) rebuilds the form from fresh data.
-          key={tu.version}
-          app={app}
-          technicalConditions={tu}
-          scanChanged={scanChange.changed}
-          applyScan={scanChange.apply}
-          cancelTo={tabPath}
-          onSaved={({ fields }) => {
-            notifySuccess(
-              fields
-                ? `Технічні умови № ${tu.tuNumber} збережено`
-                : scanChangeMessage(scanChange.change, tu.scan !== null),
-            );
-            navigate(tabPath, { replace: true });
-          }}
-        />
-      </div>
+        }
+      />
     </section>
   );
 }

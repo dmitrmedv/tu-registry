@@ -43,6 +43,7 @@ const project: ProjectDto = {
   approvalNumber: '86',
   approvalDate: '2026-04-20',
   designOrganization: 'ТОВ «Проєктбуд»',
+  designOrganizationId: 'dd0000000000000000000001',
   engineer: { id: 'e00000000000000000000001', fullName: 'Бойко Андрій' },
   scan: null,
   previousScans: [],
@@ -115,7 +116,7 @@ describe('a standard connection’s calculation (2026-12-01)', () => {
     expect(within(dialog).queryByLabelText('№ розрахунку')).toBeNull();
     expect(within(dialog).queryByLabelText('Дата розрахунку')).toBeNull();
     expect(within(dialog).queryByText('Робіт ще не додано.')).toBeNull();
-    expect(within(dialog).getByText(/Витрати газу за ТУ: 2,5 м³\/год/)).toBeVisible();
+    expect(within(dialog).getByText(/Потужність за ТУ: 2,5 м³\/год/)).toBeVisible();
     expect(
       within(dialog).getByRole('link', { name: 'Калькулятор вартості приєднання НКРЕКП' }),
     ).toHaveAttribute('href', 'https://www.nerc.gov.ua/calculator-gas');

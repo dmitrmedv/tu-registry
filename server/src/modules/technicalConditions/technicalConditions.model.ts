@@ -1,8 +1,10 @@
 import {
+  COMMENT_MAX,
   CONNECTION_POINTS,
   CONNECTION_TYPES,
   GAS_FLOW_MAX,
   GAS_PRESSURES,
+  RESPONSIBLE_PARTIES,
   TU_ADDRESS_MAX,
   TU_CUSTOMER_MAX,
   TU_NUMBER_MAX,
@@ -33,6 +35,11 @@ const technicalConditionsSchema = new Schema(
     // «Замовник за ТУ», «Адреса за ТУ»: as written in the conditions (stage 19).
     customer: { type: String, required: true, trim: true, maxlength: TU_CUSTOMER_MAX },
     address: { type: String, required: true, trim: true, maxlength: TU_ADDRESS_MAX },
+    // Who develops the project and who sets up the meter by the conditions; a comment
+    // (2026-12-12). Missing in older sets (null in the DTO).
+    projectDeveloper: { type: String, enum: RESPONSIBLE_PARTIES, default: null },
+    meterInstaller: { type: String, enum: RESPONSIBLE_PARTIES, default: null },
+    comment: { type: String, trim: true, maxlength: COMMENT_MAX, default: null },
     scan: { type: scanRecordSchema, default: undefined },
     previousScans: { type: [scanRecordSchema], default: [] },
     cancellation: { type: cancellationSchema, default: undefined },

@@ -82,7 +82,7 @@ async function fillRequiredFields(user: ReturnType<typeof openPage>['user']) {
   // Who does each part of the connection (2026-12-11).
   await user.click(choiceIn('Розробник проєкту', 'Замовник'));
   await user.click(choiceIn('Виконавець робіт', 'Оператор ГРМ'));
-  await user.click(choiceIn('Встановлення ВОГ', 'Оператор ГРМ'));
+  await user.click(choiceIn('Облаштування ВОГ', 'Оператор ГРМ'));
   await user.click(choiceIn('Поставка обладнання', 'Замовник'));
 }
 
@@ -312,7 +312,7 @@ describe('NewApplicationPage — manual registration', () => {
   async function openManual() {
     const result = openPage(registrar);
     server.use(numberCheck());
-    await result.user.click(await screen.findByRole('button', { name: manualButton }));
+    await result.user.click(await screen.findByRole('switch', { name: manualButton }));
     return result;
   }
 
@@ -324,7 +324,7 @@ describe('NewApplicationPage — manual registration', () => {
     openPage(employee);
 
     await screen.findByText(/15т\/26-8/);
-    expect(screen.queryByRole('button', { name: manualButton })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: manualButton })).not.toBeInTheDocument();
   });
 
   it('replaces the automatic preview with a date and a sequence number field', async () => {
@@ -332,7 +332,10 @@ describe('NewApplicationPage — manual registration', () => {
 
     expect(screen.getByLabelText('Дата реєстрації')).toHaveAttribute('max', kyivCalendarDate());
     expect(screen.getByLabelText('Порядковий номер')).toBeInTheDocument();
-    expect(screen.queryByText(/Заяву буде зареєстровано/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Заяву буде зареєстровано за номером/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText('Заяву буде зареєстровано за вказаними датою й номером'),
+    ).toBeInTheDocument();
   });
 
   it('builds the full number from the digits and the date, and says whether it is free', async () => {

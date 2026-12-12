@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN } from '../support/accounts';
-import { apiLogin, createApplication, signIn, uniqueName } from '../support/api';
+import {
+  apiLogin,
+  createApplication,
+  createDesignOrganization,
+  signIn,
+  uniqueName,
+} from '../support/api';
 
 const pdf = (text: string) => Buffer.from(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -29,6 +35,9 @@ test('adds a project, then its estimate, and recalculates the estimate without t
       connectionPoint: 'UNDERGROUND',
     },
   });
+  // The register of design organizations (2026-12-12): one valid, one whose license ran out.
+  const organization = await createDesignOrganization(page.request, headers);
+  const expired = await createDesignOrganization(page.request, headers, '2020-01-31');
   await signIn(page, ADMIN, `/applications/${id}`);
 
   await page.getByRole('button', { name: 'Додати модуль' }).click();
@@ -40,7 +49,13 @@ test('adds a project, then its estimate, and recalculates the estimate without t
   // The engineer of the technical conditions by default.
   await expect(dialog.getByLabel('Виконавець')).toHaveValue(engineer.id);
   await dialog.getByLabel('№ узгодження').fill('125/П');
-  await dialog.getByLabel('Проєктна організація').fill('ТОВ «Проєктбуд»');
+  const organizationField = dialog.getByLabel('Проєктна організація');
+  await expect(
+    organizationField.getByRole('option', {
+      name: `${expired.name} (ліцензія закінчилась 31.01.2020)`,
+    }),
+  ).toBeDisabled();
+  await organizationField.selectOption(organization.id);
   await dialog
     .getByRole('region', { name: 'Скан проєкту' })
     .getByLabel('PDF-файл скану')
@@ -51,6 +66,7 @@ test('adds a project, then its estimate, and recalculates the estimate without t
   const tab = page.getByRole('tabpanel', { name: 'Проєкт' });
   const frame = tab.getByRole('region', { name: /^Проєкт № 125\/П від / });
   await expect(frame).toContainText(`Виконавець`);
+  await expect(frame).toContainText(organization.name);
   await expect(frame.getByRole('button', { name: 'Відкрити скан', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Проєкт № 125\/П/ })).toBeVisible();
   // One valid project: no second one until it is cancelled.

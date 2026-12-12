@@ -38,6 +38,7 @@ const project: ProjectDto = {
   approvalNumber: '86',
   approvalDate: '2026-03-20',
   designOrganization: 'ТОВ «Проєктбуд»',
+  designOrganizationId: 'dd0000000000000000000001',
   engineer: { id: 'e00000000000000000000001', fullName: 'Бойко Андрій' },
   scan: null,
   previousScans: [],

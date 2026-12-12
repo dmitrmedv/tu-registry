@@ -38,6 +38,7 @@ export type AuditLogDto = {
     | 'Department'
     | 'Engineer'
     | 'Subcontractor'
+    | 'DesignOrganization'
     | 'Signer'
     | 'Subcontract'
     | 'Supervisor'

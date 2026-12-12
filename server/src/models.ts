@@ -13,6 +13,7 @@ import { UserPreference } from './modules/preferences/userPreference.model';
 import { Signer } from './modules/signers/signer.model';
 import { Subcontract } from './modules/subcontracts/subcontract.model';
 import { Subcontractor } from './modules/subcontractors/subcontractor.model';
+import { DesignOrganization } from './modules/designOrganizations/designOrganization.model';
 import { InstallationOrganization } from './modules/supervisors/installationOrganization.model';
 import { Supervisor } from './modules/supervisors/supervisor.model';
 import { Installation } from './modules/installations/installation.model';
@@ -43,4 +44,6 @@ export const allModels = [
   InstallationOrganization,
   Installation,
   TieIn,
+  // New collection of 2026-12-12.
+  DesignOrganization,
 ] as const;

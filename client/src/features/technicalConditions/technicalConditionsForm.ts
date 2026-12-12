@@ -31,6 +31,10 @@ export function formDefaults(app: ApplicationDto, tu?: TechnicalConditionsDto): 
     // «Не вказано» ('') for a reconstruction saved without them.
     gasPressure: tu ? (tu.gasPressure ?? '') : undefined,
     connectionPoint: tu ? (tu.connectionPoint ?? '') : undefined,
+    // Who does what: the application's for new conditions (2026-12-12).
+    projectDeveloper: tu ? (tu.projectDeveloper ?? '') : (app.projectDeveloper ?? ''),
+    meterInstaller: tu ? (tu.meterInstaller ?? '') : (app.meterInstaller ?? ''),
+    comment: tu?.comment ?? '',
   };
 }
 
@@ -46,9 +50,12 @@ export function changedFields(tu: TechnicalConditionsDto, values: FormData) {
     connectionType: tu.connectionType,
     gasPressure: tu.gasPressure,
     connectionPoint: tu.connectionPoint,
+    projectDeveloper: tu.projectDeveloper,
+    meterInstaller: tu.meterInstaller,
+    comment: tu.comment,
   };
   const changed = (Object.keys(current) as (keyof FormData)[]).filter(
-    (field) => values[field] !== current[field],
+    (field) => (values[field] ?? null) !== (current[field] ?? null),
   );
   if (changed.length === 0) return null;
   return {

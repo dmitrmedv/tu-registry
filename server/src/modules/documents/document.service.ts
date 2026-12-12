@@ -47,6 +47,8 @@ export type DocumentKind<R extends DocumentRecord> = {
   /** Set together with cancelling and restoring (technical conditions toggle `active`). */
   onCancel?: Record<string, unknown>;
   onRestore?: Record<string, unknown>;
+  /** This kind's own customer data, besides `CUSTOMER_FIELDS`: values out of the audit. */
+  customerFields?: readonly string[];
 };
 
 export const versionConflict = (kind: { messages: { conflict: string } }) =>
@@ -92,7 +94,9 @@ export async function auditDocument<R extends DocumentRecord>(
         ...extra,
         ...(changes && {
           changes: changes.map((change) =>
-            CUSTOMER_FIELDS.has(change.field) ? { field: change.field } : change,
+            CUSTOMER_FIELDS.has(change.field) || kind.customerFields?.includes(change.field)
+              ? { field: change.field }
+              : change,
           ),
         }),
       },

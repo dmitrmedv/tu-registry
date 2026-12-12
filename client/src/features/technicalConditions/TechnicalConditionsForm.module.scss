@@ -1,0 +1,36 @@
+@use '@/styles/mixins' as *;
+
+// The TU's form on a wide screen: the cards in the mock-up's proportions (512 : 421 : 421 of
+// 1386, Figma 2026-12-12) instead of the application's.
+.form {
+  @include up(xl) {
+    grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr) minmax(0, 1fr);
+    max-width: 1386px;
+  }
+}
+
+// Number, date and engineer side by side.
+.documentRow {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--af-gap);
+  align-items: start;
+
+  @include up(md) {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1.3fr);
+  }
+}
+
+// The capacity: a short number, its box about half the card wide (the label may be longer).
+.capacity input {
+  @include up(md) {
+    max-width: 220px;
+  }
+}
+
+// The comment, the scan and the buttons; the buttons at the bottom.
+.sideCard {
+  > :last-child {
+    margin-top: auto;
+  }
+}

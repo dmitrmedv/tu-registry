@@ -113,6 +113,8 @@ $gap: var(--space-4);
     // takes what it leaves under the card's title, never below 480px; longer content scrolls
     // inside the panels. The timeline beside it as tall.
     grid-template-rows: clamp(480px, calc(100dvh - #{$top} - #{$gap}), 100dvh);
+    // grid-template-rows: clamp(480px, calc(100dvh - #{$top} - #{$gap}), 640px);
+
     align-items: stretch;
   }
 }

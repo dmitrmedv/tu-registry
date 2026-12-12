@@ -12,6 +12,7 @@ import {
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
 import { backfillTechnicalConditionsCustomer } from '../applications/application.migration';
+import { ApplicationChange } from '../applications/applicationChange.model';
 import { AuditLog } from '../audit/auditLog.model';
 import { Engineer } from '../engineers/engineer.model';
 import { scanPath } from '../scans/scan.storage';
@@ -146,6 +147,38 @@ describe('technical conditions of an application', () => {
     expect(JSON.stringify(audit)).not.toMatch(/Франко|Українки/);
   });
 
+  it('takes who does what from the application, keeps a comment, journals it without its text', async () => {
+    const { body: tu } = await add();
+    expect(tu).toMatchObject({
+      projectDeveloper: 'CUSTOMER',
+      meterInstaller: 'GRM_OPERATOR',
+      comment: null,
+    });
+    const edited = await patch(tu.id, {
+      version: 1,
+      projectDeveloper: 'GRM_OPERATOR',
+      comment: '  Котельня на даху  ',
+    });
+    expect(edited.body).toMatchObject({
+      projectDeveloper: 'GRM_OPERATOR',
+      meterInstaller: 'GRM_OPERATOR',
+      comment: 'Котельня на даху',
+      version: 2,
+    });
+    const audit = await AuditLog.findOne({ action: 'TU_UPDATED' }).lean();
+    expect((audit?.details as { changes: unknown }).changes).toEqual([
+      { field: 'projectDeveloper', from: 'CUSTOMER', to: 'GRM_OPERATOR' },
+      { field: 'comment' },
+    ]);
+    expect(JSON.stringify(audit)).not.toMatch(/Котельня/);
+    const history = await ApplicationChange.findOne({ 'changes.field': 'comment' }).lean();
+    expect(JSON.stringify(history)).toMatch(/Котельня на даху/);
+
+    // An empty comment clears it.
+    const cleared = await patch(tu.id, { version: 2, comment: '' });
+    expect(cleared.body.comment).toBeNull();
+  });
+
   it('gives sets prepared before the fields the application customer and address, once', async () => {
     const { body: application } = await request(app)
       .get(`${APPLICATIONS}/${applicationId}`)
@@ -244,7 +277,7 @@ describe('technical conditions of an application', () => {
 
   it('needs no gas flow, pressure or point for a reconstruction, on the whole set', async () => {
     expect((await add({ gasFlow: '' })).body.error.details.fieldErrors).toEqual({
-      gasFlow: ['Вкажіть витрати газу'],
+      gasFlow: ['Вкажіть потужність'],
     });
     const { body: tu } = await add({
       connectionType: 'RECONSTRUCTION',

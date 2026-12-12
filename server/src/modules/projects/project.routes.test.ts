@@ -5,6 +5,7 @@ import { createApp } from '../../app';
 import {
   APPLICATIONS,
   type ApiSession,
+  designOrganizationId,
   registerApplication,
   signedInWithAuth,
 } from '../../test/applications';
@@ -67,14 +68,14 @@ describe('projects', () => {
   });
 
   const url = (path = '') => `${APPLICATIONS}/${applicationId}/projects${path}`;
-  const create = (body: Record<string, unknown> = {}, who = owner) =>
+  const create = async (body: Record<string, unknown> = {}, who = owner) =>
     request(app)
       .post(url())
       .set(who.auth)
       .send({
         approvalNumber: '125/П',
         approvalDate: '2026-11-18',
-        designOrganization: 'ТОВ «Проєктбуд»',
+        designOrganizationId: await designOrganizationId(),
         ...body,
       });
 
@@ -172,6 +173,85 @@ describe('projects', () => {
       .set(owner.auth)
       .send({ version: 1, approvalNumber: '127/П' });
     expect(stale.body.error.code).toBe('VERSION_CONFLICT');
+  });
+
+  it('takes the design organization from the register, with a license valid today', async () => {
+    await addTu();
+    // Today is 21.11.2026 in Kyiv: a license to the 20th has run out, one to the 21st has not.
+    const expired = await designOrganizationId('ТОВ «Застара»', '2026-11-20');
+    const lastDay = await designOrganizationId('ТОВ «Сьогодні»', '2026-11-21');
+    const refused = await create({ designOrganizationId: expired });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.details.fieldErrors.designOrganizationId).toEqual([
+      'Ліцензія проєктної організації закінчилась 20.11.2026',
+    ]);
+    const unknown = await create({ designOrganizationId: 'ffffffffffffffffffffffff' });
+    expect(unknown.body.error.details.fieldErrors.designOrganizationId).toEqual([
+      'Проєктну організацію не знайдено',
+    ]);
+    expect((await create({ designOrganizationId: undefined })).status).toBe(400);
+
+    const { body } = await create({ designOrganizationId: lastDay });
+    expect(body).toMatchObject({
+      designOrganization: 'ТОВ «Сьогодні»',
+      designOrganizationId: lastDay,
+    });
+    const patch = (input: Record<string, unknown>) =>
+      request(app)
+        .patch(url(`/${body.id}`))
+        .set(owner.auth)
+        .send(input);
+    expect((await patch({ version: 1, designOrganizationId: expired })).status).toBe(400);
+
+    // Its own organization's license ran out since: the project is still changed.
+    vi.spyOn(clock, 'now').mockReturnValue(new Date('2026-11-23T09:00:00Z'));
+    const later = await patch({ version: 1, designOrganizationId: lastDay, approvalNumber: '7' });
+    expect(later.status).toBe(200);
+    expect(later.body).toMatchObject({ approvalNumber: '7', designOrganization: 'ТОВ «Сьогодні»' });
+
+    // Another one, valid: the name is copied, the change goes to the history.
+    const other = await designOrganizationId();
+    const changed = await patch({ version: 2, designOrganizationId: other });
+    expect(changed.body).toMatchObject({
+      designOrganization: 'ТОВ «Проєктбуд»',
+      designOrganizationId: other,
+    });
+    expect(
+      (await AuditLog.findOne({ action: 'PROJECT_UPDATED' }).sort({ _id: -1 }).lean())!.details,
+    ).toMatchObject({
+      changes: [{ field: 'designOrganization', from: 'ТОВ «Сьогодні»', to: 'ТОВ «Проєктбуд»' }],
+    });
+  });
+
+  it('keeps showing and changing a project whose organization was typed in', async () => {
+    await addTu();
+    const { id } = (await create()).body;
+    await Project.updateOne(
+      { _id: id },
+      { $set: { designOrganization: 'ПП «Старий запис»' }, $unset: { designOrganizationId: 1 } },
+    );
+    const [listed] = (await request(app).get(url()).set(owner.auth)).body;
+    expect(listed).toMatchObject({
+      designOrganization: 'ПП «Старий запис»',
+      designOrganizationId: null,
+    });
+
+    const edit = await request(app)
+      .patch(url(`/${id}`))
+      .set(owner.auth)
+      .send({ version: 1, approvalNumber: '200/П' });
+    expect(edit.status).toBe(200);
+    expect(edit.body).toMatchObject({
+      approvalNumber: '200/П',
+      designOrganization: 'ПП «Старий запис»',
+      designOrganizationId: null,
+    });
+    // The free text is no longer taken.
+    const typed = await request(app)
+      .patch(url(`/${id}`))
+      .set(owner.auth)
+      .send({ version: 2, designOrganization: 'ТОВ «Нова»' });
+    expect(typed.status).toBe(400);
   });
 
   it('keeps the project scan with the replaced ones', async () => {

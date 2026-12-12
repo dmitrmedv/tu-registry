@@ -74,7 +74,7 @@ describe('technical conditions in the application card', () => {
       'Адреса за ТУм. Київ, вул. Прикладна, 1',
       'ТискНизький',
       'Точка приєднанняПідземний газопровід',
-      'Витрати газу2,5 м³/год',
+      'Потужність2,5 м³/год',
       'ВиконавецьБойко А.',
       'Фактична дата отримання ТУ',
     ]) {
@@ -82,7 +82,7 @@ describe('technical conditions in the application card', () => {
     }
     expect(valid).not.toHaveTextContent('робоч');
     expect(screen.getByRole('button', { name: 'Наступні ТУ' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Додати ТУ' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Додати ТУ' })).toBeNull();
 
     // The same frame, paged back to the cancelled set (2026-11-20).
     await user.click(screen.getByRole('button', { name: 'Попередні ТУ' }));
@@ -92,7 +92,14 @@ describe('technical conditions in the application card', () => {
     expect(old).toHaveTextContent('Помилка в розрахунку');
     expect(screen.getByRole('button', { name: 'Попередні ТУ' })).toBeDisabled();
     expect(within(old).queryByRole('link', { name: 'Редагувати' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Додати ТУ' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Додати ТУ' })).toBeNull();
+  });
+
+  it('shows the comment under the rows, as the application card does', async () => {
+    openCard([makeTechnicalConditions({ comment: 'Котельня на даху\nвхід з двору' })]);
+    const comment = await screen.findByRole('region', { name: 'Коментар' });
+    expect(comment).toHaveTextContent('Котельня на даху');
+    expect(await validSet()).toContainElement(comment);
   });
 
   it('offers a new set in the tab once the valid one is cancelled', async () => {
@@ -100,10 +107,10 @@ describe('technical conditions in the application card', () => {
     expect(await validSet()).toBeVisible();
     expect(screen.getByText('Скасовано')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Попередні ТУ' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Додати ТУ' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Додати ТУ' })).toBeVisible();
   });
 
-  it('adds technical conditions with a scan, the gas flow written with a comma', async () => {
+  it('adds technical conditions with a scan on their own page, the capacity with a comma', async () => {
     const { user, current } = openCard([cancelled()]);
     const posted: unknown[] = [];
     let uploaded: File | null = null;
@@ -119,27 +126,35 @@ describe('technical conditions in the application card', () => {
       }),
     );
 
-    await user.click(await screen.findByRole('button', { name: 'Додати ТУ' }));
-    const dialog = screen.getByRole('dialog', { name: 'Нові технічні умови' });
-    await user.type(within(dialog).getByLabelText('Реєстраційний номер ТУ'), '0032/ТУ');
+    await user.click(await screen.findByRole('link', { name: 'Додати ТУ' }));
+    await user.type(await screen.findByLabelText('Номер ТУ'), '0032/ТУ');
     // Filled in from the application; the conditions may name the customer otherwise.
-    expect(within(dialog).getByLabelText('Адреса за ТУ')).toHaveValue('м. Київ, вул. Прикладна, 1');
-    const customer = within(dialog).getByLabelText('Замовник за ТУ');
+    expect(screen.getByLabelText('Адреса за ТУ')).toHaveValue('м. Київ, вул. Прикладна, 1');
+    const customer = screen.getByLabelText('Замовник за ТУ');
     expect(customer).toHaveValue('ТОВ «Приклад»');
     await user.clear(customer);
     await user.type(customer, 'Франко Іван Якович');
-    await user.clear(within(dialog).getByLabelText('Дата підготовки ТУ'));
-    await user.type(within(dialog).getByLabelText('Дата підготовки ТУ'), '2026-03-20');
-    await user.selectOptions(
-      await within(dialog).findByLabelText('Інженер, який розробив ТУ'),
-      'Бойко Андрій',
+    await user.clear(screen.getByLabelText('Дата ТУ'));
+    await user.type(screen.getByLabelText('Дата ТУ'), '2026-03-20');
+    await user.selectOptions(await screen.findByLabelText('Виконавець'), 'Бойко Андрій');
+    await user.type(screen.getByLabelText('Потужність, м³/год'), '2,5');
+    await user.click(screen.getByRole('radio', { name: 'Стандартне' }));
+    await user.click(screen.getByRole('radio', { name: 'Низький' }));
+    await user.click(screen.getByRole('radio', { name: 'Підземний' }));
+    // Who does what: the application's by default (2026-12-12).
+    expect(
+      within(screen.getByRole('group', { name: 'Розробник проєкту' })).getByRole('radio', {
+        name: 'Замовник',
+      }),
+    ).toBeChecked();
+    await user.click(
+      within(screen.getByRole('group', { name: 'Облаштування ВОГ' })).getByRole('radio', {
+        name: 'Замовник',
+      }),
     );
-    await user.type(within(dialog).getByLabelText('Витрати газу, м³/год'), '2,5');
-    await user.click(within(dialog).getByRole('radio', { name: 'Стандартне' }));
-    await user.click(within(dialog).getByRole('radio', { name: 'Низький' }));
-    await user.click(within(dialog).getByRole('radio', { name: 'Підземний газопровід' }));
-    await user.upload(within(dialog).getByLabelText('PDF-файл скану'), makePdf('ТУ.pdf'));
-    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    await user.type(screen.getByLabelText('Коментар'), 'Котельня на даху');
+    await user.upload(screen.getByLabelText('PDF-файл скану'), makePdf('ТУ.pdf'));
+    await user.click(screen.getByRole('button', { name: 'Внести ТУ' }));
 
     expect(await screen.findByText('Технічні умови № 0032/ТУ додано')).toBeVisible();
     expect(posted).toEqual([
@@ -153,6 +168,9 @@ describe('technical conditions in the application card', () => {
         connectionPoint: 'UNDERGROUND',
         customer: 'Франко Іван Якович',
         address: 'м. Київ, вул. Прикладна, 1',
+        projectDeveloper: 'CUSTOMER',
+        meterInstaller: 'CUSTOMER',
+        comment: 'Котельня на даху',
       },
     ]);
     expect(uploaded!.name).toBe('ТУ.pdf');
@@ -162,10 +180,9 @@ describe('technical conditions in the application card', () => {
   it('checks the form before sending', async () => {
     const { user } = openCard([]);
     await addModule(user, 'Технічні умови');
-    const dialog = screen.getByRole('dialog', { name: 'Нові технічні умови' });
-    await within(dialog).findByLabelText('Інженер, який розробив ТУ');
-    await user.type(within(dialog).getByLabelText('Витрати газу, м³/год'), '0,0001');
-    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    await screen.findByLabelText('Виконавець');
+    await user.type(screen.getByLabelText('Потужність, м³/год'), '0,0001');
+    await user.click(screen.getByRole('button', { name: 'Внести ТУ' }));
 
     for (const message of [
       'Вкажіть номер ТУ',
@@ -174,12 +191,10 @@ describe('technical conditions in the application card', () => {
       'Оберіть тиск газу',
       'Оберіть точку приєднання',
     ]) {
-      expect(await within(dialog).findByText(message)).toBeVisible();
+      expect(await screen.findByText(message)).toBeVisible();
     }
     // Its placeholder option says the same, so the message is checked on the field itself.
-    expect(within(dialog).getByLabelText('Інженер, який розробив ТУ')).toHaveAccessibleDescription(
-      'Оберіть інженера',
-    );
+    expect(screen.getByLabelText('Виконавець')).toHaveAccessibleDescription('Оберіть інженера');
   });
 
   it('takes a reconstruction without gas flow, pressure or point; shows no such rows', async () => {
@@ -199,15 +214,20 @@ describe('technical conditions in the application card', () => {
       }),
     );
     await addModule(user, 'Технічні умови');
-    const dialog = screen.getByRole('dialog', { name: 'Нові технічні умови' });
-    await user.type(within(dialog).getByLabelText('Реєстраційний номер ТУ'), '0032/ТУ');
-    await user.selectOptions(
-      await within(dialog).findByLabelText('Інженер, який розробив ТУ'),
-      'Бойко Андрій',
-    );
-    await user.click(within(dialog).getByRole('radio', { name: 'Реконструкція' }));
-    expect(within(dialog).getAllByText('Для реконструкції — необовʼязково')).toHaveLength(2);
-    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    await user.type(await screen.findByLabelText('Номер ТУ'), '0032/ТУ');
+    await user.selectOptions(await screen.findByLabelText('Виконавець'), 'Бойко Андрій');
+    await user.click(screen.getByRole('radio', { name: 'Реконструкція' }));
+    // Said in the labels (2026-12-12), no «Не вказано»: a second click clears a choice.
+    expect(screen.getByRole('group', { name: 'Тиск газу (необовʼязково)' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Точка приєднання (необовʼязково)' })).toBeVisible();
+    expect(screen.getByLabelText('Потужність, м³/год (необовʼязково)')).toBeVisible();
+    expect(screen.queryByRole('radio', { name: 'Не вказано' })).toBeNull();
+    const low = screen.getByRole('radio', { name: 'Низький' });
+    await user.click(low);
+    expect(low).toBeChecked();
+    await user.click(low);
+    expect(low).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Внести ТУ' }));
 
     expect(await screen.findByText('Технічні умови № 0032/ТУ додано')).toBeVisible();
     expect(posted[0]).toMatchObject({
@@ -219,7 +239,7 @@ describe('technical conditions in the application card', () => {
     const set = await validSet();
     // Nothing entered — no row (2026-12-11).
     expect(set).not.toHaveTextContent('Тиск');
-    expect(set).not.toHaveTextContent('Витрати газу');
+    expect(set).not.toHaveTextContent('Потужність');
     expect(set).not.toHaveTextContent('Точка приєднання');
   });
 
@@ -235,7 +255,7 @@ describe('technical conditions in the application card', () => {
 
     await user.click(await within(await section()).findByRole('link', { name: 'Редагувати' }));
     expect(await screen.findByRole('heading', { name: /Редагування ТУ № 0032\/ТУ/ })).toBeVisible();
-    const gasFlow = await screen.findByLabelText('Витрати газу, м³/год');
+    const gasFlow = await screen.findByLabelText('Потужність, м³/год');
     expect(gasFlow).toHaveValue('2,5');
     await user.clear(gasFlow);
     await user.type(gasFlow, '3,25');

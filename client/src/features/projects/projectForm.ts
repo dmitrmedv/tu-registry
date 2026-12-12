@@ -5,7 +5,7 @@ import {
   type UpdateProjectInput,
 } from '@tu-registry/shared';
 import type { FieldPath, UseFormSetError } from 'react-hook-form';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { toApiError } from '@/shared/api/apiError';
 import { notifyError } from '@/shared/lib/notify';
 
@@ -13,15 +13,22 @@ import { notifyError } from '@/shared/lib/notify';
 export const formSchema = createProjectSchema.extend({
   engineer: createProjectSchema.shape.engineer.unwrap(),
 });
-export type FormInput = z.input<typeof formSchema>;
-export type FormData = z.output<typeof formSchema>;
+/**
+ * A project whose organization was typed in before the register (2026-12-12): it keeps that
+ * name (or none) until one of the register is chosen.
+ */
+export const typedOrganizationFormSchema = formSchema.extend({
+  designOrganizationId: formSchema.shape.designOrganizationId.or(z.literal('')),
+});
+export type FormInput = z.input<typeof typedOrganizationFormSchema>;
+export type FormData = z.output<typeof typedOrganizationFormSchema>;
 type ServerErrorDetails = { fieldErrors?: Record<string, string[] | undefined> };
 
 /** The saved project, or a new one by the engineer of the valid technical conditions. */
 export function formDefaults(project?: ProjectDto, tuEngineerId?: string): FormInput {
   return {
     approvalNumber: project?.approvalNumber ?? '',
-    designOrganization: project?.designOrganization ?? '',
+    designOrganizationId: project?.designOrganizationId ?? '',
     approvalDate: project?.approvalDate ?? kyivCalendarDate(),
     engineer: project?.engineer.id ?? tuEngineerId ?? '',
   };
@@ -31,7 +38,7 @@ export function formDefaults(project?: ProjectDto, tuEngineerId?: string): FormI
 export function changedFields(project: ProjectDto, values: FormData): UpdateProjectInput | null {
   const current: FormData = {
     approvalNumber: project.approvalNumber,
-    designOrganization: project.designOrganization,
+    designOrganizationId: project.designOrganizationId ?? '',
     approvalDate: project.approvalDate,
     engineer: project.engineer.id,
   };

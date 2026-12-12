@@ -63,6 +63,23 @@ export async function createApplication(
   return (await response.json()) as { id: string; regNumber: string };
 }
 
+/**
+ * Adds a design organization to the register through the API (an admin's headers), licensed
+ * to 2030 unless told otherwise: its id and name, for a project.
+ */
+export async function createDesignOrganization(
+  request: APIRequestContext,
+  headers: Headers,
+  licenseValidUntil = '2030-12-31',
+) {
+  const response = await request.post('/api/v1/design-organizations', {
+    headers,
+    data: { name: uniqueName('ТОВ «Проєктбуд»'), licenseValidUntil },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  return (await response.json()) as { id: string; name: string };
+}
+
 /** Opens the header's "Налаштування" menu and picks an item. */
 export async function chooseSetting(page: Page, item: string) {
   await page.getByRole('button', { name: /^Налаштування/ }).click();
@@ -92,7 +109,7 @@ export async function chooseResponsibleParties(page: Page) {
   for (const [group, option] of [
     ['Розробник проєкту', 'Замовник'],
     ['Виконавець робіт', 'Оператор ГРМ'],
-    ['Встановлення ВОГ', 'Оператор ГРМ'],
+    ['Облаштування ВОГ', 'Оператор ГРМ'],
     ['Поставка обладнання', 'Замовник'],
   ]) {
     await page.getByRole('group', { name: group }).getByRole('radio', { name: option }).check();

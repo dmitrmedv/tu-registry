@@ -101,7 +101,7 @@ export function DeliveryDialog({ app, response, onClose, onSaved }: Props) {
         {addresses.length > 0 ? (
           <>
             <TextField
-              label="Надіслано на email"
+              label="Дата відправки"
               type="date"
               min={response.responseDate}
               max={today}

@@ -1,5 +1,7 @@
 export { AnnulDialog } from './AnnulDialog';
 export { ApplicationDetails } from './ApplicationDetails';
+export { CommentBlock } from './CommentBlock';
+export { PartyTag } from './PartyTag';
 export { ApplicationForm } from './ApplicationForm';
 export { ApplicationHistory } from './ApplicationHistory';
 export { DeleteDialog } from './DeleteDialog';

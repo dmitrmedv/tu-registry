@@ -140,6 +140,7 @@ export function RegistryPage() {
               widths={columns.widths}
               onWidthsChange={columns.setWidths}
               onColumnMove={columns.moveColumn}
+              query={params.q}
             />
           </div>
         </>

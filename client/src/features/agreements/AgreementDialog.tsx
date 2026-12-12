@@ -46,6 +46,8 @@ type Props = {
   agreements: AgreementDto[];
   /** The agreement to change; a new one when absent. */
   agreement?: AgreementDto;
+  /** The calculations with a valid bill to the contract: only those are offered (2026-12-12). */
+  billed: Set<string>;
   onClose: () => void;
   onSaved: (saved: AgreementDto) => void;
 };
@@ -103,7 +105,9 @@ export function AgreementDialog(props: Props) {
       {...props}
       kind={kind}
       title={title}
-      invoices={invoices.data ?? []}
+      invoices={(invoices.data ?? []).filter(
+        (invoice) => props.billed.has(invoice.id) || invoice.id === props.agreement?.invoiceId,
+      )}
       signers={signers.data ?? []}
     />
   );

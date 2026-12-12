@@ -1,7 +1,7 @@
 import type { ApplicationListItemDto, SortField } from '@tu-registry/shared';
 import type { ReactNode } from 'react';
 import { formatCalendarDate, formatGasFlow } from '@/shared/lib/format';
-import { ShortText } from '@/shared/ui';
+import { Highlight, ShortText } from '@/shared/ui';
 import {
   AREA_TYPE_LABELS,
   GASIFICATION_TYPE_LABELS,
@@ -17,7 +17,13 @@ type Row = ApplicationListItemDto;
 export type RegistryColumn = {
   id: Exclude<SortField, 'regNumber'>;
   label: string;
-  cell: (row: Row, nameOfDepartment: (id: string) => string) => ReactNode;
+  /** `query`: the search box's text, marked where the server searches it (2026-12-12). */
+  cell: (row: Row, nameOfDepartment: (id: string) => string, query: string) => ReactNode;
+  /**
+   * The text the server's search box looks in (2026-12-12): the found piece is marked; a row
+   * found only in a hidden column says so under its number.
+   */
+  searched?: (row: Row) => string | null;
   /** Long text wraps; short values stay on one line (cut with «…» when narrowed). */
   wrap?: boolean;
   /** The default width, px; the viewer can change it (see useRegistryColumns). */
@@ -29,6 +35,10 @@ export type RegistryColumn = {
 };
 
 const date = (value: string | null) => (value ? formatCalendarDate(value) : '—');
+
+/** A searched text field: the found piece marked, «—» when empty. */
+const found = (value: string | null, query: string) =>
+  value ? <Highlight text={value} query={query} /> : '—';
 
 export const REGISTRY_COLUMNS: RegistryColumn[] = [
   {
@@ -50,7 +60,8 @@ export const REGISTRY_COLUMNS: RegistryColumn[] = [
     id: 'customer',
     label: 'Замовник',
     size: 240,
-    cell: (row) => row.customer,
+    searched: (row) => row.customer,
+    cell: (row, _, query) => <Highlight text={row.customer} query={query} />,
     wrap: true,
     visibleByDefault: true,
   },
@@ -58,7 +69,8 @@ export const REGISTRY_COLUMNS: RegistryColumn[] = [
     id: 'settlement',
     label: 'Населений пункт',
     size: 160,
-    cell: (row) => row.settlement ?? '—',
+    searched: (row) => row.settlement,
+    cell: (row, _, query) => found(row.settlement, query),
     visibleByDefault: true,
   },
   {
@@ -73,7 +85,8 @@ export const REGISTRY_COLUMNS: RegistryColumn[] = [
     label: 'Адреса',
     size: 370,
     // A long address (2026-12-05: past 500 characters) shortened with «…», all of it on hover.
-    cell: (row) => <ShortText text={row.objectAddress} />,
+    searched: (row) => row.objectAddress,
+    cell: (row, _, query) => <ShortText text={row.objectAddress} query={query} />,
     wrap: true,
     visibleByDefault: true,
   },
@@ -110,7 +123,8 @@ export const REGISTRY_COLUMNS: RegistryColumn[] = [
     id: 'lastResponseNumber',
     label: 'Номер відповіді',
     size: 150,
-    cell: (row) => row.lastResponseNumber ?? '—',
+    searched: (row) => row.lastResponseNumber,
+    cell: (row, _, query) => found(row.lastResponseNumber, query),
     visibleByDefault: false,
   },
   {
@@ -124,7 +138,8 @@ export const REGISTRY_COLUMNS: RegistryColumn[] = [
     id: 'tuNumber',
     label: 'Номер ТУ',
     size: 120,
-    cell: (row) => row.tuNumber ?? '—',
+    searched: (row) => row.tuNumber,
+    cell: (row, _, query) => found(row.tuNumber, query),
     visibleByDefault: true,
   },
   {
@@ -132,12 +147,13 @@ export const REGISTRY_COLUMNS: RegistryColumn[] = [
     id: 'contractNumber',
     label: 'Номер договору',
     size: 140,
-    cell: (row) => row.contractNumber ?? '—',
+    searched: (row) => row.contractNumber,
+    cell: (row, _, query) => found(row.contractNumber, query),
     visibleByDefault: false,
   },
   {
     id: 'gasFlow',
-    label: 'Витрати газу, м³/год',
+    label: 'Потужність, м³/год',
     size: 120,
     cell: (row) => (row.gasFlow === null ? '—' : formatGasFlow(row.gasFlow, false)),
     visibleByDefault: false,
@@ -168,14 +184,16 @@ export const REGISTRY_COLUMNS: RegistryColumn[] = [
     id: 'accountNumber',
     label: 'Особовий рахунок / № договору',
     size: 180,
-    cell: (row) => row.accountNumber ?? '—',
+    searched: (row) => row.accountNumber,
+    cell: (row, _, query) => found(row.accountNumber, query),
     visibleByDefault: false,
   },
   {
     id: 'customerRepresentative',
     label: 'Представник замовника',
     size: 220,
-    cell: (row) => row.customerRepresentative ?? '—',
+    searched: (row) => row.customerRepresentative,
+    cell: (row, _, query) => found(row.customerRepresentative, query),
     wrap: true,
     visibleByDefault: false,
   },

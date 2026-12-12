@@ -20,6 +20,7 @@ import type { ApplicationDocument } from '../applications/application.dto';
 import { loadApplication, loadEditableApplication } from '../applications/application.edit.service';
 import { type FieldChange, recordDocumentChange } from '../applications/applicationChange.service';
 import { type RequestContext, recordAudit } from '../audit/audit.service';
+import { Bill } from '../bills/bill.model';
 import { Contract } from '../contracts/contract.model';
 import { defaultSigner, signerFields as signerOf } from '../signers/signer.service';
 import { assertDocumentDate, fieldError, regNumberOf } from '../documents/document.rules';
@@ -247,6 +248,21 @@ async function loadSources(
   }
   if (!invoice || (changed('invoiceId') && invoice.cancellation)) {
     throw fieldError('invoiceId', 'Розрахунок не знайдено або його скасовано: оберіть чинний');
+  }
+  // An agreement is drawn up on the calculation's bill to this contract (2026-12-12).
+  if (changed('invoiceId') || changed('contractId')) {
+    const billed = await Bill.exists({
+      applicationId: app._id,
+      invoiceId: invoice._id,
+      contractId: contract._id,
+      active: true,
+    });
+    if (!billed) {
+      throw fieldError(
+        'invoiceId',
+        'До цього розрахунку за цим договором ще немає рахунку: додаткова угода складається на основі рахунку',
+      );
+    }
   }
   return { contract, invoice };
 }

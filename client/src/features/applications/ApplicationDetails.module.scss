@@ -35,13 +35,24 @@
   max-width: 554px;
 }
 
-// Who does a part of the connection (2026-12-11): the colour of the text tells them apart.
+// Who does a part of the connection (2026-12-11): a pale tag tells them apart — the operator
+// pale green, the customer pale pink (2026-12-12; blue read as a link or an email), the text
+// a darker shade of the same colour, so it stays readable.
+.operator,
+.customerParty {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-md);
+}
+
 .operator {
-  color: var(--color-primary);
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .customerParty {
-  color: var(--color-warning);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
 }
 
 .commentTitle {

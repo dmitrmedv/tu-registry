@@ -6,6 +6,7 @@ import { createApp } from '../../app';
 import {
   APPLICATIONS,
   type ApiSession,
+  designOrganizationId,
   registerApplication,
   signedInWithAuth,
 } from '../../test/applications';
@@ -75,11 +76,14 @@ describe('estimates', () => {
 
   const addProject = async () => {
     projectId = (
-      await request(app).post(`${base()}/projects`).set(owner.auth).send({
-        approvalNumber: '125/П',
-        approvalDate: '2026-11-18',
-        designOrganization: 'ТОВ «Проєктбуд»',
-      })
+      await request(app)
+        .post(`${base()}/projects`)
+        .set(owner.auth)
+        .send({
+          approvalNumber: '125/П',
+          approvalDate: '2026-11-18',
+          designOrganizationId: await designOrganizationId(),
+        })
     ).body.id;
   };
 

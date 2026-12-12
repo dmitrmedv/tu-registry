@@ -91,7 +91,7 @@ describe('responses in the application card', () => {
       'Відповідь№ 130/01-15',
       'Дата реєстрації25.03.2026',
       'ВиконавецьБойко А.',
-      'Фактична дата отримання відповіді16.03.2026, 11:00',
+      'Фактична дата отримання16.03.2026, 11:00',
     ]) {
       expect(latest).toHaveTextContent(row);
     }
@@ -439,7 +439,7 @@ describe('responses in the application card', () => {
     ]);
 
     const status = await statusPart();
-    expect(status).toHaveTextContent('Надіслано на email17.03.2026office@example.ua');
+    expect(status).toHaveTextContent('Дата відправки17.03.2026office@example.ua');
     expect(status).toHaveTextContent('Отримано особисто19.03.2026');
     expect(status).not.toHaveTextContent('Документи надійшли');
     expect(within(status).queryByRole('button', { name: 'Додати статус відповіді' })).toBeNull();
@@ -465,7 +465,7 @@ describe('responses in the application card', () => {
     const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
     expect(within(dialog).getByLabelText('Адреса')).toHaveDisplayValue('office@example.ua');
     await user.selectOptions(within(dialog).getByLabelText('Адреса'), 'second@example.ua');
-    await user.type(within(dialog).getByLabelText('Надіслано на email'), '2026-03-17');
+    await user.type(within(dialog).getByLabelText('Дата відправки'), '2026-03-17');
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
     expect(await screen.findByText('Статус відповіді № 125/01-15 збережено')).toBeVisible();
@@ -489,7 +489,7 @@ describe('responses in the application card', () => {
       within(await statusPart()).getByRole('button', { name: 'Додати статус відповіді' }),
     );
     const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
-    expect(within(dialog).queryByLabelText('Надіслано на email')).toBeNull();
+    expect(within(dialog).queryByLabelText('Дата відправки')).toBeNull();
     expect(dialog).toHaveTextContent('У заяві немає email');
     await user.type(within(dialog).getByLabelText('Отримано особисто'), '2026-03-18');
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));

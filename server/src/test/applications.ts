@@ -2,6 +2,7 @@ import type { Express } from 'express';
 import request from 'supertest';
 import { expect } from 'vitest';
 import { signedInUser } from './auth';
+import { DesignOrganization } from '../modules/designOrganizations/designOrganization.model';
 
 export const APPLICATIONS = '/api/v1/applications';
 
@@ -42,4 +43,20 @@ export async function registerApplication(
   const res = await request(app).post(APPLICATIONS).set(who.auth).send(body);
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return res.body as { id: string; version: number; regNumber: string };
+}
+
+/**
+ * A design organization of the register (2026-12-12), licensed to 2030 unless told otherwise:
+ * its id, for a new project. The same name gives the same one.
+ */
+export async function designOrganizationId(
+  name = 'ТОВ «Проєктбуд»',
+  licenseValidUntil = '2030-12-31',
+) {
+  const row = await DesignOrganization.findOneAndUpdate(
+    { name },
+    { $setOnInsert: { name, licenseValidUntil: new Date(`${licenseValidUntil}T00:00:00.000Z`) } },
+    { upsert: true, returnDocument: 'after' },
+  ).lean();
+  return String(row._id);
 }

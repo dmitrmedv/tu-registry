@@ -108,15 +108,14 @@ test('a back-dated application through responses to technical conditions, by the
     'Відповідь надана',
   );
   await addModule(page, 'Технічні умови');
-  const dialog = page.getByRole('dialog', { name: 'Нові технічні умови' });
-  await dialog.getByLabel('Реєстраційний номер ТУ').fill('0032/ТУ');
-  await dialog.getByLabel('Дата підготовки ТУ').fill('2025-11-17');
-  await dialog.getByLabel('Інженер, який розробив ТУ').selectOption({ label: staying });
-  await dialog.getByLabel('Витрати газу, м³/год').fill('2,5');
-  await dialog.getByRole('radio', { name: 'Стандартне', exact: true }).check();
-  await dialog.getByRole('radio', { name: 'Низький' }).check();
-  await dialog.getByRole('radio', { name: 'Підземний газопровід' }).check();
-  await dialog.getByRole('button', { name: 'Додати' }).click();
+  await page.getByLabel('Номер ТУ').fill('0032/ТУ');
+  await page.getByLabel('Дата ТУ').fill('2025-11-17');
+  await page.getByLabel('Виконавець').selectOption({ label: staying });
+  await page.getByLabel('Потужність, м³/год').fill('2,5');
+  await page.getByRole('radio', { name: 'Стандартне', exact: true }).check();
+  await page.getByRole('radio', { name: 'Низький' }).check();
+  await page.getByRole('radio', { name: 'Підземний' }).check();
+  await page.getByRole('button', { name: 'Внести ТУ' }).click();
   await expect(page.getByText('Технічні умови № 0032/ТУ додано')).toBeVisible();
 
   // The timeline in the card: a document and its date per line.

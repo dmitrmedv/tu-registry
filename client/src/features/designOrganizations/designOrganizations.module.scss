@@ -1,0 +1,15 @@
+// The register of design organizations (2026-12-12), as the subcontractors' one.
+.form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.expiredRow td {
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}

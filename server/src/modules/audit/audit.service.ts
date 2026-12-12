@@ -18,6 +18,7 @@ type AuditEntry = {
     | 'Department'
     | 'Engineer'
     | 'Subcontractor'
+    | 'DesignOrganization'
     | 'Signer'
     | 'Subcontract'
     | 'Supervisor'

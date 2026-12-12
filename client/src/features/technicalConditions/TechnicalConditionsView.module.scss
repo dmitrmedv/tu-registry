@@ -1,0 +1,7 @@
+// The rows and the comment under them, as far apart as on the «Заява» tab (2026-12-12).
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}

@@ -8,6 +8,7 @@ import { createApp } from '../../app';
 import {
   APPLICATIONS,
   type ApiSession,
+  designOrganizationId,
   registerApplication,
   signedInWithAuth,
 } from '../../test/applications';
@@ -74,12 +75,15 @@ describe('invoices', () => {
     vi.restoreAllMocks();
   });
 
-  const addProject = () =>
-    request(app).post(`${APPLICATIONS}/${applicationId}/projects`).set(owner.auth).send({
-      approvalNumber: '86',
-      approvalDate: '2026-11-06',
-      designOrganization: 'ТОВ «Проєктбуд»',
-    });
+  const addProject = async () =>
+    request(app)
+      .post(`${APPLICATIONS}/${applicationId}/projects`)
+      .set(owner.auth)
+      .send({
+        approvalNumber: '86',
+        approvalDate: '2026-11-06',
+        designOrganizationId: await designOrganizationId(),
+      });
   const url = (path = '') => `${APPLICATIONS}/${applicationId}/invoices${path}`;
   const create = (body: Record<string, unknown> = {}, who = owner) =>
     request(app)

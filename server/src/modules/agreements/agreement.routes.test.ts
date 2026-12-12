@@ -4,6 +4,7 @@ import { createApp } from '../../app';
 import {
   APPLICATIONS,
   type ApiSession,
+  designOrganizationId,
   registerApplication,
   signedInWithAuth,
 } from '../../test/applications';
@@ -41,6 +42,12 @@ describe('additional agreements (2026-11-27)', () => {
         .set(owner.auth)
         .send({ agreementNumber: 1, invoiceDate: '2026-11-20', works, ...body })
     ).body.id as string;
+  /** An agreement is drawn up on the calculation's bill to the contract (2026-12-12). */
+  const addBill = (invoice: string, contract = contractId) =>
+    request(app)
+      .post(appUrl('/bills'))
+      .set(owner.auth)
+      .send({ invoiceId: invoice, contractId: contract, lines: [] });
   const fields = () => ({
     contractId,
     invoiceId,
@@ -78,11 +85,14 @@ describe('additional agreements (2026-11-27)', () => {
         gasPressure: 'LOW',
         connectionPoint: 'UNDERGROUND',
       });
-    await request(app).post(appUrl('/projects')).set(owner.auth).send({
-      approvalNumber: '86',
-      approvalDate: '2026-11-06',
-      designOrganization: 'ТОВ «Проєктбуд»',
-    });
+    await request(app)
+      .post(appUrl('/projects'))
+      .set(owner.auth)
+      .send({
+        approvalNumber: '86',
+        approvalDate: '2026-11-06',
+        designOrganizationId: await designOrganizationId(),
+      });
     invoiceId = await addInvoice();
     contractId = (
       await request(app).post(appUrl('/contracts')).set(owner.auth).send({
@@ -93,6 +103,7 @@ describe('additional agreements (2026-11-27)', () => {
         address: 'м. Одеса, вул. Інглезі, 14а',
       })
     ).body.id as string;
+    await addBill(invoiceId);
   });
 
   afterEach(() => {
@@ -203,6 +214,25 @@ describe('additional agreements (2026-11-27)', () => {
     expect(foreign.body.error.details.fieldErrors.invoiceId[0]).toMatch(/Розрахунок не знайдено/);
   });
 
+  it('is drawn up on the calculation’s bill to the contract (2026-12-12)', async () => {
+    const unbilled = await addInvoice({ agreementNumber: 2 });
+    const refused = await create({ invoiceId: unbilled });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.details.fieldErrors.invoiceId).toEqual([
+      'До цього розрахунку за цим договором ще немає рахунку: додаткова угода складається на основі рахунку',
+    ]);
+    // The calculation's bill cancelled: none to draw up on.
+    const { body: bills } = await request(app).get(appUrl('/bills')).set(owner.auth);
+    await request(app)
+      .post(appUrl(`/bills/${bills[0].id}/cancel`))
+      .set(owner.auth)
+      .send({ reason: 'Помилка', version: bills[0].version });
+    expect((await create()).status).toBe(400);
+    await addBill(invoiceId);
+    expect((await create()).status).toBe(201);
+    expect(await Agreement.countDocuments()).toBe(1);
+  });
+
   it('is not made to a standard connection’s contract: its cost is in it (2026-12-01)', async () => {
     await Contract.updateOne({ _id: contractId }, { $set: { connectionType: 'STANDARD' } });
     const refused = await create();
@@ -221,6 +251,7 @@ describe('additional agreements (2026-11-27)', () => {
     expect(again.body.error.details.fieldErrors.invoiceId).toBeDefined();
 
     const second = await addInvoice({ agreementNumber: 2 });
+    await addBill(second);
     const taken = await create({ invoiceId: second });
     expect(taken.status).toBe(409);
     expect(taken.body.error.details.fieldErrors.agreementNumber).toEqual([
@@ -274,11 +305,8 @@ describe('additional agreements (2026-11-27)', () => {
     const audit = (await AuditLog.findOne({ action: 'AGREEMENT_UPDATED' }).lean())!;
     expect(JSON.stringify(audit.details)).not.toContain('Новий платник');
 
-    const bill = await request(app)
-      .post(appUrl('/bills'))
-      .set(owner.auth)
-      .send({ invoiceId, contractId, lines: [] });
-    expect(bill.body.payer).toBe('ТОВ «Новий платник»');
+    const bills = await request(app).get(appUrl('/bills')).set(owner.auth);
+    expect(bills.body[0].payer).toBe('ТОВ «Новий платник»');
     expect(regular.kind).toBe('REGULAR');
   });
 

@@ -4,7 +4,8 @@ import {
   fullAddress,
   RESPONSIBILITY_FIELDS,
 } from '@tu-registry/shared';
-import { useId } from 'react';
+import { CommentBlock } from './CommentBlock';
+import { PartyTag } from './PartyTag';
 import { formatCalendarDate, formatDateTime } from '@/shared/lib/format';
 import {
   accountNumberLabel,
@@ -13,7 +14,6 @@ import {
   GASIFICATION_TYPE_LABELS,
   OBJECT_TYPE_LABELS,
   RESPONSIBILITY_FIELD_LABELS,
-  RESPONSIBLE_PARTY_LABELS,
 } from '@/shared/lib/labels';
 import { DataList, DataRow, ShortText } from '@/shared/ui';
 import styles from './ApplicationDetails.module.scss';
@@ -24,7 +24,6 @@ import styles from './ApplicationDetails.module.scss';
  * One column on narrow screens. The annulment above.
  */
 export function ApplicationDetails({ app }: { app: ApplicationDto }) {
-  const commentId = useId();
   return (
     <div className={styles.details}>
       {app.annulment && (
@@ -49,19 +48,13 @@ export function ApplicationDetails({ app }: { app: ApplicationDto }) {
             {formatObjectCategory(app.objectCategory, app.objectCategoryOther)}
           </DataRow>
           <DataRow label={accountNumberLabel(app.objectType)}>{app.accountNumber}</DataRow>
-          {/* Who does each part of the connection (2026-12-11), told apart by the text's colour:
-              the operator's work blue, the customer's amber; no row in older records. */}
+          {/* Who does each part of the connection (2026-12-11), told apart by a pale tag:
+              the operator's work green, the customer's pink; no row in older records. */}
           {RESPONSIBILITY_FIELDS.map((field) => {
             const party = app[field];
             return (
               <DataRow key={field} label={RESPONSIBILITY_FIELD_LABELS[field]}>
-                {party && (
-                  <span
-                    className={party === 'GRM_OPERATOR' ? styles.operator : styles.customerParty}
-                  >
-                    {RESPONSIBLE_PARTY_LABELS[party]}
-                  </span>
-                )}
+                {party && <PartyTag party={party} />}
               </DataRow>
             );
           })}
@@ -100,14 +93,7 @@ export function ApplicationDetails({ app }: { app: ApplicationDto }) {
             )}
           </DataRow>
         </DataList>
-        {app.comment && (
-          <section className={styles.comment} aria-labelledby={commentId}>
-            <h3 id={commentId} className={styles.commentTitle}>
-              Коментар
-            </h3>
-            <p className={styles.commentText}>{app.comment}</p>
-          </section>
-        )}
+        {app.comment && <CommentBlock text={app.comment} />}
       </div>
     </div>
   );

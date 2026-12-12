@@ -1,6 +1,12 @@
 import { type ApplicationDto, type TechnicalConditionsDto } from '@tu-registry/shared';
 import { useState } from 'react';
-import { canDeleteDocument, canManageDocuments, canRestoreDocument } from '@/features/applications';
+import {
+  canDeleteDocument,
+  canManageDocuments,
+  canRestoreDocument,
+  CommentBlock,
+  PartyTag,
+} from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
 import {
   CancelDocumentDialog,
@@ -33,25 +39,34 @@ import {
   ShortText,
 } from '@/shared/ui';
 import { technicalConditionsApi } from './api';
+import viewStyles from './TechnicalConditionsView.module.scss';
 import {
   useCancelTechnicalConditions,
   useDeleteTechnicalConditions,
   useRestoreTechnicalConditions,
   useTechnicalConditions,
 } from './queries';
-import { TechnicalConditionsDialog } from './TechnicalConditionsDialog';
 
 type DialogState =
   | { kind: 'none' }
-  | { kind: 'create' }
   | { kind: 'cancel'; tu: TechnicalConditionsDto }
   | { kind: 'delete'; tu: TechnicalConditionsDto };
 
 const titleOf = (tu: TechnicalConditionsDto) =>
   `№ ${tu.tuNumber} від ${formatCalendarDate(tu.preparedDate)}`;
 
-/** One set of technical conditions: its rows, as on the «ТУ» tab. */
+/** One set of technical conditions: its rows, as on the «ТУ» tab; the comment under them. */
 function TechnicalConditionsView({ tu }: { tu: TechnicalConditionsDto }) {
+  return (
+    <div className={viewStyles.view}>
+      <TechnicalConditionsRows tu={tu} />
+      {/* As the application's (2026-12-12). */}
+      {tu.comment && <CommentBlock text={tu.comment} />}
+    </div>
+  );
+}
+
+function TechnicalConditionsRows({ tu }: { tu: TechnicalConditionsDto }) {
   return (
     <DataList labels="fixed">
       <DataRow label="Тип приєднання">{CONNECTION_TYPE_LABELS[tu.connectionType]}</DataRow>
@@ -64,7 +79,13 @@ function TechnicalConditionsView({ tu }: { tu: TechnicalConditionsDto }) {
       <DataRow label="Точка приєднання">
         {tu.connectionPoint && CONNECTION_POINT_LABELS[tu.connectionPoint]}
       </DataRow>
-      <DataRow label="Витрати газу">{tu.gasFlow !== null && formatGasFlow(tu.gasFlow)}</DataRow>
+      <DataRow label="Розробник проєкту">
+        {tu.projectDeveloper && <PartyTag party={tu.projectDeveloper} />}
+      </DataRow>
+      <DataRow label="Облаштування ВОГ">
+        {tu.meterInstaller && <PartyTag party={tu.meterInstaller} />}
+      </DataRow>
+      <DataRow label="Потужність">{tu.gasFlow !== null && formatGasFlow(tu.gasFlow)}</DataRow>
       <DataRow label="Виконавець">
         <span title={tu.engineer.fullName}>{shortName(tu.engineer.fullName)}</span>
       </DataRow>
@@ -120,8 +141,13 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
   const shown = tus.find((tu) => tu.id === shownId) ?? valid ?? tus.at(-1);
   const position = shown ? tus.indexOf(shown) : -1;
   // One valid set per application (the server enforces it): another is added once it is cancelled.
+  // A page like the application's (2026-12-12), as the contract's.
   const addButton = manage && !valid && (
-    <IconButton icon="plus" label="Додати ТУ" onClick={() => setDialog({ kind: 'create' })} />
+    <IconLink
+      icon="plus"
+      label="Додати ТУ"
+      to={`/applications/${app.id}/technical-conditions/new`}
+    />
   );
 
   return (
@@ -210,16 +236,6 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
         </>
       )}
 
-      {dialog.kind === 'create' && (
-        <TechnicalConditionsDialog
-          app={app}
-          onClose={close}
-          onSaved={(saved) => {
-            notifySuccess(`Технічні умови № ${saved.tuNumber} додано`);
-            close();
-          }}
-        />
-      )}
       {dialog.kind === 'delete' && (
         <ConfirmDialog
           open

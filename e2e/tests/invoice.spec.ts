@@ -1,7 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { ADMIN } from '../support/accounts';
-import { apiLogin, createApplication, signIn, uniqueName } from '../support/api';
+import {
+  apiLogin,
+  createApplication,
+  createDesignOrganization,
+  signIn,
+  uniqueName,
+} from '../support/api';
 
 const pdf = (text: string) => Buffer.from(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -31,7 +37,11 @@ test('adds an invoice under the valid project: works by group, their sums and th
   });
   await page.request.post(`/api/v1/applications/${id}/projects`, {
     headers,
-    data: { approvalNumber: '86', approvalDate: today, designOrganization: 'ТОВ «Проєктбуд»' },
+    data: {
+      approvalNumber: '86',
+      approvalDate: today,
+      designOrganizationId: (await createDesignOrganization(page.request, headers)).id,
+    },
   });
   await signIn(page, ADMIN, `/applications/${id}`);
 

@@ -24,7 +24,10 @@ const projectSchema = new Schema(
     },
     approvalDate: { type: Date, required: true },
     // «Проєктна організація» (2026-11-21); projects entered before have none.
+    // The name as chosen: renaming the organization in the register changes no project.
     designOrganization: { type: String, trim: true, maxlength: PROJECT_ORGANIZATION_MAX },
+    // From the register (2026-12-12); projects with the name typed in before it have none.
+    designOrganizationId: { type: Schema.Types.ObjectId, ref: 'DesignOrganization' },
     engineer: { type: Schema.Types.ObjectId, ref: 'Engineer', required: true },
     // As it was when chosen: renaming or deactivating the engineer changes no history.
     engineerName: { type: String, required: true },

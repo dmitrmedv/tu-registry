@@ -42,7 +42,7 @@ export const RESPONSIBLE_PARTY_LABELS: Record<ResponsibleParty, string> = {
 export const RESPONSIBILITY_FIELD_LABELS: Record<ResponsibilityField, string> = {
   projectDeveloper: 'Розробник проєкту',
   connectionContractor: 'Виконавець робіт',
-  meterInstaller: 'Встановлення ВОГ',
+  meterInstaller: 'Облаштування ВОГ',
   equipmentSupplier: 'Поставка обладнання',
 };
 

@@ -30,12 +30,12 @@ describe('technical conditions schemas', () => {
   });
 
   it.each([
-    ['0', 'Витрати газу мають бути більшими за нуль'],
-    ['-1', 'Витрати газу мають бути більшими за нуль'],
+    ['0', 'Потужність має бути більшою за нуль'],
+    ['-1', 'Потужність має бути більшою за нуль'],
     ['0,0001', 'Не більше трьох знаків після коми'],
-    ['100001', 'Витрати газу: не більше 100 000 м³/год'],
-    ['багато', 'Вкажіть витрати газу числом'],
-    ['', 'Вкажіть витрати газу'],
+    ['100001', 'Потужність: не більше 100 000 м³/год'],
+    ['багато', 'Вкажіть потужність числом'],
+    ['', 'Вкажіть потужність'],
   ])('refuses the gas flow %j', (gasFlow, message) => {
     const result = createTechnicalConditionsSchema.safeParse({ ...valid, gasFlow });
     expect(result.error?.issues[0]?.message.replace(/\u00a0/g, ' ')).toBe(message);
@@ -74,7 +74,7 @@ describe('technical conditions schemas', () => {
 
     const refused = createTechnicalConditionsSchema.safeParse(blank);
     expect(refused.error?.issues.map((issue) => [issue.path[0], issue.message])).toEqual([
-      ['gasFlow', 'Вкажіть витрати газу'],
+      ['gasFlow', 'Вкажіть потужність'],
       ['gasPressure', 'Оберіть тиск газу'],
       ['connectionPoint', 'Оберіть точку приєднання'],
     ]);

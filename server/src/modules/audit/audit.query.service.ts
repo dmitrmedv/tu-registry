@@ -94,6 +94,7 @@ export async function listAuditLogs(query: AuditListQueryData): Promise<Paginate
                       : entityType === 'Contract' || entityType === 'Subcontract'
                         ? `${detailString(row.details, 'contractNumber') ?? ''} до заяви ${detailString(row.details, 'regNumber') ?? ''}`
                         : entityType === 'Subcontractor' ||
+                            entityType === 'DesignOrganization' ||
                             entityType === 'Signer' ||
                             entityType === 'Supervisor' ||
                             entityType === 'InstallationOrganization'

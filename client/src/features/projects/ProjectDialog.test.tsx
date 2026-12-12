@@ -1,4 +1,9 @@
-import type { EngineerDto, EstimateDto, ProjectDto } from '@tu-registry/shared';
+import type {
+  DesignOrganizationDto,
+  EngineerDto,
+  EstimateDto,
+  ProjectDto,
+} from '@tu-registry/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import { http as mock, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -17,12 +22,19 @@ const engineers: EngineerDto[] = [
   { id: 'e00000000000000000000002', fullName: 'Ткач Ярослав', department: 'ODESA', isActive: true },
 ];
 
+const ORGANIZATION_ID = 'dd0000000000000000000001';
+const organizations: DesignOrganizationDto[] = [
+  { id: 'dd0000000000000000000002', name: 'ПП «Застара»', licenseValidUntil: '2020-01-31' },
+  { id: ORGANIZATION_ID, name: 'ТОВ «Проєктбуд»', licenseValidUntil: '2099-12-31' },
+];
+
 const project = (overrides: Partial<ProjectDto> = {}): ProjectDto => ({
   id: PROJECT_ID,
   applicationId: APP.id,
   technicalConditionsId: 'tu000000000000000000001',
   approvalNumber: '125/П',
   designOrganization: 'ТОВ «Проєктбуд»',
+  designOrganizationId: 'dd0000000000000000000001',
   approvalDate: '2026-03-25',
   engineer: { id: engineers[0]!.id, fullName: 'Бойко Андрій' },
   scan: null,
@@ -64,6 +76,7 @@ const stubCard = (projects: ProjectDto[], estimates: { rows: EstimateDto[] }) =>
     mock.get(`${BASE}/invoices`, () => HttpResponse.json([])),
     mock.get(`${BASE}/technical-conditions`, () => HttpResponse.json([makeTechnicalConditions()])),
     mock.get('*/api/v1/engineers', () => HttpResponse.json(engineers)),
+    mock.get('*/api/v1/design-organizations', () => HttpResponse.json(organizations)),
   );
 
 describe('project in the application card', () => {
@@ -84,7 +97,18 @@ describe('project in the application card', () => {
     expect(engineer).toHaveValue(engineers[0]!.id);
     expect(within(dialog).queryByLabelText('Дата перевірки кошторису')).toBeNull();
     await user.type(within(dialog).getByLabelText('№ узгодження'), '125/П');
-    await user.type(within(dialog).getByLabelText('Проєктна організація'), 'ТОВ «Проєктбуд»');
+    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    expect(
+      await within(dialog).findByText('Оберіть проєктну організацію', { selector: 'p' }),
+    ).toBeVisible();
+    // An expired license is shown, but cannot be chosen (2026-12-12).
+    const organization = within(dialog).getByLabelText('Проєктна організація');
+    expect(
+      within(organization).getByRole('option', {
+        name: 'ПП «Застара» (ліцензія закінчилась 31.01.2020)',
+      }),
+    ).toBeDisabled();
+    await user.selectOptions(organization, 'ТОВ «Проєктбуд»');
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -92,9 +116,61 @@ describe('project in the application card', () => {
       {
         approvalNumber: '125/П',
         approvalDate: expect.any(String),
-        designOrganization: 'ТОВ «Проєктбуд»',
+        designOrganizationId: ORGANIZATION_ID,
         engineer: engineers[0]!.id,
       },
+    ]);
+  });
+
+  it('keeps the typed-in organization of an older project; the server refuses an expired one', async () => {
+    const sent: unknown[] = [];
+    stubCard([project({ designOrganization: 'ПП «Старий запис»', designOrganizationId: null })], {
+      rows: [],
+    });
+    server.use(
+      mock.patch(`${BASE}/projects/${PROJECT_ID}`, async ({ request }) => {
+        const body = await request.json();
+        sent.push(body);
+        if ((body as { designOrganizationId?: string }).designOrganizationId) {
+          const message = 'Ліцензія проєктної організації закінчилась 11.12.2026';
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'VALIDATION_ERROR',
+                message,
+                details: { formErrors: [], fieldErrors: { designOrganizationId: [message] } },
+              },
+            },
+            { status: 400 },
+          );
+        }
+        return HttpResponse.json(project({ approvalNumber: '126/П', designOrganizationId: null }));
+      }),
+    );
+    const { user } = renderApp(`/applications/${APP.id}?tab=project`);
+
+    const frame = await screen.findByRole('region', { name: /^Проєкт № 125\/П від / });
+    expect(frame).toHaveTextContent('ПП «Старий запис»');
+    await user.click(within(frame).getByRole('button', { name: 'Редагувати' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Проєкт № 125/П' });
+    const organization = await within(dialog).findByLabelText('Проєктна організація');
+    expect(organization).toHaveDisplayValue('ПП «Старий запис» (не з довідника)');
+
+    await user.selectOptions(organization, 'ТОВ «Проєктбуд»');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    expect(
+      await within(dialog).findByText('Ліцензія проєктної організації закінчилась 11.12.2026'),
+    ).toBeVisible();
+
+    await user.selectOptions(organization, 'ПП «Старий запис» (не з довідника)');
+    const number = within(dialog).getByLabelText('№ узгодження');
+    await user.clear(number);
+    await user.type(number, '126/П');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent).toEqual([
+      { version: 1, designOrganizationId: ORGANIZATION_ID },
+      { version: 1, approvalNumber: '126/П' },
     ]);
   });
 

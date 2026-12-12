@@ -5,7 +5,8 @@ import { useFieldIds } from './useFieldIds';
 
 type Props = SelectHTMLAttributes<HTMLSelectElement> & {
   label: string;
-  options: { value: string; label: string }[];
+  /** A `disabled` option is shown but cannot be chosen. */
+  options: { value: string; label: string; disabled?: boolean }[];
   error?: string;
   hint?: string;
   ref?: Ref<HTMLSelectElement>;
@@ -27,7 +28,7 @@ export function SelectField({ label, options, error, hint, id, className, ref, .
         {...rest}
       >
         {options.map((option) => (
-          <option key={option.value} value={option.value}>
+          <option key={option.value} value={option.value} disabled={option.disabled}>
             {option.label}
           </option>
         ))}

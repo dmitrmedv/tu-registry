@@ -1,17 +1,21 @@
 import {
   CONNECTION_POINTS,
-  CONNECTION_TYPES,
+  type ConnectionType,
   connectionDetailsRequired,
   type Department,
   GAS_PRESSURES,
   kyivCalendarDate,
+  RESPONSIBLE_PARTIES,
 } from '@tu-registry/shared';
+import type { CSSProperties } from 'react';
 import { useFormContext } from 'react-hook-form';
+import { applicationFormStyles as styles } from '@/features/applications';
 import { useEngineerOptions } from '@/features/engineers';
 import {
   CONNECTION_POINT_LABELS,
   CONNECTION_TYPE_LABELS,
   GAS_PRESSURE_LABELS,
+  RESPONSIBLE_PARTY_LABELS,
 } from '@/shared/lib/labels';
 import {
   ChoiceField,
@@ -23,11 +27,31 @@ import {
 } from '@/shared/ui';
 import type { FormInput } from './technicalConditionsForm';
 import { useDayOff } from '@/features/calendar';
+import layout from './TechnicalConditionsForm.module.scss';
 
 const options = <Code extends string>(codes: readonly Code[], labels: Record<Code, string>) =>
   codes.map((code) => ({ value: code, label: labels[code] }));
 
-/** Number, date and engineer: the document itself. */
+/** As in the mock-up of 2026-12-12: the common types first, the long one on its own line. */
+const CONNECTION_TYPE_ORDER: readonly ConnectionType[] = [
+  'NON_STANDARD',
+  'STANDARD',
+  'RECONSTRUCTION',
+  'NON_STANDARD_CAPACITY',
+];
+
+/** «Надземний», «Підземний»: the legend says it is the pipeline, as in the mock-up. */
+const SHORT_POINT_LABELS = Object.fromEntries(
+  CONNECTION_POINTS.map((point) => [
+    point,
+    CONNECTION_POINT_LABELS[point].replace(/ газопровід$/, ''),
+  ]),
+) as typeof CONNECTION_POINT_LABELS;
+
+/** Up to three segments in a row; the rest wrap, a lone last one across the whole row. */
+const columns = (count: number) => ({ '--choices': Math.min(count, 3) }) as CSSProperties;
+
+/** Number, date and engineer: the document itself, side by side. */
 export function DocumentFields({
   department,
   engineerId,
@@ -44,15 +68,15 @@ export function DocumentFields({
   } = useFormContext<FormInput>();
   const { query: engineers, options: engineerOptions } = useEngineerOptions(department, engineerId);
   return (
-    <>
+    <div className={layout.documentRow}>
       <TextField
-        label="Реєстраційний номер ТУ"
+        label="Номер ТУ"
         autoComplete="off"
         error={errors.tuNumber?.message}
         {...register('tuNumber')}
       />
       <TextField
-        label="Дата підготовки ТУ"
+        label="Дата ТУ"
         type="date"
         max={kyivCalendarDate()}
         error={errors.preparedDate?.message ?? dayOff(watch('preparedDate'))}
@@ -65,7 +89,7 @@ export function DocumentFields({
         <LoadFailed error={engineers.error} onRetry={() => engineers.refetch()} />
       ) : (
         <SelectField
-          label="Інженер, який розробив ТУ"
+          label="Виконавець"
           options={engineerOptions}
           hint={
             engineerOptions.length === 1
@@ -76,11 +100,11 @@ export function DocumentFields({
           {...register('engineer')}
         />
       )}
-    </>
+    </div>
   );
 }
 
-/** Customer and address as written in the conditions. */
+/** Customer and address as written in the conditions (the application's by default). */
 export function CustomerFields() {
   const {
     register,
@@ -91,15 +115,14 @@ export function CustomerFields() {
       <TextField
         label="Замовник за ТУ"
         autoComplete="off"
-        hint="Із заяви; змініть, якщо в ТУ записано інакше"
         error={errors.customer?.message}
         {...register('customer')}
       />
       <TextAreaField
         label="Адреса за ТУ"
-        rows={2}
+        rows={3}
         autoComplete="off"
-        hint="Із заяви: населений пункт і адреса"
+        className={styles.address}
         error={errors.address?.message}
         {...register('address')}
       />
@@ -107,11 +130,16 @@ export function CustomerFields() {
   );
 }
 
-/** For a reconstruction gas flow, pressure and point may stay empty (2026-11-26). */
-const OPTIONAL_HINT = 'Для реконструкції — необовʼязково';
-const NOT_GIVEN = { value: '', label: 'Не вказано' };
+/**
+ * For a reconstruction capacity, pressure and point may stay empty (2026-11-26): said in the
+ * label, so the card keeps its height (2026-12-12); a second click clears a chosen segment.
+ */
+const OPTIONAL = ' (необовʼязково)';
 
-/** Gas flow, connection type, pressure and connection point. */
+/**
+ * The connection's type, pressure and point, who does what, the capacity: the
+ * middle card, choices as segments like the application's.
+ */
 export function ConnectionFields() {
   const {
     register,
@@ -120,39 +148,75 @@ export function ConnectionFields() {
   } = useFormContext<FormInput>();
   const type = watch('connectionType');
   const optional = !!type && !connectionDetailsRequired(type);
-  // «Не вказано» clears a choice that may stay empty.
-  const choices = <Code extends string>(codes: readonly Code[], labels: Record<Code, string>) =>
-    optional ? [NOT_GIVEN, ...options(codes, labels)] : options(codes, labels);
+  const optionalMark = optional ? OPTIONAL : '';
+  const types = options(CONNECTION_TYPE_ORDER, CONNECTION_TYPE_LABELS);
+  const pressures = options(GAS_PRESSURES, GAS_PRESSURE_LABELS);
+  const points = options(CONNECTION_POINTS, SHORT_POINT_LABELS);
+  const parties = options(RESPONSIBLE_PARTIES, RESPONSIBLE_PARTY_LABELS);
   return (
-    <>
+    <div className={styles.choices}>
+      <div style={columns(types.length)}>
+        <ChoiceField
+          legend="Тип приєднання"
+          options={types}
+          error={errors.connectionType?.message}
+          {...register('connectionType')}
+        />
+      </div>
+      <div style={columns(pressures.length)}>
+        <ChoiceField
+          legend={`Тиск газу${optionalMark}`}
+          options={pressures}
+          error={errors.gasPressure?.message}
+          {...register('gasPressure')}
+        />
+      </div>
+      <div style={columns(points.length)}>
+        <ChoiceField
+          legend={`Точка приєднання${optionalMark}`}
+          options={points}
+          error={errors.connectionPoint?.message}
+          {...register('connectionPoint')}
+        />
+      </div>
+      <ChoiceField
+        legend="Розробник проєкту"
+        options={parties}
+        error={errors.projectDeveloper?.message}
+        {...register('projectDeveloper')}
+      />
+      <ChoiceField
+        legend="Облаштування ВОГ"
+        options={parties}
+        error={errors.meterInstaller?.message}
+        {...register('meterInstaller')}
+      />
       <TextField
-        label="Витрати газу, м³/год"
+        label={`Потужність, м³/год${optionalMark}`}
+        className={layout.capacity}
         inputMode="decimal"
         autoComplete="off"
-        hint={`Наприклад 2,5; до трьох знаків після коми${optional ? `. ${OPTIONAL_HINT}` : ''}`}
+        placeholder="напр. 2,5"
         error={errors.gasFlow?.message}
         {...register('gasFlow')}
       />
-      <ChoiceField
-        legend="Тип приєднання"
-        options={options(CONNECTION_TYPES, CONNECTION_TYPE_LABELS)}
-        error={errors.connectionType?.message}
-        {...register('connectionType')}
-      />
-      <ChoiceField
-        legend="Тиск газу"
-        options={choices(GAS_PRESSURES, GAS_PRESSURE_LABELS)}
-        hint={optional ? OPTIONAL_HINT : undefined}
-        error={errors.gasPressure?.message}
-        {...register('gasPressure')}
-      />
-      <ChoiceField
-        legend="Точка приєднання"
-        options={choices(CONNECTION_POINTS, CONNECTION_POINT_LABELS)}
-        hint={optional ? OPTIONAL_HINT : undefined}
-        error={errors.connectionPoint?.message}
-        {...register('connectionPoint')}
-      />
-    </>
+    </div>
+  );
+}
+
+/** The comment to the conditions (2026-12-12). */
+export function CommentField() {
+  const {
+    register,
+    formState: { errors },
+  } = useFormContext<FormInput>();
+  return (
+    <TextAreaField
+      label="Коментар"
+      rows={3}
+      className={styles.comment}
+      error={errors.comment?.message}
+      {...register('comment')}
+    />
   );
 }

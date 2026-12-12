@@ -143,7 +143,7 @@ describe('ApplicationPage', () => {
     // Who does each part of the connection (2026-12-11), as badges under the registration.
     const parties = within(screen.getByRole('tabpanel', { name: 'Заява' }));
     expect(parties.getByText('Розробник проєкту').nextElementSibling).toHaveTextContent('Замовник');
-    expect(parties.getByText('Встановлення ВОГ').nextElementSibling).toHaveTextContent(
+    expect(parties.getByText('Облаштування ВОГ').nextElementSibling).toHaveTextContent(
       'Оператор ГРМ',
     );
 

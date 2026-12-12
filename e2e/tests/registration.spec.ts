@@ -56,7 +56,7 @@ test('enters a back-dated application under the number typed by hand', async ({ 
   await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Інше' });
   await chooseResponsibleParties(page);
   await page.getByLabel('Уточніть категорію').fill('Котельня');
-  await page.getByRole('button', { name: 'Ручне встановлення дати' }).click();
+  await page.getByRole('switch', { name: 'Ручне встановлення дати' }).check();
   await page.getByLabel('Дата реєстрації').fill('2024-05-10');
   await page.getByLabel('Порядковий номер').fill('14');
 

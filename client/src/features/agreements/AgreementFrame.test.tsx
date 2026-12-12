@@ -1,4 +1,9 @@
-import { type AgreementDto, EMPTY_SIGNER, type InvoiceDto } from '@tu-registry/shared';
+import {
+  type AgreementDto,
+  type BillDto,
+  EMPTY_SIGNER,
+  type InvoiceDto,
+} from '@tu-registry/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import { http as mock, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -38,6 +43,25 @@ const CONTRACT = makeContract({
   contractDate: '2026-03-24',
 });
 
+/** The calculation's bill to the contract: an agreement is drawn up on it (2026-12-12). */
+const BILL: BillDto = {
+  id: 'bbbbbbbbbbbbbbbbbbbbbbbb',
+  applicationId: APP.id,
+  invoiceId: CALCULATION.id,
+  standard: false,
+  agreementNumber: null,
+  payer: null,
+  contractId: CONTRACT.id,
+  contractNumber: CONTRACT.contractNumber,
+  contractDate: CONTRACT.contractDate,
+  lines: [],
+  totals: { net: 0, vat: 0, total: 0 },
+  cancellation: null,
+  createdBy: person,
+  createdAt: '2026-03-25T10:00:00.000Z',
+  version: 1,
+};
+
 const saved: AgreementDto = {
   id: 'dddddddddddddddddddddddd',
   applicationId: APP.id,
@@ -60,7 +84,7 @@ const saved: AgreementDto = {
   version: 1,
 };
 
-const stubCard = (created: unknown[], agreements: AgreementDto[] = []) =>
+const stubCard = (created: unknown[], agreements: AgreementDto[] = [], bills = [BILL]) =>
   server.use(
     signedInAs(owner),
     mock.get(BASE, () => HttpResponse.json(APP)),
@@ -72,7 +96,7 @@ const stubCard = (created: unknown[], agreements: AgreementDto[] = []) =>
     mock.get(`${BASE}/projects`, () => HttpResponse.json([])),
     mock.get(`${BASE}/estimates`, () => HttpResponse.json([])),
     mock.get(`${BASE}/invoices`, () => HttpResponse.json([CALCULATION])),
-    mock.get(`${BASE}/bills`, () => HttpResponse.json([])),
+    mock.get(`${BASE}/bills`, () => HttpResponse.json(bills)),
     mock.get(`${BASE}/agreements`, () => HttpResponse.json(agreements)),
     mock.post(`${BASE}/agreements`, async ({ request }) => {
       created.push(await request.json());
@@ -267,5 +291,30 @@ describe('additional agreement in the contract tab (2026-11-27)', () => {
     await chooseKind(user, /^Звичайна/);
     const dialog = await screen.findByRole('dialog', { name: 'Нова додаткова угода' });
     expect(within(dialog).getByLabelText('№ додаткової угоди')).toHaveValue('4');
+  });
+
+  it('waits for the calculation’s bill: the agreement is drawn up on it (2026-12-12)', async () => {
+    stubCard(
+      [],
+      [],
+      [{ ...BILL, cancellation: { reason: 'Помилка', at: BILL.createdAt, by: person } }],
+    );
+    renderApp(`/applications/${APP.id}?tab=contract`);
+    expect(await screen.findByRole('button', { name: 'Додати додаткову угоду' })).toBeDisabled();
+    expect(
+      screen.getByText('Спершу додайте рахунок: додаткова угода складається на його основі.'),
+    ).toBeVisible();
+  });
+
+  it('a further one waits for a bill too: the add icon is off without one', async () => {
+    stubCard([], [saved], []);
+    renderApp(`/applications/${APP.id}?tab=contract`);
+    const frame = await screen.findByRole('region', { name: 'Додаткова угода № 1' });
+    const add = within(frame).getByRole('button', { name: 'Додати додаткову угоду' });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute(
+      'title',
+      'Спершу додайте рахунок: додаткова угода складається на його основі',
+    );
   });
 });

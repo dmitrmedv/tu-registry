@@ -32,6 +32,7 @@ export function AppLayout() {
           { label: 'Управління', to: '/departments' },
           { label: 'Інженери', to: '/engineers' },
           { label: 'Субпідрядники', to: '/subcontractors' },
+          { label: 'Проєктні організації', to: '/design-organizations' },
           { label: 'Відповідальні за монтаж', to: '/supervisors' },
           { label: 'Підписанти', to: '/signers' },
           { label: 'Календар', to: '/calendar' },

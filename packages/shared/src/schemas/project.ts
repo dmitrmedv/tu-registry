@@ -9,7 +9,7 @@ import type { PreviousScanDto } from './response';
  * (`estimate.ts`): recalculated without the project being approved again.
  */
 export const PROJECT_APPROVAL_NUMBER_MAX = 50;
-/** «Проєктна організація» (2026-11-21): who made the project, required. */
+/** «Проєктна організація» (2026-11-21): who made the project, required; its name's length. */
 export const PROJECT_ORGANIZATION_MAX = 300;
 
 const approvalNumberField = z
@@ -21,14 +21,10 @@ const approvalNumberField = z
     `№ узгодження: не більше ${PROJECT_APPROVAL_NUMBER_MAX} символів`,
   );
 const dateField = z.iso.date('Вкажіть коректну дату');
+/** From the register of design organizations (2026-12-12): one with a valid license. */
 const organizationField = z
-  .string('Вкажіть проєктну організацію')
-  .trim()
-  .min(1, 'Вкажіть проєктну організацію')
-  .max(
-    PROJECT_ORGANIZATION_MAX,
-    `Проєктна організація: не більше ${PROJECT_ORGANIZATION_MAX} символів`,
-  );
+  .string('Оберіть проєктну організацію')
+  .regex(/^[a-f\d]{24}$/i, 'Оберіть проєктну організацію');
 const engineerField = z.string('Оберіть виконавця').regex(/^[a-f\d]{24}$/i, 'Оберіть виконавця');
 const versionField = z.number('Відсутня версія документа').int().min(1);
 
@@ -37,7 +33,7 @@ export const createProjectSchema = z
   .object({
     approvalNumber: approvalNumberField,
     approvalDate: dateField,
-    designOrganization: organizationField,
+    designOrganizationId: organizationField,
     engineer: engineerField.optional(),
   })
   .strict();
@@ -47,7 +43,7 @@ export const updateProjectSchema = z
     version: versionField,
     approvalNumber: approvalNumberField.optional(),
     approvalDate: dateField.optional(),
-    designOrganization: organizationField.optional(),
+    designOrganizationId: organizationField.optional(),
     engineer: engineerField.optional(),
   })
   .strict()
@@ -70,8 +66,13 @@ export type ProjectDto = {
   technicalConditionsId: string;
   approvalNumber: string;
   approvalDate: string;
-  /** Empty for projects entered before the field (2026-11-21). */
+  /**
+   * The name as chosen; empty for projects entered before the field (2026-11-21). Renaming the
+   * organization in the register changes no project.
+   */
   designOrganization: string;
+  /** From the register (2026-12-12); null for a project with the name typed in before it. */
+  designOrganizationId: string | null;
   engineer: Person;
   scan: ScanDto | null;
   previousScans: PreviousScanDto[];

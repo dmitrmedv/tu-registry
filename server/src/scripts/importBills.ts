@@ -3,7 +3,8 @@
  * sheet «Лист1» of the register: the contract, the additional agreement, the project's approval
  * number and date, the bill date and its two sums (construction and the tie-in). For each:
  *
- *   - the project, made by «Одеське УЕГГ» (agreed with the user);
+ *   - the project, made by «Одеське УЕГГ» (agreed with the user), from the register of design
+ *     organizations (2026-12-12);
  *   - the calculation (the additional agreement), dated as the bill: the construction and, when
  *     not zero, the tie-in;
  *   - the bill for that agreement and the contract: each line dated, paid in full (the sums of
@@ -35,6 +36,7 @@ import type { RequestContext } from '../modules/audit/audit.service';
 import { Bill } from '../modules/bills/bill.model';
 import { createBill } from '../modules/bills/bill.service';
 import { Contract } from '../modules/contracts/contract.model';
+import { DesignOrganization } from '../modules/designOrganizations/designOrganization.model';
 import { assertWorkingDate } from '../modules/documents/document.rules';
 import { Invoice } from '../modules/invoices/invoice.model';
 import { createInvoice } from '../modules/invoices/invoice.service';
@@ -97,7 +99,7 @@ type Plan = {
   notes: string[];
   applicationId?: string;
   contractId?: string;
-  project?: { approvalNumber: string; approvalDate: string; designOrganization: string };
+  project?: { approvalNumber: string; approvalDate: string; designOrganizationId: string };
   invoice?: {
     agreementNumber: number;
     invoiceDate: string;
@@ -168,10 +170,17 @@ async function planRow(
   plan.regNumber = `${app.regSeq}т/${String(app.regYear).slice(2)}`;
   const regDate = app.regDate.toISOString().slice(0, 10);
 
+  const organization = await DesignOrganization.findOne({ name: DESIGN_ORGANIZATION })
+    .collation({ locale: 'uk', strength: 2 })
+    .select('_id')
+    .lean();
+  if (!organization) {
+    plan.problems.push(`проєктної організації «${DESIGN_ORGANIZATION}» немає в довіднику`);
+  }
   plan.project = {
     approvalNumber: text(cell(BILLS.approvalNumber)),
     approvalDate: date(cell(BILLS.approvalDate)),
-    designOrganization: DESIGN_ORGANIZATION,
+    designOrganizationId: organization ? String(organization._id) : '',
   };
   const project = createProjectSchema.safeParse(plan.project);
   if (!project.success) plan.problems.push(...messages(project.error).map((m) => `проєкт — ${m}`));

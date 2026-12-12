@@ -6,7 +6,6 @@ import { ProjectDialog } from '@/features/projects';
 import { ResponseDialog } from '@/features/responses';
 import { InstallationDialog, installationName } from '@/features/installations';
 import { SubcontractDialog } from '@/features/subcontracts';
-import { TechnicalConditionsDialog } from '@/features/technicalConditions';
 import { TieInDialog, tieInName } from '@/features/tieIns';
 
 export type AddDialogProps = {
@@ -23,16 +22,6 @@ export function AddResponseDialog({ app, onClose, onAdded }: AddDialogProps) {
       app={app}
       onClose={onClose}
       onSaved={(saved) => onAdded(`Відповідь № ${saved.outgoingNumber} додано`)}
-    />
-  );
-}
-
-export function AddTechnicalConditionsDialog({ app, onClose, onAdded }: AddDialogProps) {
-  return (
-    <TechnicalConditionsDialog
-      app={app}
-      onClose={onClose}
-      onSaved={(saved) => onAdded(`Технічні умови № ${saved.tuNumber} додано`)}
     />
   );
 }

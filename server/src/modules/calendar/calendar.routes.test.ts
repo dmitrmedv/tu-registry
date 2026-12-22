@@ -141,6 +141,7 @@ describe('working-day calendar API', () => {
       dueDate: '2026-11-09',
       overdueBy: 0,
       done: false,
+      paused: false,
     });
 
     await add({ date: '2026-11-04', kind: 'NON_WORKING', description: 'Вихідний' });
@@ -153,6 +154,7 @@ describe('working-day calendar API', () => {
       used: 5,
       overdueBy: 0,
       done: true,
+      paused: false,
     });
   });
 });

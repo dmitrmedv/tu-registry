@@ -27,6 +27,9 @@ type Props = {
    * zone has no «Скан не додано.» line, and removing is a button with words, «Видалити скан».
    */
   wordy?: boolean;
+  /** The TU's Word document (2026-12-19): no «Замінити» (remove, then add), removing — a 🗑. */
+  noReplace?: boolean;
+  trashIcon?: boolean;
 };
 
 /**
@@ -46,7 +49,11 @@ export function ScanDropzone({
   fileType = 'pdf',
   children,
   wordy = false,
+  noReplace = false,
+  trashIcon = false,
 }: Props) {
+  // Removing with words in the application forms; a trash icon elsewhere or when asked.
+  const removeWords = wordy && !trashIcon;
   const texts = FILE_TYPES[fileType];
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -79,7 +86,7 @@ export function ScanDropzone({
           {texts.added}
         </p>
         <div className={styles.actions}>
-          {file && wordy ? (
+          {file && removeWords ? (
             <Button
               data-action="remove"
               variant="danger"
@@ -90,8 +97,9 @@ export function ScanDropzone({
             </Button>
           ) : file ? (
             <IconButton
-              icon="close"
-              label="Прибрати файл"
+              icon={trashIcon ? 'trash' : 'close'}
+              label={trashIcon ? texts.remove : 'Прибрати файл'}
+              tone={trashIcon ? 'danger' : undefined}
               disabled={disabled}
               onClick={() => onChange(null)}
             />
@@ -99,13 +107,15 @@ export function ScanDropzone({
             current && (
               <>
                 <IconButton icon={texts.viewIcon} label={texts.view} onClick={current.onView} />
-                <IconButton
-                  icon="upload"
-                  label={texts.replace}
-                  disabled={disabled}
-                  onClick={pick}
-                />
-                {wordy ? (
+                {!noReplace && (
+                  <IconButton
+                    icon="upload"
+                    label={texts.replace}
+                    disabled={disabled}
+                    onClick={pick}
+                  />
+                )}
+                {removeWords ? (
                   <Button
                     data-action="remove"
                     variant="danger"

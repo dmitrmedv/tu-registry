@@ -74,6 +74,16 @@ export function AgreementDialog(props: Props) {
     : tripartite
       ? 'Нова тристороння додаткова угода'
       : 'Нова додаткова угода';
+  // An ordinary agreement needs a billed calculation without a valid one (2026-12-13): once
+  // the queue's estimate has gone through the whole chain, only a tripartite one is left.
+  const regularTaken = new Set(
+    props.agreements
+      .filter((row) => !row.cancellation && row.kind === 'REGULAR')
+      .map((row) => row.invoiceId),
+  );
+  const noRegular = [...props.billed].every((id) => regularTaken.has(id))
+    ? 'До кожного розрахунку з рахунком уже є звичайна додаткова угода: нова — до нового розрахунку'
+    : null;
   if (!kind) {
     return (
       <Dialog open title={title} onClose={props.onClose}>
@@ -83,10 +93,11 @@ export function AgreementDialog(props: Props) {
               key={option}
               type="button"
               className={styles.kind}
+              disabled={option === 'REGULAR' && !!noRegular}
               onClick={() => setChosen(option)}
             >
               <strong>{AGREEMENT_KIND_LABELS[option]}</strong>
-              <span>{KIND_HINTS[option]}</span>
+              <span>{(option === 'REGULAR' && noRegular) || KIND_HINTS[option]}</span>
             </button>
           ))}
         </div>
@@ -153,6 +164,12 @@ function AgreementForm({
     ),
   });
   const options = validInvoices(invoices, agreement?.invoiceId);
+  // One valid agreement of a kind per calculation (2026-12-13): the others' are shown, not offered.
+  const taken = new Set(
+    agreements
+      .filter((row) => !row.cancellation && row.kind === kind && row.id !== agreement?.id)
+      .map((row) => row.invoiceId),
+  );
   const typedDate = watch('agreementDate');
   // A later queue (№ 2 and on): its cost and the whole construction's so far (2026-11-29).
   const typedNumber = Number(String(watch('agreementNumber') ?? '').trim());
@@ -222,7 +239,10 @@ function AgreementForm({
             label="Розрахунок"
             options={options.map((invoice) => ({
               value: invoice.id,
-              label: invoiceLabel(invoice),
+              label: taken.has(invoice.id)
+                ? `${invoiceLabel(invoice)} (${kind === 'TRIPARTITE' ? 'є тристороння угода' : 'є додаткова угода'})`
+                : invoiceLabel(invoice),
+              disabled: taken.has(invoice.id),
             }))}
             error={errors.invoiceId?.message}
             {...register('invoiceId', { onChange: chooseInvoice })}

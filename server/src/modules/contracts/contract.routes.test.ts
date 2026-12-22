@@ -14,6 +14,8 @@ import { ApplicationChange } from '../applications/applicationChange.model';
 import { AuditLog } from '../audit/auditLog.model';
 import { Engineer } from '../engineers/engineer.model';
 import { scanPath } from '../scans/scan.storage';
+import { Signer } from '../signers/signer.model';
+import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
 import { Contract } from './contract.model';
 
 const app = createApp();
@@ -34,7 +36,12 @@ describe('contracts', () => {
 
   const addTu = (connectionType = 'NON_STANDARD', id = applicationId) =>
     request(app).post(`${APPLICATIONS}/${id}/technical-conditions`).set(owner.auth).send({
-      tuNumber: '0032/ТУ',
+      tuNumber: '32',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: '2026-11-16',
       engineer: engineerId,
       gasFlow: '2,5',
@@ -71,12 +78,23 @@ describe('contracts', () => {
   const url = (path = '', id = applicationId) => `${APPLICATIONS}/${id}/contracts${path}`;
   const draft = (who = owner, query: Record<string, string> = {}) =>
     request(app).get(url('/draft')).query(query).set(who.auth);
+  // A non-standard connection's contract has fields of its own (2026-12-16).
+  const terms = {
+    customerPerson: 'Франка Івана Яковича',
+    customerBasis: 'права власності',
+    capacityLocation: 'діючому сталевому розподільчому газопроводі низького тиску',
+    connectionLocation: 'діючому газопроводі-вводі (підйом із землі)',
+    meteringLocation: 'встановити на межі балансової належності',
+    projectDeveloper: 'CUSTOMER',
+    meterInstaller: 'GRM_OPERATOR',
+  };
   const contract = {
     contractNumber: '1',
     contractDate: '2026-11-16',
     department: 'ODESA',
     customer: 'Франко Іван Якович',
     address: 'м. Одеса, вул. Лесі Українки, 34',
+    ...terms,
   };
   const create = (body: Record<string, unknown> = {}, who = owner, id = applicationId) =>
     request(app)
@@ -98,6 +116,9 @@ describe('contracts', () => {
       department: 'ODESA',
       customer: 'Франко Іван Якович',
       address: 'м. Одеса, вул. Лесі Українки, 34',
+      // Who does what: the TU's; these TU have none, so the application's.
+      projectDeveloper: 'CUSTOMER',
+      meterInstaller: 'GRM_OPERATOR',
     });
   });
 
@@ -193,6 +214,122 @@ describe('contracts', () => {
     const entry = await AuditLog.findOne({ action: 'CONTRACT_UPDATED' }).lean();
     expect(entry!.details).toMatchObject({
       changes: [{ field: 'signedDate', from: null, to: '2026-11-19' }, { field: 'representative' }],
+    });
+  });
+
+  describe('a non-standard connection’s contract (2026-12-16)', () => {
+    const ladyha = {
+      person: 'технічного директора Ладиги Максима Валентиновича',
+      basis: 'довіреності № 188 від «25» грудня 2025 року',
+      position: 'Технічний директор',
+      name: 'М.В. Ладига',
+      city: 'м. Одеса',
+    };
+    const addSigner = (department: string, fields: Partial<typeof ladyha>) =>
+      Signer.create({
+        department,
+        ...fields,
+        documents: ['AGREEMENT'],
+        defaultFor: ['AGREEMENT'],
+      });
+
+    it('takes who does what from the TU', async () => {
+      await addTu('NON_STANDARD_CAPACITY');
+      await TechnicalConditions.updateOne(
+        {},
+        { projectDeveloper: 'GRM_OPERATOR', meterInstaller: 'CUSTOMER' },
+      );
+
+      expect((await draft()).body).toMatchObject({
+        connectionType: 'NON_STANDARD_CAPACITY',
+        projectDeveloper: 'GRM_OPERATOR',
+        meterInstaller: 'CUSTOMER',
+      });
+    });
+
+    it('requires its own fields', async () => {
+      await addTu();
+
+      const res = await create({
+        customerPerson: '',
+        capacityLocation: ' ',
+        projectDeveloper: null,
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.details.fieldErrors).toEqual({
+        customerPerson: ['Вкажіть, в особі кого діє замовник'],
+        capacityLocation: ['Вкажіть місце забезпечення потужності'],
+        projectDeveloper: ['Оберіть розробника проєкту'],
+      });
+      expect((await create({ meterInstaller: 'NOBODY' })).status).toBe(400);
+      expect(
+        (await create({ meteringLocation: 'а'.repeat(1001) })).body.error.details.fieldErrors,
+      ).toEqual({ meteringLocation: ['прогнозована точка вимірювання: не більше 1000 символів'] });
+      expect(await Contract.countDocuments()).toBe(0);
+    });
+
+    it('keeps its fields and a copy of the department’s signer', async () => {
+      await addTu();
+      await addSigner('ODESA', ladyha);
+      await addSigner('RENI', { person: 'директора Іншого І.І.', name: 'І.І. Інший' });
+
+      const res = await create({ connectionLocation: 'вводі,\nпідйом із землі' });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        ...terms,
+        connectionLocation: 'вводі, підйом із землі',
+        technicalConditionsId: String((await TechnicalConditions.findOne().lean())!._id),
+        signer: ladyha,
+      });
+
+      // A change of the register does not rewrite the saved contract.
+      await Signer.updateOne({ department: 'ODESA' }, { name: 'Х.Х. Новий' });
+      const edited = await request(app)
+        .patch(url(`/${res.body.id}`))
+        .set(owner.auth)
+        .send({
+          ...contract,
+          version: 1,
+          connectionLocation: 'вводі, підйом із землі',
+          customerBasis: 'довіреності № 5',
+        });
+      expect(edited.body).toMatchObject({ customerBasis: 'довіреності № 5', signer: ladyha });
+      const change = await ApplicationChange.findOne({ action: 'UPDATED' }).lean();
+      expect(change!.changes).toEqual([
+        expect.objectContaining({
+          field: 'customerBasis',
+          oldValue: 'права власності',
+          newValue: 'довіреності № 5',
+        }),
+      ]);
+      // The customer's data stay out of the audit.
+      const entry = await AuditLog.findOne({ action: 'CONTRACT_UPDATED' }).lean();
+      expect(entry!.details).toMatchObject({ changes: [{ field: 'customerBasis' }] });
+
+      // Another department: its own signer.
+      const moved = await request(app)
+        .patch(url(`/${res.body.id}`))
+        .set(admin.auth)
+        .send({ ...contract, version: 2, department: 'RENI' });
+      expect(moved.body.signer).toMatchObject({ name: 'І.І. Інший' });
+    });
+
+    it('is not asked of the other types, which keep none of it', async () => {
+      await addTu('RECONSTRUCTION');
+      await addSigner('ODESA', ladyha);
+
+      const res = await create({ contractNumber: '1-Р', customerPerson: null });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        customerPerson: null,
+        capacityLocation: null,
+        projectDeveloper: null,
+        signer: null,
+      });
+      expect((await draft()).body).toMatchObject({ projectDeveloper: null, meterInstaller: null });
     });
   });
 

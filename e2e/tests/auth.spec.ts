@@ -41,5 +41,6 @@ test('an administrator creates a user, who must replace the temporary password',
   await page.getByRole('button', { name: 'Змінити пароль' }).click();
 
   await expect(page.getByRole('heading', { name: 'Реєстр заяв' })).toBeVisible();
-  await expect(page.getByRole('banner').getByText('Олена Коваль')).toBeVisible();
+  // Shown as the surname and initials (2026-12-19): the first word is taken for the surname.
+  await expect(page.getByRole('banner').getByText('Олена К.')).toBeVisible();
 });

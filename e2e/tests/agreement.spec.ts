@@ -4,6 +4,7 @@ import {
   apiLogin,
   createApplication,
   createDesignOrganization,
+  NON_STANDARD_CONTRACT_TERMS,
   signIn,
   uniqueName,
 } from '../support/api';
@@ -24,7 +25,12 @@ test('adds an additional agreement to the contract from the calculation; a Word 
   await page.request.post(`${base}/technical-conditions`, {
     headers,
     data: {
-      tuNumber: '0100/ТУ',
+      tuNumber: '100',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: today,
       engineer: engineer.id,
       gasFlow: 3,
@@ -45,6 +51,7 @@ test('adds an additional agreement to the contract from the calculation; a Word 
       department: 'ODESA',
       customer: 'Франко Іван Якович',
       address: 'м. Одеса, вул. Лесі Українки, 34',
+      ...NON_STANDARD_CONTRACT_TERMS,
     },
   });
   expect(contract.ok()).toBe(true);
@@ -115,4 +122,13 @@ test('adds an additional agreement to the contract from the calculation; a Word 
   expect((await download).suggestedFilename()).toBe(
     `Додаткова угода № 1 до договору № ${draft.contractNumber}.docx`,
   );
+
+  // The queue's estimate has gone through the whole chain: no ordinary one without a new
+  // calculation, a tripartite one still (2026-12-13).
+  await frame.getByRole('button', { name: 'Додати додаткову угоду' }).click();
+  const kinds = page
+    .getByRole('dialog', { name: 'Нова додаткова угода' })
+    .getByRole('group', { name: 'Вид додаткової угоди' });
+  await expect(kinds.getByRole('button', { name: /^Звичайна/ })).toBeDisabled();
+  await expect(kinds.getByRole('button', { name: /^Тристороння/ })).toBeEnabled();
 });

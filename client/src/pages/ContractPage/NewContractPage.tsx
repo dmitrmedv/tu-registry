@@ -1,4 +1,4 @@
-import { CONTRACT_TITLES, type ContractFileKind } from '@tu-registry/shared';
+import { CONTRACT_TITLES, type ContractFileKind, isNonStandardContract } from '@tu-registry/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
@@ -10,11 +10,13 @@ import {
   contractsKeys,
   formDefaults,
   showServerError,
+  useContractDocument,
   useContractDraft,
   useCreateContract,
   useUploadContractFile,
 } from '@/features/contracts';
 import { useDepartments } from '@/features/departments';
+import { useTechnicalConditions } from '@/features/technicalConditions';
 import { toApiError } from '@/shared/api/apiError';
 import { notifyError, notifySuccess } from '@/shared/lib/notify';
 import { LinkButton, LoadFailed, Spinner } from '@/shared/ui';
@@ -40,6 +42,9 @@ export function NewContractPage() {
   const departments = useDepartments();
   const create = useCreateContract(id);
   const upload = useUploadContractFile(id);
+  // A non-standard contract's Word document: the TU's number, date and capacity (2026-12-16).
+  const tus = useTechnicalConditions(id);
+  const makeDocument = useContractDocument(application.data, tus.data);
   const [files, setFiles] = useState<Record<ContractFileKind, File | null>>({
     document: null,
     scan: null,
@@ -48,7 +53,7 @@ export function NewContractPage() {
 
   // The department select shows only once its options are there (an uncontrolled select would
   // otherwise settle on whichever option comes first).
-  if (application.isPending || draft.isPending || departments.isPending) {
+  if (application.isPending || draft.isPending || departments.isPending || tus.isPending) {
     return <Spinner label="Завантаження договору…" />;
   }
   const app = application.data;
@@ -92,12 +97,16 @@ export function NewContractPage() {
     />
   );
 
+  const nonStandard = isNonStandardContract(draft.data.connectionType);
+
   return (
     <section className={pageStyles.centered}>
       <h1>{CONTRACT_TITLES[draft.data.connectionType]}</h1>
       <ContractForm
+        connectionType={draft.data.connectionType}
         defaultValues={formDefaults(draft.data)}
-        documentZone={zone('document', 'Документ договору (DOCX)')}
+        // A non-standard contract's document is made from the template on saving.
+        documentZone={nonStandard ? undefined : zone('document', 'Документ договору (DOCX)')}
         scanZone={zone('scan', 'Скан укладеного договору')}
         submitLabel="Додати договір"
         cancelTo={`/applications/${id}`}
@@ -125,8 +134,9 @@ export function NewContractPage() {
             return showServerError(e, setError);
           }
           notifySuccess(`Договір № ${contract.contractNumber} додано`);
+          await makeDocument(contract);
           for (const kind of ['document', 'scan'] as const) {
-            const file = files[kind];
+            const file = nonStandard && kind === 'document' ? null : files[kind];
             if (!file) continue;
             try {
               await upload.mutateAsync({ id: contract.id, kind, file });

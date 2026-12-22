@@ -55,42 +55,12 @@
   display: contents;
 }
 
-.moreToggle {
-  flex: 0 0 auto;
-}
-
-.moreFilters {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-3) var(--space-4);
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-
-  // The class sets display, so the hidden attribute needs saying again.
-  &[hidden] {
-    display: none;
-  }
-
-  @include up(sm) {
-    // Wide enough for three choice buttons in a row («Усі · Активні · Анульовані»).
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  }
-}
-
-// Quick views, chips of what is set behind «Ще фільтри», and «Скинути все».
+// Chips of what is set in the columns' headers, and «Скинути все».
 .filterSummary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
-}
-
-.quickViews {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
 }
 
 .chips {
@@ -100,6 +70,12 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+// In «Фільтри (N)»: one under another.
+.columnsPanel .chips {
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .chip {
@@ -183,6 +159,103 @@
 .sortIcon {
   flex-shrink: 0;
   font-size: 0.7em;
+}
+
+// The name may wrap between words; a word longer than the column breaks rather than running
+// under the funnel.
+.sortLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// A header with a filter (2026-12-13): the sort button, then the filter's.
+.headerCell {
+  // Two columns: the name takes what is left, the funnel keeps its own; never on top of each
+  // other, always a gap between, the funnel on the header's middle line (2026-12-13).
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+
+  // Under .headerCell to outweigh the icon button's own size: small next to the column's name.
+  .filterButton {
+    width: 26px;
+    height: 26px;
+    margin: -4px 0;
+    font-size: 1rem;
+    border-color: transparent;
+    background: none;
+  }
+
+  // Set: the funnel is filled with the accent colour, no frame (2026-12-13).
+  .filterActive {
+    color: var(--color-primary);
+
+    svg {
+      fill: currentColor;
+    }
+  }
+}
+
+// In <body>'s top layer (see ColumnFilter): the popover's own centring is undone.
+.filterPanel {
+  position: fixed;
+  // Without the popover API (older browsers): over the sticky bar and the table's header.
+  z-index: 30;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: min(420px, calc(100dvh - 16px));
+  overflow-y: auto;
+  padding: var(--space-3);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  font-weight: normal;
+  text-align: left;
+}
+
+.filterChoices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.filterChoice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--color-surface-hover);
+  }
+}
+
+.filterRange {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.filterRangeFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.filterActions {
+  display: flex;
+  gap: var(--space-2);
 }
 
 .summary .pageSize {
@@ -304,4 +377,10 @@
   font-size: var(--text-sm);
   font-weight: 400;
   white-space: normal;
+}
+
+// A ВТВ engineer's registry is titled «Мої заяви» (2026-12-19); the buttons stay on the right.
+// Doubled: stronger than the page header's `h1 { margin: 0 }`.
+.ownTitle.ownTitle {
+  margin-right: auto;
 }

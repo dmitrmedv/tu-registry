@@ -19,6 +19,8 @@ export type DocumentRecord = {
   scan?: ScanRecord | null;
   previousScans: ScanRecord[];
   cancellation?: { reason: string; at: Date; by: Types.ObjectId } | null;
+  /** Dated after its term: why (2026-12-19). */
+  overdueReason?: string | null;
   createdBy: Types.ObjectId;
   createdAt: Date;
   version: number;
@@ -68,6 +70,7 @@ export async function documentDtoParts(rows: DocumentRecord[]) {
           by: person(row.cancellation.by),
         }
       : null,
+    overdueReason: row.overdueReason ?? null,
     createdBy: person(row.createdBy),
     createdAt: row.createdAt.toISOString(),
     version: row.version,

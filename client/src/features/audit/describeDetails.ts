@@ -30,6 +30,15 @@ const ENGINEER_FIELD_LABELS: Record<string, string> = { fullName: 'ПІБ' };
 
 const DEPARTMENT_FIELD_LABELS: Record<string, string> = { name: 'назва', code: 'код' };
 
+const SUPPLIER_FIELD_LABELS: Record<string, string> = {
+  name: 'назва',
+  iban: 'IBAN',
+  bank: 'банк',
+  edrpou: 'код ЄДРПОУ',
+  taxNumber: 'ІПН',
+  address: 'адреса',
+};
+
 const text = (value: unknown) => (value === null || value === undefined ? '' : String(value));
 
 /** A short, human-readable summary of an entry's details for the journal table. */
@@ -77,6 +86,32 @@ export function describeDetails(entry: AuditLogDto): string {
             : `${ENGINEER_FIELD_LABELS[c.field] ?? c.field}: ${text(c.from)} → ${text(c.to)}`,
         )
         .join(', ');
+    }
+    case 'PRICE_PROTOCOL_CREATED':
+      return `${text(d.name)}, послуг: ${text(d.items)}`;
+    case 'PRICE_PROTOCOL_UPDATED': {
+      // The number, the date, and a service each: «1.2 … — 2 732,64 грн» (2026-12-21).
+      const changes = Array.isArray(d.changes)
+        ? (d.changes as { field: string; from: unknown; to: unknown }[])
+        : [];
+      return [
+        text(d.name),
+        ...changes.map((c) =>
+          c.field === 'number'
+            ? `номер: ${text(c.from)} → ${text(c.to)}`
+            : c.field === 'approvedDate'
+              ? `дата затвердження: ${text(c.from)} → ${text(c.to)}`
+              : c.from === null
+                ? `додано ${text(c.to)}`
+                : c.to === null
+                  ? `прибрано ${text(c.from)}`
+                  : `${text(c.from)} → ${text(c.to)}`,
+        ),
+      ].join('; ');
+    }
+    case 'SUPPLIER_UPDATED': {
+      const changes = Array.isArray(d.changes) ? (d.changes as { field: string }[]) : [];
+      return changes.map((c) => SUPPLIER_FIELD_LABELS[c.field] ?? c.field).join(', ');
     }
     case 'CALENDAR_DAY_CREATED':
     case 'CALENDAR_DAY_DELETED':
@@ -126,6 +161,8 @@ export function describeDetails(entry: AuditLogDto): string {
       ]
         .filter(Boolean)
         .join(', ');
+    case 'TU_PAYMENT_FORMED':
+      return d.invoiceNumber ? `№ ${text(d.invoiceNumber)}` : '';
     case 'TU_PAYMENT_UPDATED': {
       const changes = Array.isArray(d.changes)
         ? (d.changes as { field: string; from: unknown; to: unknown }[])

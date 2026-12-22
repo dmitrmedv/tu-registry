@@ -38,3 +38,38 @@
   flex-direction: column;
   gap: var(--space-4);
 }
+
+// A non-standard connection's contract (Figma 2026-12-16, 225:284): two cards side by side.
+.cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+  align-items: stretch;
+
+  @include up(lg) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.card {
+  gap: var(--space-2);
+}
+
+// «№ договору» narrower than its date, as in the mock-up.
+.numberRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--space-2);
+}
+
+// «Замовник» | «Оператор ГРМ»: two equal buttons across the card.
+.parties > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+
+  label > span {
+    justify-content: center;
+    width: 100%;
+  }
+}

@@ -15,6 +15,7 @@ const subcontract: SubcontractDto = {
   applicationId: 'app00000000000000000001',
   technicalConditionsId: 'tu000000000000000000001',
   connectionType: 'NON_STANDARD',
+  invoiceId: null,
   contractNumber: '3526',
   contractDate: '2026-02-19',
   amount: 30673.42,

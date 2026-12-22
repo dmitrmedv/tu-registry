@@ -8,10 +8,15 @@ import type { SubcontractorDetails } from './subcontractor';
 
 /**
  * «Договір субпідряду» (agreed 2026-12-01): the contract with a subcontractor for the
- * construction works, one valid per application, made after the valid technical conditions and
+ * construction works, made after the valid technical conditions and
  * a contract with the customer. Its number is the department's own sequence (from 1, never
  * reset by the year); a number typed by hand counts too: after 3526 comes 3527. The term of the
  * works is the contract's date + the days for them, in calendar days.
+ *
+ * Queues of construction (2026-12-13): a subcontract is made to an additional agreement — to the
+ * calculation it was made from (`invoiceId`), one valid per calculation; its sum by default is
+ * the calculation's queue estimate's «сума по кошторису (субпідряд)». A standard connection has
+ * no agreements: one valid per application, the sum typed.
  */
 export const SUBCONTRACT_NUMBER_MAX = 20;
 export const SUBCONTRACT_DAYS_MAX = 3650;
@@ -55,6 +60,16 @@ const fields = {
   workDays: workDaysField,
   subcontractorId: objectId('Оберіть субпідрядника'),
   /**
+   * The calculation whose additional agreement it is made to (2026-12-13); required except for a
+   * standard connection (the server checks).
+   */
+  invoiceId: z
+    .preprocess(
+      (value) => (value === '' || value === undefined ? null : value),
+      objectId('Оберіть додаткову угоду').nullable(),
+    )
+    .default(null),
+  /**
    * The general contractor's signer from the department's register (2026-12-02); absent: the
    * department's default one for subcontracts (a new subcontract) or the one it has (a change).
    */
@@ -87,6 +102,9 @@ export type SubcontractDto = {
   technicalConditionsId: string;
   /** From the valid TU when made: the Word document's subtitle. */
   connectionType: ConnectionType;
+  /** The calculation whose additional agreement it is made to; none for a standard connection's
+   * and in the subcontracts before 2026-12-13. */
+  invoiceId: string | null;
   contractNumber: string;
   contractDate: string;
   amount: number;

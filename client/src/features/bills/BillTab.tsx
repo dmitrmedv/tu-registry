@@ -11,6 +11,7 @@ import clsx from 'clsx';
 import { type ReactNode, useState } from 'react';
 import { canDeleteDocument, canManageDocuments, canRestoreDocument } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
+import { useInvoices } from '@/features/invoices';
 import {
   CancelDocumentDialog,
   CancellationNote,
@@ -20,6 +21,7 @@ import {
 import { toApiError } from '@/shared/api/apiError';
 import { formatCalendarDate } from '@/shared/lib/format';
 import { notifyError, notifySuccess } from '@/shared/lib/notify';
+import { openPdf } from '@/shared/lib/pdf';
 import {
   Badge,
   Button,
@@ -32,9 +34,15 @@ import {
 } from '@/shared/ui';
 import { BillDialog } from './BillDialog';
 import { ScanCell } from './LineScan';
-import { billTitle } from './billForm';
+import { billTitle, noFreeInvoice } from './billForm';
 import tabStyles from './BillTab.module.scss';
-import { useBills, useCancelBill, useDeleteBill, useRestoreBill } from './queries';
+import {
+  useBills,
+  useCancelBill,
+  useDeleteBill,
+  useIssueBillLine,
+  useRestoreBill,
+} from './queries';
 
 type DialogState =
   | { kind: 'none' }
@@ -72,14 +80,22 @@ function BillView({
   bill,
   footer,
   onPayments,
+  onIssue,
+  onOpenIssued,
 }: {
   app: ApplicationDto;
   bill: BillDto;
   footer: ReactNode;
   /** A line's payments, their own action (decision 90); absent when the bill may not change. */
   onPayments?: (key: string) => void;
+  /** «Сформувати рахунок» (2026-12-20); absent when the bill may not change. */
+  onIssue?: (line: BillLineDto) => void;
+  /** The bill made, printed again as it was made. */
+  onOpenIssued: (line: BillLineDto) => void;
 }) {
   const paid = bill.lines.reduce((sum, line) => sum + toKopecks(line.paid), 0);
+  /** A line whose bill may be made (or made again): one with a sum in the calculation. */
+  const canIssue = (line: BillLineDto) => !!onIssue && line.amount !== null && line.amount > 0;
   const left = toKopecks(bill.totals.total) - paid;
   return (
     <div className={tabStyles.view}>
@@ -126,7 +142,40 @@ function BillView({
                       {billText(line)}
                     </ScanCell>
                   ) : (
-                    <span className={tabStyles.muted}>не виставлено</span>
+                    !onIssue && <span className={tabStyles.muted}>не виставлено</span>
+                  )}
+                  {/*
+                    The registry's own bill with the NBU QR code (2026-12-20); made again once
+                    its data changed.
+                  */}
+                  {line.issue && !(line.issueOutdated && canIssue(line)) ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={styles.eventAction}
+                      aria-label={`Відкрити рахунок на оплату: ${line.name}`}
+                      onClick={() => onOpenIssued(line)}
+                    >
+                      Рахунок PDF
+                    </Button>
+                  ) : (
+                    canIssue(line) && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className={styles.eventAction}
+                        aria-label={`Сформувати рахунок: ${line.name}`}
+                        onClick={() => onIssue!(line)}
+                      >
+                        Сформувати рахунок
+                      </Button>
+                    )
+                  )}
+                  {line.issueOutdated && (
+                    <span className={tabStyles.warning}>
+                      Дані змінились після формування рахунку
+                      {canIssue(line) ? ': сформуйте його заново' : ''}
+                    </span>
                   )}
                 </td>
                 <td className={tabStyles.num}>
@@ -218,18 +267,37 @@ function BillView({
 
 /**
  * The «Рахунок» tab of the card: one bill at a time, ‹ › page through all of them in the order
- * made; ＋ adds another (one valid per additional agreement, the server checks).
+ * made; ＋ adds another — only while a valid calculation has no valid bill yet (2026-12-13; the
+ * server checks too), else it is inactive and says why.
  */
 export function BillTab({ app }: { app: ApplicationDto }) {
   const user = useCurrentUser();
   const list = useBills(app.id);
+  const invoices = useInvoices(app.id);
   const cancel = useCancelBill(app.id);
   const restore = useRestoreBill(app.id);
   const remove = useDeleteBill(app.id);
+  const issue = useIssueBillLine(app.id);
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
   const [shownId, setShownId] = useState<string | null>(null);
   const close = () => setDialog({ kind: 'none' });
   const manage = canManageDocuments(app, user);
+
+  // The tab opens within the click (see openPdf), the PDF follows; a line not yet made, or one
+  // whose bill is out of date, is made by the server first (the same number when it had one).
+  const openIssued = (bill: BillDto, line: BillLineDto, make: boolean) =>
+    openPdf(
+      async () => {
+        const made = make
+          ? (await issue.mutateAsync({ id: bill.id, key: line.key })).lines.find(
+              (row) => row.key === line.key,
+            )?.issue
+          : line.issue;
+        if (!made) throw new Error('Рахунок не сформовано');
+        return (await import('./billPdf')).billPdf(made);
+      },
+      `Рахунок ${line.issue?.number ?? line.name}.pdf`,
+    ).catch((error: unknown) => notifyError(toApiError(error).message));
 
   if (list.isPending) return <Spinner label="Завантаження рахунків…" />;
   if (list.isError) return <LoadFailed error={list.error} onRetry={() => list.refetch()} />;
@@ -241,8 +309,16 @@ export function BillTab({ app }: { app: ApplicationDto }) {
     bills.findLast((bill) => !bill.cancellation) ??
     bills.at(-1);
   const position = shown ? bills.indexOf(shown) : -1;
+  // Until the calculations are loaded, nothing to add a bill to yet.
+  const blocked = invoices.data ? noFreeInvoice(invoices.data, bills) : 'Завантаження розрахунків…';
   const addButton = manage && (
-    <IconButton icon="plus" label="Додати рахунок" onClick={() => setDialog({ kind: 'create' })} />
+    <IconButton
+      icon="plus"
+      label="Додати рахунок"
+      title={blocked ?? undefined}
+      disabled={!!blocked}
+      onClick={() => setDialog({ kind: 'create' })}
+    />
   );
 
   return (
@@ -272,6 +348,12 @@ export function BillTab({ app }: { app: ApplicationDto }) {
                   ? (key) => setDialog({ kind: 'payments', bill: shown, key })
                   : undefined
               }
+              onIssue={
+                manage && !shown.cancellation
+                  ? (line) => void openIssued(shown, line, true)
+                  : undefined
+              }
+              onOpenIssued={(line) => void openIssued(shown, line, false)}
               footer={
                 <div className={clsx(styles.frameFooter, tabStyles.footer)}>
                   <div className={styles.frameFooterEnd}>

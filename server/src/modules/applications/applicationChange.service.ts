@@ -19,6 +19,9 @@ function historyAction(action: AuditAction): ApplicationChangeAction {
     case 'RESTORED':
     case 'DELETED':
       return verb;
+    // A bill made by the registry (2026-12-20): its line got a number and date.
+    case 'FORMED':
+      return 'UPDATED';
     default:
       throw new Error(`No history entry for ${action}`);
   }

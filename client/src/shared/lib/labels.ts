@@ -4,6 +4,8 @@ import {
   type ApplicationStatus,
   AREA_TYPE_LABELS,
   type AreaType,
+  SUBMISSION_METHOD_LABELS,
+  type SubmissionMethod,
   CONNECTION_POINT_LABELS,
   INSTALLATION_KIND_LABELS,
   type InstallationKind,
@@ -34,6 +36,7 @@ import { formatCalendarDate } from './format';
 // Enum names live in @tu-registry/shared (the server sorts by them); re-exported for the UI.
 export {
   AREA_TYPE_LABELS,
+  SUBMISSION_METHOD_LABELS,
   GASIFICATION_TYPE_LABELS,
   CONNECTION_POINT_LABELS,
   INSTALLATION_KIND_LABELS,
@@ -50,6 +53,8 @@ export {
 
 export const ROLE_LABELS: Record<Role, string> = {
   USER: 'Користувач',
+  VTV_HEAD: 'Начальник ВТВ',
+  ENGINEER: 'Інженер ВТВ',
   ADMIN: 'Адміністратор',
 };
 
@@ -97,6 +102,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   REG_NUMBER_CHANGED: 'Змінено номер заяви',
   REG_DATE_CHANGED: 'Змінено дату реєстрації',
   APPLICATION_ANNULLED: 'Анульовано заяву',
+  APPLICATION_ASSIGNED: 'Призначено виконавця заяви',
   APPLICATION_RESTORED: 'Відновлено заяву',
   APPLICATION_DELETED: 'Видалено заяву',
   DEPARTMENT_CREATED: 'Створено управління',
@@ -124,6 +130,10 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   CALENDAR_DAY_CREATED: 'Додано день у календар',
   CALENDAR_DAY_UPDATED: 'Змінено день календаря',
   CALENDAR_DAY_DELETED: 'Видалено день з календаря',
+  SUPPLIER_UPDATED: 'Змінено реквізити постачальника',
+  PRICE_PROTOCOL_CREATED: 'Додано протокол цін',
+  PRICE_PROTOCOL_UPDATED: 'Змінено протокол цін',
+  PRICE_PROTOCOL_DELETED: 'Видалено протокол цін',
   RESPONSE_CREATED: 'Додано відповідь на заяву',
   RESPONSE_UPDATED: 'Змінено відповідь на заяву',
   RESPONSE_CANCELLED: 'Скасовано відповідь на заяву',
@@ -137,6 +147,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   TU_PAYMENT_CREATED: 'Внесено рахунок за технічні умови',
   TU_PAYMENT_UPDATED: 'Змінено оплату за технічні умови',
   TU_PAYMENT_DELETED: 'Видалено оплату за технічні умови',
+  TU_PAYMENT_FORMED: 'Сформовано рахунок за технічні умови',
   CONTRACT_CREATED: 'Додано договір',
   CONTRACT_UPDATED: 'Змінено договір',
   CONTRACT_CANCELLED: 'Анульовано договір',
@@ -159,6 +170,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   BILL_CANCELLED: 'Скасовано рахунок',
   BILL_RESTORED: 'Відновлено рахунок',
   BILL_DELETED: 'Видалено рахунок',
+  BILL_FORMED: 'Сформовано рахунок на оплату',
   AGREEMENT_CREATED: 'Додано додаткову угоду',
   AGREEMENT_UPDATED: 'Змінено додаткову угоду',
   AGREEMENT_CANCELLED: 'Скасовано додаткову угоду',
@@ -192,6 +204,8 @@ export const APPLICATION_FIELD_LABELS: Record<string, string> = {
   settlement: 'Населений пункт',
   objectAddress: 'Адреса обʼєкта',
   areaType: 'Місцевість',
+  submissionMethod: 'Спосіб надання заяви',
+  assignment: 'Виконавець',
   gasificationType: 'Вид газифікації',
   // The field was removed in stage 12; older history entries still mention it.
   cadastralNumber: 'Кадастровий номер',
@@ -224,6 +238,8 @@ export const PAYMENT_FIELD_LABELS: Record<string, string> = {
   contractDate: 'дата договору',
   contractScan: 'скан договору',
   contractDocument: 'договір (DOCX)',
+  // «Сформувати рахунок» (2026-12-20).
+  issue: 'рахунок на оплату з QR-кодом',
 };
 
 /** Fields of the contract, in the journal and the history. */
@@ -236,6 +252,14 @@ export const CONTRACT_FIELD_LABELS: Record<string, string> = {
   signedDate: 'дата укладання',
   representative: 'представник замовника',
   comment: 'коментар',
+  // A non-standard connection's contract (2026-12-16).
+  customerPerson: 'в особі',
+  customerBasis: 'підстава для підписання',
+  capacityLocation: 'місце забезпечення потужності',
+  connectionLocation: 'точка приєднання обʼєкта',
+  meteringLocation: 'прогнозована точка вимірювання',
+  projectDeveloper: 'розробник проєкту',
+  meterInstaller: 'облаштування ВОГ',
   document: 'документ договору',
   scan: 'скан укладеного договору',
 };
@@ -269,6 +293,8 @@ export const ESTIMATE_FIELD_LABELS: Record<string, string> = {
 export const INVOICE_FIELD_LABELS: Record<string, string> = {
   invoiceNumber: '№ розрахунку',
   agreementNumber: '№ додаткової угоди',
+  // The queue whose estimate it is made from (2026-12-13).
+  estimateQueue: 'черга (кошторис)',
   invoiceDate: 'дата розрахунку',
   comment: 'коментар',
   works: 'загальна вартість робіт',
@@ -318,6 +344,8 @@ export const AGREEMENT_FIELD_LABELS: Record<string, string> = {
 /** Fields of responses and technical conditions, in the journal and the history. */
 /** Fields of the subcontract (2026-12-01). */
 export const SUBCONTRACT_FIELD_LABELS: Record<string, string> = {
+  // The additional agreement it is made to (2026-12-13).
+  agreement: 'додаткова угода',
   contractNumber: '№ договору',
   contractDate: 'дата договору',
   amount: 'сума договору',
@@ -330,6 +358,8 @@ export const SUBCONTRACT_FIELD_LABELS: Record<string, string> = {
 
 /** Fields of the installation (2026-12-02). */
 export const INSTALLATION_FIELD_LABELS: Record<string, string> = {
+  // The additional agreement it is made to (2026-12-13).
+  agreement: 'додаткова угода',
   kind: 'вид монтажу',
   organization: 'монтажна організація',
   transferDate: 'дата передачі проєктної документації',
@@ -361,11 +391,23 @@ export const DOCUMENT_FIELD_LABELS: Record<string, string> = {
   gasPressure: 'тиск',
   connectionPoint: 'точка приєднання',
   customer: 'замовник за ТУ',
-  address: 'адреса за ТУ',
+  address: 'місце розташування',
+  objectName: 'назва',
+  functionalPurpose: 'функціональне призначення',
+  // Where the capacity is provided, the connection and metering points; the Word document
+  // (2026-12-19).
+  capacityLocation: 'місце забезпечення потужності',
+  objectConnectionPoint: 'точка приєднання обʼєкта',
+  meteringPoint: 'прогнозована точка вимірювання',
+  document: 'документ ТУ (.docx)',
   // Who does what and the comment by the conditions (2026-12-12).
   projectDeveloper: 'розробник проєкту',
   meterInstaller: 'облаштування ВОГ',
   comment: 'коментар',
+  // Why it was dated after its term (2026-12-19).
+  overdueReason: 'причина прострочення',
+  // The work of the price protocol and its price (2026-12-21).
+  price: 'вартість за протоколом цін',
   scan: 'скан',
 };
 
@@ -461,7 +503,10 @@ export function describeDocumentChange(
       ? (labels[field] ?? field)
       : lineScan
         ? `${part === 'scan' ? 'скан рахунку' : 'скан квитанції'}: ${billLineName(key)}`
-        : billLineName(key);
+        : // The bill on payment made again with the changes (2026-12-20).
+          part === 'issue'
+          ? `рахунок на оплату: ${billLineName(key)}`
+          : billLineName(key);
   const label = name.charAt(0).toUpperCase() + name.slice(1);
   if (lineScan || DOCUMENT_SCAN_FIELDS.has(part) || (kind === 'CONTRACT' && field === 'document')) {
     // Never a file name: only what happened to the scan.
@@ -514,6 +559,8 @@ export function formatFieldValue(
       return departmentName?.(text) || text;
     case 'areaType':
       return AREA_TYPE_LABELS[text as AreaType] ?? text;
+    case 'submissionMethod':
+      return SUBMISSION_METHOD_LABELS[text as SubmissionMethod] ?? text;
     case 'objectCategory':
       return OBJECT_CATEGORY_LABELS[text as ObjectCategory] ?? text;
     case 'gasificationType':

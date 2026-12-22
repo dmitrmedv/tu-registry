@@ -43,7 +43,12 @@ describe('moving the saved dates to working days', () => {
       .post(`${APPLICATIONS}/${applicationId}/technical-conditions`)
       .set(owner.auth)
       .send({
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: '2026-11-16',
         engineer: String(engineer._id),
         gasFlow: '2,5',
@@ -96,7 +101,7 @@ describe('moving the saved dates to working days', () => {
     expect(toIsoDate((await Application.findById(applicationId).lean())!.regDate)).toBe(
       '2026-11-06',
     );
-    expect(toIsoDate((await TechnicalConditions.findOne().lean())!.preparedDate)).toBe(
+    expect(toIsoDate((await TechnicalConditions.findOne().lean())!.preparedDate!)).toBe(
       '2026-11-16',
     );
     const history = await ApplicationChange.find({ changedBy: admin.user._id }).lean();

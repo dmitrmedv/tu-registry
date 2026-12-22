@@ -15,6 +15,7 @@ const valid = {
   settlement: 'м. Київ',
   objectAddress: 'вул. Прикладна, 1',
   areaType: 'URBAN',
+  submissionMethod: 'IN_PERSON',
   gasificationType: 'NEW',
   objectType: 'DOMESTIC',
   objectCategory: 'RESIDENTIAL_HOUSE',

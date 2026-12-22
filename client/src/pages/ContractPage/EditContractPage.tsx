@@ -1,4 +1,9 @@
-import { CONTRACT_TITLES, type ContractDto, type ContractFileKind } from '@tu-registry/shared';
+import {
+  CONTRACT_TITLES,
+  type ContractDto,
+  type ContractFileKind,
+  isNonStandardContract,
+} from '@tu-registry/shared';
 import { useNavigate, useParams } from 'react-router';
 import {
   canManageDocuments,
@@ -13,12 +18,14 @@ import {
   hasChanges,
   openContractFile,
   showServerError,
+  useContractDocument,
   useContracts,
   useRemoveContractFile,
   useUpdateContract,
   useUploadContractFile,
 } from '@/features/contracts';
 import { useDepartments } from '@/features/departments';
+import { useTechnicalConditions } from '@/features/technicalConditions';
 import { notifyInfo, notifySuccess } from '@/shared/lib/notify';
 import { LinkButton, LoadFailed, Spinner } from '@/shared/ui';
 import pageStyles from '../page.module.scss';
@@ -44,9 +51,11 @@ export function EditContractPage() {
   const update = useUpdateContract(id);
   const documentChange = useFileChange(id, cid, 'document');
   const scanChange = useFileChange(id, cid, 'scan');
+  const tus = useTechnicalConditions(id);
+  const makeDocument = useContractDocument(application.data, tus.data);
   const tabPath = `/applications/${id}?tab=contract`;
 
-  if (application.isPending || list.isPending || departments.isPending) {
+  if (application.isPending || list.isPending || departments.isPending || tus.isPending) {
     return <Spinner label="Завантаження договору…" />;
   }
   const failure = application.error ?? list.error;
@@ -93,6 +102,9 @@ export function EditContractPage() {
     />
   );
 
+  // A non-standard contract's document is made from the template on saving (2026-12-16).
+  const nonStandard = isNonStandardContract(contract.connectionType);
+
   return (
     <section className={pageStyles.centered}>
       <h1>
@@ -101,8 +113,11 @@ export function EditContractPage() {
       <ContractForm
         // A new version (saved fields, then a failed file) rebuilds the form from fresh data.
         key={contract.version}
+        connectionType={contract.connectionType}
         defaultValues={formDefaults(contract)}
-        documentZone={panel('document', 'Документ договору (DOCX)', contract.document)}
+        documentZone={
+          nonStandard ? undefined : panel('document', 'Документ договору (DOCX)', contract.document)
+        }
         scanZone={panel('scan', 'Скан укладеного договору', contract.scan)}
         submitLabel="Зберегти"
         cancelTo={tabPath}
@@ -112,9 +127,10 @@ export function EditContractPage() {
           if (!fields && !documentChange.changed && !scanChange.changed) {
             return notifyInfo('Змін немає — зберігати нічого.');
           }
+          let saved = contract;
           if (fields) {
             try {
-              await update.mutateAsync({
+              saved = await update.mutateAsync({
                 id: contract.id,
                 input: { ...values, version: contract.version },
               });
@@ -122,6 +138,8 @@ export function EditContractPage() {
               return showServerError(e, setError);
             }
           }
+          // The document follows the saved data; one missing is made too.
+          if (fields || !contract.document) await makeDocument(saved);
           try {
             await documentChange.apply();
             await scanChange.apply();

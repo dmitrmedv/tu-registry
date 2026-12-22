@@ -3,6 +3,7 @@ import { http as mock, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { renderApp } from '@/test/renderApp';
 import { apiError, departmentsList, makeUser, server, signedInAs } from '@/test/server';
+import { shortName } from '@/shared/lib/format';
 
 const admin = makeUser();
 const ivan = makeUser({ id: 'u2', login: 'ivan', fullName: 'Іван Петренко', role: 'USER' });
@@ -26,11 +27,11 @@ describe('UsersPage', () => {
   it('lists active users, filters by search and can reveal deactivated ones', async () => {
     const { user } = openUsersPage();
 
-    expect(await screen.findByRole('cell', { name: 'Іван Петренко' })).toBeInTheDocument();
-    expect(screen.queryByRole('cell', { name: 'Петро Коваль' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('cell', { name: 'Іван П.' })).toBeInTheDocument();
+    expect(screen.queryByRole('cell', { name: 'Петро К.' })).not.toBeInTheDocument();
 
     await user.click(screen.getByLabelText('Показати деактивованих'));
-    expect(screen.getByRole('cell', { name: 'Петро Коваль' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Петро К.' })).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Пошук'), 'петр');
     expect(screen.getByText('Показано 2 з 3')).toBeInTheDocument();
@@ -96,7 +97,9 @@ describe('UsersPage', () => {
   it('does not offer to change the own role or status', async () => {
     const { user } = openUsersPage();
 
-    await user.click(await screen.findByRole('button', { name: `Редагувати: ${admin.fullName}` }));
+    await user.click(
+      await screen.findByRole('button', { name: `Редагувати: ${shortName(admin.fullName)}` }),
+    );
 
     const dialog = screen.getByRole('dialog', { name: 'Редагування: admin' });
     expect(within(dialog).getByLabelText('Роль')).toBeDisabled();
@@ -113,7 +116,9 @@ describe('UsersPage', () => {
       }),
     );
 
-    await user.click(await screen.findByRole('button', { name: `Редагувати: ${ivan.fullName}` }));
+    await user.click(
+      await screen.findByRole('button', { name: `Редагувати: ${shortName(ivan.fullName)}` }),
+    );
     await user.click(screen.getByLabelText('Обліковий запис активний'));
     await user.click(screen.getByRole('button', { name: 'Зберегти' }));
 
@@ -168,7 +173,7 @@ describe('UsersPage', () => {
     const { user } = openUsersPage([admin, reniUser]);
 
     await user.click(
-      await screen.findByRole('button', { name: `Редагувати: ${reniUser.fullName}` }),
+      await screen.findByRole('button', { name: `Редагувати: ${shortName(reniUser.fullName)}` }),
     );
     const dialog = screen.getByRole('dialog');
     // Not offered until the list is there, so it cannot show (and save) a wrong default.

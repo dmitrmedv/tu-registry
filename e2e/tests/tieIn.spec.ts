@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN } from '../support/accounts';
-import { apiLogin, createApplication, signIn, uniqueName } from '../support/api';
+import {
+  apiLogin,
+  createApplication,
+  NON_STANDARD_CONTRACT_TERMS,
+  signIn,
+  uniqueName,
+} from '../support/api';
 
 const pdf = (text: string) => Buffer.from(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -29,7 +35,12 @@ test('a tie-in: the department, the scheme, then the date and the act; the stage
   await page.request.post(`${base}/technical-conditions`, {
     headers,
     data: {
-      tuNumber: '0123/ТУ',
+      tuNumber: '123',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: today,
       engineer: engineer.id,
       gasFlow: 3,
@@ -49,6 +60,7 @@ test('a tie-in: the department, the scheme, then the date and the act; the stage
       department: 'ODESA',
       customer: 'Франко Іван Якович',
       address: 'м. Одеса, вул. Лесі Українки, 34',
+      ...NON_STANDARD_CONTRACT_TERMS,
     },
   });
   expect(contract.ok(), await contract.text()).toBe(true);

@@ -10,9 +10,10 @@ export type FormInput = z.input<typeof formSchema>;
 export type FormData = z.output<typeof formSchema>;
 type ServerErrorDetails = { fieldErrors?: Record<string, string[] | undefined> };
 
-/** The saved estimate; a new one (or a recalculation) starts empty. */
-export function formDefaults(estimate?: EstimateDto): FormInput {
+/** The saved estimate; a new one (or a recalculation) of `queue` starts empty. */
+export function formDefaults(estimate: EstimateDto | undefined, queue: number): FormInput {
   return {
+    queue: estimate?.queue ?? queue,
     checkDate: estimate?.checkDate ?? '',
     amount: estimate?.amount ? formatAmountInput(estimate.amount) : '',
     subcontractAmount: estimate?.subcontractAmount

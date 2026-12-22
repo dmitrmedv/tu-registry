@@ -12,13 +12,26 @@ const APP = makeApplication();
 const RESPONSES = `*/api/v1/applications/${APP.id}/responses`;
 
 const engineers: EngineerDto[] = [
-  { id: 'e00000000000000000000001', fullName: 'Бойко Андрій', department: 'ODESA', isActive: true },
-  { id: 'e00000000000000000000002', fullName: 'Ткач Ярослав', department: 'ODESA', isActive: true },
+  {
+    id: 'e00000000000000000000001',
+    fullName: 'Бойко Андрій',
+    department: 'ODESA',
+    isActive: true,
+    user: null,
+  },
+  {
+    id: 'e00000000000000000000002',
+    fullName: 'Ткач Ярослав',
+    department: 'ODESA',
+    isActive: true,
+    user: null,
+  },
   {
     id: 'e00000000000000000000003',
     fullName: 'Колишній Інженер',
     department: 'ODESA',
     isActive: false,
+    user: null,
   },
 ];
 
@@ -110,7 +123,7 @@ describe('responses in the application card', () => {
     });
     expect(screen.getByText('2 з 3')).toBeVisible();
     expect(screen.getByText('Скасовано')).toBeVisible();
-    expect(wrong).toHaveTextContent('Скасував: Олена Коваль');
+    expect(wrong).toHaveTextContent('Скасував: Олена К.');
     expect(wrong).toHaveTextContent('Причина: Внесено помилково');
     expect(within(wrong).queryByRole('button', { name: 'Редагувати' })).toBeNull();
     expect(within(await statusPart()).queryByRole('button')).toBeNull();
@@ -147,6 +160,76 @@ describe('responses in the application card', () => {
       ['Монтаж', false],
       ['Врізка', false],
     ]);
+  });
+
+  it('stops a ВТВ engineer past the term of the response (2026-12-19)', async () => {
+    const engineerUser = makeUser({ id: 'eng00000000000000000001', role: 'ENGINEER' });
+    const { user } = openCard([], engineerUser);
+    await addModule(user, 'Відповідь');
+    const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
+    await user.clear(within(dialog).getByLabelText('Дата відповіді'));
+    // Due 19.03.
+    await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-20');
+
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(
+      'Строк надання відповіді минув 19.03.2026. Зберегти може лише начальник ВТВ із зазначенням причини.',
+    );
+    expect(within(dialog).getByRole('button', { name: 'Додати' })).toBeDisabled();
+    expect(within(dialog).queryByLabelText('Причина прострочення')).toBeNull();
+    // In time again: the button comes back.
+    await user.clear(within(dialog).getByLabelText('Дата відповіді'));
+    await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-19');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Додати' })).toBeEnabled();
+  });
+
+  it('asks the others for the reason past the term and sends it', async () => {
+    const { user, current } = openCard([]);
+    const posted: Record<string, unknown>[] = [];
+    server.use(
+      mock.post(RESPONSES, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        posted.push(body);
+        if (!body.overdueReason) {
+          const message = 'Строк надання відповіді минув 19.03.2026: вкажіть причину прострочення';
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'VALIDATION_ERROR',
+                message,
+                details: { formErrors: [], fieldErrors: { overdueReason: [message] } },
+              },
+            },
+            { status: 400 },
+          );
+        }
+        current.rows = [makeResponse({ overdueReason: 'Замовник не надав план' })];
+        return HttpResponse.json(current.rows[0], { status: 201 });
+      }),
+    );
+    await addModule(user, 'Відповідь');
+    const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
+    await user.type(within(dialog).getByLabelText('Номер вихідного'), '125/01-15');
+    await user.clear(within(dialog).getByLabelText('Дата відповіді'));
+    await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-20');
+    await user.selectOptions(await within(dialog).findByLabelText('Інженер'), 'Бойко Андрій');
+    expect(within(dialog).getByRole('status')).toHaveTextContent(
+      'Строк надання відповіді минув 19.03.2026. Вкажіть причину прострочення.',
+    );
+
+    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    expect(
+      await within(dialog).findByText(
+        'Строк надання відповіді минув 19.03.2026: вкажіть причину прострочення',
+      ),
+    ).toBeVisible();
+    await user.type(
+      within(dialog).getByLabelText('Причина прострочення'),
+      'Замовник не надав план',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    await waitFor(() => expect(posted).toHaveLength(2));
+    expect(posted[1]).toMatchObject({ overdueReason: 'Замовник не надав план' });
   });
 
   it('adds a response with its scan, offering active engineers only', async () => {

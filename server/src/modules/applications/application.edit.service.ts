@@ -4,6 +4,7 @@ import {
   formatRegNumber,
   OBJECT_CATEGORY_OTHER_REQUIRED,
   type UpdateApplicationData,
+  canRegisterApplications,
 } from '@tu-registry/shared';
 import { ApiError } from '../../utils/ApiError';
 import { inTransaction, isDuplicateKey } from '../../utils/db';
@@ -30,6 +31,7 @@ const CONTENT_FIELDS = [
   'settlement',
   'objectAddress',
   'areaType',
+  'submissionMethod',
   'gasificationType',
   'objectType',
   'objectCategory',
@@ -89,8 +91,9 @@ async function toDto(app: ApplicationDocument) {
   const authorId = String(app.createdBy);
   const annulledById = app.annulment ? String(app.annulment.by) : null;
   const scanUploaderId = app.scan ? String(app.scan.uploadedBy) : null;
+  const assignerId = app.assignment ? String(app.assignment.assignedBy) : null;
   const [names, code] = await Promise.all([
-    findUserSummaries([authorId, annulledById, scanUploaderId]),
+    findUserSummaries([authorId, annulledById, scanUploaderId, assignerId]),
     departmentCode(app.department),
   ]);
   const name = (id: string) => ({ id, fullName: names.get(id)?.fullName ?? '—' });
@@ -98,6 +101,7 @@ async function toDto(app: ApplicationDocument) {
     author: name(authorId),
     annulledBy: annulledById ? name(annulledById) : null,
     scanUploader: scanUploaderId ? name(scanUploaderId) : null,
+    assigner: assignerId ? name(assignerId) : null,
   });
 }
 
@@ -189,6 +193,16 @@ export async function updateApplication(
     );
   }
 
+  // Edited by those who register applications: not the ВТВ's engineers or head (2026-12-19).
+  if (!canRegisterApplications(actor.role)) {
+    throw await deny(
+      actor,
+      current,
+      'REGISTRAR',
+      'Редагувати заяву може лише реєстратор або адміністратор',
+      context,
+    );
+  }
   const touchesRegistration = input.regDate !== undefined || input.regSeq !== undefined;
   if (touchesRegistration && !isAdmin(actor) && !actor.canManageRegistration) {
     throw await deny(
@@ -318,6 +332,15 @@ export async function annulApplication(
   const current = await loadApplication(id, actor);
   if (current.status === 'ANNULLED') {
     throw new ApiError(409, 'ALREADY_ANNULLED', 'Заяву вже анульовано');
+  }
+  if (!canRegisterApplications(actor.role)) {
+    throw await deny(
+      actor,
+      current,
+      'REGISTRAR',
+      'Анулювати заяву може лише реєстратор або адміністратор',
+      context,
+    );
   }
   if (version !== current.version) throw versionConflict();
 

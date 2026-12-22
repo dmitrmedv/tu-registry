@@ -41,3 +41,38 @@
   justify-content: center;
   min-height: 96px;
 }
+
+// The bill made by the registry, when the sum has since changed (2026-12-20).
+.warning {
+  color: var(--color-warning);
+}
+
+// «Вартість ТУ» (2026-12-21): the item of the price protocol above the invoice, parted by a line.
+.price {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+// Alone in the frame (the ВТВ engineer's): its ✏️ at the bottom, as in the conditions' frame.
+.priceAlone {
+  flex: 1;
+
+  > :last-child:not(dl) {
+    margin-top: auto;
+  }
+}
+
+// Above the invoice, parted from it by a line.
+.priceAbove {
+  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-4);
+
+  &::after {
+    @include tear-line(horizontal);
+
+    top: auto;
+    bottom: 0;
+  }
+}

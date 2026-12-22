@@ -49,6 +49,8 @@ export type TimelineEventDto = {
   cancelled: boolean;
   /** An event known by its month only ("YYYY-MM"): the act handed to accounting. */
   month: string | null;
+  /** A response or TU dated after its term: why (2026-12-19). */
+  overdueReason: string | null;
 };
 
 export type ProcessingDto = {

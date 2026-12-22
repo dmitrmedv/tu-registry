@@ -11,6 +11,8 @@ const installationSchema = new Schema(
   {
     applicationId: { type: Schema.Types.ObjectId, ref: 'Application', required: true },
     kind: { type: String, enum: INSTALLATION_KINDS, required: true },
+    // The calculation whose additional agreement the external networks are made to (2026-12-13).
+    invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', default: null },
     organizationId: {
       type: Schema.Types.ObjectId,
       ref: 'InstallationOrganization',
@@ -35,10 +37,15 @@ const installationSchema = new Schema(
 );
 
 installationSchema.index({ applicationId: 1, transferDate: 1, createdAt: 1 });
-// One valid of each kind (2026-12-02): the external networks and, later, the internal ones.
+// One valid of each kind (2026-12-02) per calculation (2026-12-13); without one (the internal
+// networks, a standard connection, the ones before) the key is null: per application, as it was.
 installationSchema.index(
-  { applicationId: 1, kind: 1 },
-  { unique: true, partialFilterExpression: { active: true }, name: 'one_valid_per_kind' },
+  { applicationId: 1, kind: 1, invoiceId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { active: true },
+    name: 'one_valid_per_kind_calculation',
+  },
 );
 
 export type InstallationData = InferSchemaType<typeof installationSchema>;

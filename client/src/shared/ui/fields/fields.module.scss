@@ -124,6 +124,13 @@
   resize: vertical;
 }
 
+/* Chrome 123+: the box grows with the text; other browsers keep the fixed height and scroll. */
+.autoGrow {
+  field-sizing: content;
+  max-height: 320px;
+  resize: none;
+}
+
 .choice {
   margin: 0;
   padding: 0;

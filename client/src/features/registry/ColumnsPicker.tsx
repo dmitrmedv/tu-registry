@@ -96,17 +96,17 @@ export function ColumnsPicker({
                       checked={isVisible(column)}
                       onChange={(e) => onChange(column.id, e.target.checked)}
                     />
-                    {column.label}
+                    {column.title ?? column.label}
                   </label>
                   <IconButton
                     icon="chevronUp"
-                    label={`Вище: ${column.label}`}
+                    label={`Вище: ${column.title ?? column.label}`}
                     disabled={!previous}
                     onClick={() => previous && onMove(column.id, previous.id)}
                   />
                   <IconButton
                     icon="chevronDown"
-                    label={`Нижче: ${column.label}`}
+                    label={`Нижче: ${column.title ?? column.label}`}
                     disabled={!next}
                     onClick={() => next && onMove(column.id, next.id)}
                   />

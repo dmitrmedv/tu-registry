@@ -20,7 +20,12 @@ test('a standard connection: contract, the calculation, its paid bill, the term 
   await page.request.post(`${base}/technical-conditions`, {
     headers,
     data: {
-      tuNumber: '0120/ТУ',
+      tuNumber: '120',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: today,
       engineer: engineer.id,
       gasFlow: 3,
@@ -105,8 +110,11 @@ test('a standard connection: contract, the calculation, its paid bill, the term 
   await paying.getByRole('button', { name: 'Зберегти' }).click();
   await expect(paying).toBeHidden();
   await expect(row).toContainText(/10\s000,00 грн.*14\s000,00 грн.*разом 24\s000,00 грн/);
-  // The bill's scan, the two receipts and ✏️ of the payments.
-  await expect(row.getByRole('button')).toHaveCount(4);
+  // The bill's scan, «Сформувати рахунок» (2026-12-20), the two receipts and ✏️ of the payments.
+  await expect(row.getByRole('button')).toHaveCount(5);
+  await expect(
+    row.getByRole('button', { name: 'Сформувати рахунок: Стандартне приєднання' }),
+  ).toBeVisible();
 
   // The contract shows the term of the works: 90 days from the next day.
   await page.getByRole('tab', { name: 'Договір' }).click();

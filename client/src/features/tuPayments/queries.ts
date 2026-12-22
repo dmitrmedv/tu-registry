@@ -1,4 +1,4 @@
-import type { SaveTuPaymentInput, TuPaymentScanKind } from '@tu-registry/shared';
+import type { SaveTuPaymentInput, SetTuPriceInput, TuPaymentScanKind } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { tuPaymentApi as api } from './api';
 
@@ -13,6 +13,12 @@ function usePaymentMutation<TVariables, TResult>(fn: (v: TVariables) => Promise<
 
 export const useSaveTuPayment = (applicationId: string, tuId: string) =>
   usePaymentMutation((input: SaveTuPaymentInput) => api.save(applicationId, tuId, input));
+
+export const useSetTuPrice = (applicationId: string, tuId: string) =>
+  usePaymentMutation((input: SetTuPriceInput) => api.setPrice(applicationId, tuId, input));
+
+export const useIssueTuPayment = (applicationId: string, tuId: string) =>
+  usePaymentMutation(() => api.issue(applicationId, tuId));
 
 export const useDeleteTuPayment = (applicationId: string, tuId: string) =>
   usePaymentMutation((version: number) => api.remove(applicationId, tuId, version));

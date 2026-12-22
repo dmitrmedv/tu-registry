@@ -20,6 +20,7 @@ import { Button, CheckboxField, ConfirmDialog, LoadFailed, Spinner, TextField } 
 import pageStyles from '../page.module.scss';
 import styles from './UsersPage.module.scss';
 import { notifyError } from '@/shared/lib/notify';
+import { shortName } from '@/shared/lib/format';
 
 type DialogState =
   | { kind: 'none' }
@@ -158,8 +159,9 @@ export function UsersPage() {
           onConfirm={() => confirmDeactivate(dialog.user, dialog.changes)}
         >
           <p>
-            <strong>{dialog.user.fullName}</strong> більше не зможе увійти, а всі його активні сесії
-            буде завершено негайно. Повторно активувати обліковий запис можна будь-коли.
+            <strong>{shortName(dialog.user.fullName)}</strong> більше не зможе увійти, а всі його
+            активні сесії буде завершено негайно. Повторно активувати обліковий запис можна
+            будь-коли.
           </p>
         </ConfirmDialog>
       )}
@@ -174,8 +176,8 @@ export function UsersPage() {
           onConfirm={() => confirmReset(dialog.user)}
         >
           <p>
-            Для <strong>{dialog.user.fullName}</strong> буде згенеровано новий тимчасовий пароль.
-            Поточний пароль перестане діяти, а всі сесії буде завершено.
+            Для <strong>{shortName(dialog.user.fullName)}</strong> буде згенеровано новий тимчасовий
+            пароль. Поточний пароль перестане діяти, а всі сесії буде завершено.
           </p>
         </ConfirmDialog>
       )}

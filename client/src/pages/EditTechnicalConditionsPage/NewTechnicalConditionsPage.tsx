@@ -5,7 +5,7 @@ import { useCurrentUser } from '@/features/auth';
 import {
   TechnicalConditionsForm,
   useTechnicalConditions,
-  useUploadTechnicalConditionsScan,
+  useUploadTechnicalConditionsDocument,
 } from '@/features/technicalConditions';
 import { toApiError } from '@/shared/api/apiError';
 import { notifyError, notifySuccess } from '@/shared/lib/notify';
@@ -14,7 +14,8 @@ import pageStyles from '../page.module.scss';
 
 /**
  * ＋ in the TU tab (2026-12-12, was a dialog): a page like the new application's. The chosen
- * scan goes up after the conditions are saved; if it fails they stay saved (two notifications).
+ * Word document goes up after the conditions are saved; if it fails they stay saved (two
+ * notifications).
  */
 export function NewTechnicalConditionsPage() {
   const { id = '' } = useParams();
@@ -22,8 +23,9 @@ export function NewTechnicalConditionsPage() {
   const navigate = useNavigate();
   const application = useApplication(id);
   const list = useTechnicalConditions(id);
-  const uploadScan = useUploadTechnicalConditionsScan(id);
-  const [file, setFile] = useState<File | null>(null);
+  const uploadDocument = useUploadTechnicalConditionsDocument(id);
+  // The conditions as a Word document, optional (2026-12-19); no scan on this page since.
+  const [document, setDocument] = useState<File | null>(null);
   const tabPath = `/applications/${id}?tab=tu`;
 
   if (application.isPending || list.isPending) return <Spinner label="Завантаження заяви…" />;
@@ -65,23 +67,27 @@ export function NewTechnicalConditionsPage() {
       <TechnicalConditionsForm
         app={app}
         cancelTo={tabPath}
-        scan={
+        document={
           <ScanDropzone
-            title={file ? 'Скан додано' : 'Додати скан'}
-            file={file}
-            onChange={setFile}
-            disabled={uploadScan.isPending}
+            title={document ? 'Документ ТУ додано' : 'Додати документ ТУ (.docx)'}
+            fileType="docx"
+            file={document}
+            onChange={setDocument}
+            disabled={uploadDocument.isPending}
             wordy
+            trashIcon
           />
         }
         onCreated={async (tu) => {
-          notifySuccess(`Технічні умови № ${tu.tuNumber} додано`);
-          if (file) {
+          notifySuccess(
+            tu.tuNumber ? `Технічні умови № ${tu.tuNumber} додано` : 'Технічні умови додано',
+          );
+          if (document) {
             try {
-              await uploadScan.mutateAsync({ id: tu.id, file });
+              await uploadDocument.mutateAsync({ id: tu.id, file: document });
             } catch (error) {
               notifyError(
-                `Скан не завантажено: ${toApiError(error).message} Додайте його в редагуванні ТУ.`,
+                `Документ ТУ не завантажено: ${toApiError(error).message} Додайте його в редагуванні ТУ.`,
               );
             }
           }

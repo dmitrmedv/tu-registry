@@ -1,0 +1,200 @@
+@use '@/styles/mixins' as *;
+
+// The head of the ВТВ's dashboard (2026-12-19): the figures, the filters, the table.
+// The figures (mock-up of 2026-12-20, 257:324): one card, a big number over a short label per
+// column, thin lines between them; each a filter.
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: var(--space-4) 0;
+  list-style: none;
+  background: var(--color-surface);
+  border-radius: 8px;
+  box-shadow: var(--shadow-card);
+}
+
+.tileItem {
+  flex: 1 0 0;
+  min-width: 140px;
+  max-width: 480px;
+
+  & + & {
+    border-left: 1px solid var(--color-divider);
+  }
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-1) var(--space-6);
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover .label,
+  &[aria-pressed='true'] .label {
+    color: var(--color-primary);
+  }
+
+  // Chosen as the filter: blue and bold, the number keeps its colour (2026-12-20).
+  &[aria-pressed='true'] .label {
+    font-weight: 700;
+  }
+}
+
+.value {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: normal;
+}
+
+.label {
+  font-size: 16px;
+  line-height: 18px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+// The figures in the rows' colours (2026-12-20), only when not zero.
+.danger .value {
+  color: var(--color-danger);
+}
+
+.urgent .value {
+  color: #c2410c;
+}
+
+.warning .value {
+  color: #b45309;
+}
+
+.paused .value {
+  color: #8a6d00;
+}
+
+.info .value {
+  color: var(--color-primary);
+}
+
+.success .value {
+  color: var(--color-success);
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-3);
+  align-items: end;
+
+  // One height for the search and the lists, so the labels stand in one line (2026-12-20).
+  input,
+  select {
+    height: 40px;
+  }
+
+  // The search, the executor (the head's only) and the year, short — four digits; not across
+  // the whole window (2026-12-20).
+  @include up(md) {
+    display: flex;
+
+    .search {
+      flex: 0 1 620px;
+    }
+
+    .assignee {
+      flex: 0 1 260px;
+    }
+
+    .year {
+      flex: 0 0 120px;
+    }
+  }
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 0;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sortLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sortIcon {
+  flex-shrink: 0;
+  font-size: 0.7em;
+}
+
+.number {
+  font-weight: 600;
+}
+
+// The whole row opens the card (2026-12-19).
+.row {
+  cursor: pointer;
+
+  &:hover td {
+    filter: brightness(0.97);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+// The rows' colours by the term (2026-12-19): pale, so the text and the badges stay readable.
+.row td {
+  transition: background-color 0.15s;
+}
+
+.prepared td {
+  background-color: var(--color-success-bg);
+}
+
+.overdue td {
+  background-color: var(--color-danger-bg);
+}
+
+.paused td {
+  background-color: #fff8d6;
+}
+
+.urgent td {
+  background-color: #ffe9d2;
+}
+
+.inWork td {
+  background-color: var(--color-info-bg);
+}
+
+.overdueDays {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+// The status: bold and larger than a badge's own text (2026-12-19).
+.status {
+  font-size: 0.95rem;
+}

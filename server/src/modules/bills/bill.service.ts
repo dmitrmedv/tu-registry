@@ -3,7 +3,11 @@ import {
   type BillDto,
   type BillLineSum,
   type BillLineDto,
+  BILL_CONSTRUCTION,
+  BILL_STANDARD,
+  BILL_TIE_IN,
   billLineName,
+  fullAddress,
   invoiceBillSums,
   billTotals,
   type CancelDocumentInput,
@@ -18,7 +22,7 @@ import mongoose, { type ClientSession, Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError';
 import { clock } from '../../utils/clock';
 import { inTransaction, isDuplicateKey } from '../../utils/db';
-import { fromIsoDate, toIsoDate } from '../../utils/kyivDate';
+import { fromIsoDate, kyivToday, toIsoDate } from '../../utils/kyivDate';
 import type { Actor } from '../applications/application.access';
 import type { ApplicationDocument } from '../applications/application.dto';
 import { loadApplication, loadEditableApplication } from '../applications/application.edit.service';
@@ -32,7 +36,17 @@ import { Invoice } from '../invoices/invoice.model';
 import { recomputeProcessing } from '../processing/processing.summary';
 import { deleteStoredFile } from '../scans/scan.storage';
 import { findUserSummaries } from '../users/user.service';
+import { issueNextBillNumber } from '../numbering/numbering.service';
+import { loadSupplierDetails } from '../supplier/supplier.service';
 import { Bill } from './bill.model';
+import {
+  type BillIssueRecord,
+  type IssueInput,
+  issueDto,
+  issueOutdated,
+  makeIssue,
+  noSupplier,
+} from './billIssue';
 
 export type BillPaymentRecord = {
   _id: Types.ObjectId;
@@ -48,6 +62,8 @@ export type BillLineRecord = {
   scan?: ScanRecord | null;
   /** Paid in parts (2026-12-01): each payment with its receipt. */
   payments?: BillPaymentRecord[];
+  /** The bill made by the registry (2026-12-20). */
+  issue?: BillIssueRecord | null;
 };
 
 export type BillRecord = {
@@ -207,8 +223,15 @@ export async function billSumsOf(bill: Pick<BillRecord, 'invoiceId'>) {
   );
 }
 
+const lineIssueDto = (line: BillLineRecord, issue: BillIssueRecord) =>
+  issueDto(
+    line.billNumber ?? String(issue.seq ?? ''),
+    toIsoDate(line.billDate ?? issue.issuedAt),
+    issue,
+  );
+
 /** The calculation's lines in their order with what was entered, then the lines no longer in it. */
-async function toDtos(rows: BillRecord[]): Promise<BillDto[]> {
+async function toDtos(app: ApplicationDocument, rows: BillRecord[]): Promise<BillDto[]> {
   const ids = (key: 'invoiceId' | 'contractId') => [
     ...new Set(rows.flatMap((row) => (row[key] ? [String(row[key])] : []))),
   ];
@@ -255,7 +278,12 @@ async function toDtos(rows: BillRecord[]): Promise<BillDto[]> {
           uploadedBy: person(scan.uploadedBy),
         }
       : null;
-  const lineDto = (key: string, amount: number | null, line?: BillLineRecord): BillLineDto => ({
+  const lineDto = (
+    key: string,
+    amount: number | null,
+    line: BillLineRecord | undefined,
+    outdated: boolean,
+  ): BillLineDto => ({
     key,
     name: billLineName(key),
     amount,
@@ -269,6 +297,8 @@ async function toDtos(rows: BillRecord[]): Promise<BillDto[]> {
       receipt: scanDto(payment.receipt),
     })),
     paid: fromKopecks(paidKopecks(line)),
+    issue: line?.issue ? lineIssueDto(line, line.issue) : null,
+    issueOutdated: outdated,
   });
 
   return rows.map((row) => {
@@ -277,6 +307,9 @@ async function toDtos(rows: BillRecord[]): Promise<BillDto[]> {
     const sums = sumsOf(invoice);
     const stored = new Map(row.lines.map((line) => [line.key, line]));
     const current = new Set(sums.map((sum) => sum.key));
+    const payer = row.invoiceId ? payerOf.get(String(row.invoiceId)) : null;
+    const outdated = (key: string, amount: number | null, line?: BillLineRecord) =>
+      !!line && lineIssueOutdated(app, key, amount, line, !!invoice?.standard, contract, payer);
     return {
       id: String(row._id),
       applicationId: String(row.applicationId),
@@ -288,10 +321,17 @@ async function toDtos(rows: BillRecord[]): Promise<BillDto[]> {
       contractNumber: contract?.contractNumber ?? null,
       contractDate: contract ? toIsoDate(contract.contractDate) : null,
       lines: [
-        ...sums.map((sum) => lineDto(sum.key, sum.amount, stored.get(sum.key))),
+        ...sums.map((sum) =>
+          lineDto(
+            sum.key,
+            sum.amount,
+            stored.get(sum.key),
+            outdated(sum.key, sum.amount, stored.get(sum.key)),
+          ),
+        ),
         ...row.lines
           .filter((line) => !current.has(line.key))
-          .map((line) => lineDto(line.key, null, line)),
+          .map((line) => lineDto(line.key, null, line, outdated(line.key, null, line))),
       ],
       totals: billTotals(sums),
       cancellation: row.cancellation
@@ -326,7 +366,7 @@ export async function loadChangeableBill(applicationId: string, id: string, acto
 }
 
 export async function billDto(app: ApplicationDocument, id: string) {
-  return (await toDtos([await loadBill(app, id)]))[0]!;
+  return (await toDtos(app, [await loadBill(app, id)]))[0]!;
 }
 
 /** Every bill of a visible application, cancelled ones too, in the order made. */
@@ -335,7 +375,7 @@ export async function listBills(applicationId: string, actor: Actor) {
   const rows = await Bill.find({ applicationId: app._id })
     .sort({ createdAt: 1 })
     .lean<BillRecord[]>();
-  return toDtos(rows);
+  return toDtos(app, rows);
 }
 
 /** The agreement (a «Розрахунок») of this application; a new choice must be valid. */
@@ -373,7 +413,11 @@ export const paidKopecks = (line?: Pick<BillLineRecord, 'payments'> | null) =>
   (line?.payments ?? []).reduce((sum, payment) => sum + (payment.amountKopecks ?? 0), 0);
 /** A line worth keeping: with a bill's number, date or scan, or a payment. */
 export const hasData = (line: BillLineRecord) =>
-  !!line.billNumber || !!line.billDate || !!line.scan || (line.payments?.length ?? 0) > 0;
+  !!line.billNumber ||
+  !!line.billDate ||
+  !!line.scan ||
+  !!line.issue ||
+  (line.payments?.length ?? 0) > 0;
 
 /**
  * «№ 12 від 03.11.2026, оплачено 1 000,00 грн 05.11.2026; 500,00 грн 20.11.2026»: a line in
@@ -429,6 +473,16 @@ async function storedLines(
       );
     }
     const old = before.get(entry.key);
+    // The bill handed over (2026-12-20): its number and date say what its printed form says.
+    if (
+      old?.issue &&
+      (entry.billNumber !== (old.billNumber ?? null) || entry.billDate !== isoOrNull(old.billDate))
+    ) {
+      throw fieldError(
+        `lines.${index}.billNumber`,
+        `Рахунок «${billLineName(entry.key)}» сформовано: його № і дату не змінюють.`,
+      );
+    }
     if (entry.billDate && entry.billDate !== isoOrNull(old?.billDate)) {
       await assertDocumentDate(app, `lines.${index}.billDate`, entry.billDate, 'Дата рахунку');
     }
@@ -481,9 +535,15 @@ async function storedLines(
     }
     const line: BillLineRecord = {
       key,
-      billNumber: entry?.billNumber ?? null,
-      billDate: entry?.billDate ? fromIsoDate(entry.billDate) : null,
+      // A bill made by the registry keeps its number and date whatever the form sent.
+      billNumber: old?.issue ? (old.billNumber ?? null) : (entry?.billNumber ?? null),
+      billDate: old?.issue
+        ? (old.billDate ?? null)
+        : entry?.billDate
+          ? fromIsoDate(entry.billDate)
+          : null,
       ...(old?.scan && { scan: old.scan }),
+      ...(old?.issue && { issue: old.issue }),
       payments,
     };
     if (hasData(line)) lines.push(line);
@@ -634,6 +694,178 @@ export async function updateBill(
   await Promise.all(dropped.map((scan) => deleteStoredFile(scan.fileId, 'pdf')));
   // The stage follows the bill and its payment (2026-11-26).
   await recomputeProcessing(app._id);
+  return billDto(app, id);
+}
+
+/** «будівельно-монтажні роботи»: what the line pays for, in brackets after the service. */
+function serviceDetail(key: string) {
+  if (key === BILL_CONSTRUCTION) return 'будівельно-монтажні роботи';
+  if (key === BILL_TIE_IN) return 'врізання';
+  if (key === BILL_STANDARD) return null;
+  return billLineName(key);
+}
+
+/**
+ * What a line's bill is made of (2026-12-20): its number and date, the calculation's sum, what
+ * it pays for, the buyer — the tripartite agreement's payer or the customer — the object's
+ * address and the contract. Also what a bill made is checked against: when it says other, it
+ * is made again.
+ */
+function lineIssueInput(
+  app: Pick<ApplicationDocument, 'customer' | 'settlement' | 'objectAddress'>,
+  key: string,
+  amount: number,
+  line: { number: string; date: Date },
+  standard: boolean,
+  contract: Pick<ContractSource, 'contractNumber'> | null | undefined,
+  payer: string | null | undefined,
+): Omit<IssueInput, 'supplier'> {
+  const detail = serviceDetail(key);
+  return {
+    number: line.number,
+    date: line.date,
+    amount,
+    subject: `${standard ? 'стандартне' : 'нестандартне'} приєднання до газових мереж${detail ? ` (${detail})` : ''}`,
+    buyer: payer?.trim() || app.customer,
+    address: fullAddress(app.settlement ?? null, app.objectAddress),
+    contractNumber: contract?.contractNumber ?? null,
+  };
+}
+
+/** The line's bill says other than the calculation, contract or application now. */
+function lineIssueOutdated(
+  app: ApplicationDocument,
+  key: string,
+  amount: number | null,
+  line: BillLineRecord,
+  standard: boolean,
+  contract: Pick<ContractSource, 'contractNumber'> | null | undefined,
+  payer: string | null | undefined,
+) {
+  if (!line.issue) return false;
+  // A work no longer in the calculation, or without a sum: nothing to make it of.
+  if (amount === null || amount <= 0) return true;
+  return issueOutdated(
+    line.issue,
+    lineIssueInput(
+      app,
+      key,
+      amount,
+      {
+        number: line.billNumber ?? String(line.issue.seq ?? ''),
+        date: line.billDate ?? line.issue.issuedAt,
+      },
+      standard,
+      contract,
+      payer,
+    ),
+  );
+}
+
+/**
+ * «Сформувати рахунок» for a line (agreed 2026-12-20). A line without a number gets the next of
+ * the registry's numbering (one for the whole company, from 1 each year) and today's Kyiv date;
+ * a line numbered by the accounts department keeps its number (today's date when it had none).
+ * The bill's text — sum, buyer, address, contract, the supplier's details, the purpose also in
+ * its QR code — is kept as made: printing it again gives the same bill. When the calculation,
+ * the contract, the payer or the application changed since and the bill says other, it is made
+ * again with the changes, under the same number and date.
+ */
+export async function issueBillLine(
+  applicationId: string,
+  id: string,
+  key: string,
+  actor: Actor,
+  context: RequestContext,
+) {
+  const { app, bill } = await loadChangeableBill(applicationId, id, actor);
+  const invoice = bill.invoiceId
+    ? await Invoice.findById(bill.invoiceId).select(INVOICE_SOURCE_FIELDS).lean<InvoiceSource>()
+    : null;
+  const sum = sumsOf(invoice).find((row) => row.key === key);
+  if (!invoice || !sum || sum.amount <= 0) {
+    throw new ApiError(
+      409,
+      'UNKNOWN_BILL_LINE',
+      `У розрахунку немає рядка «${billLineName(key)}» із сумою: оновіть рахунок.`,
+    );
+  }
+  const [contract, tripartite] = await Promise.all([
+    Contract.findById(bill.contractId).select(CONTRACT_SOURCE_FIELDS).lean<ContractSource>(),
+    Agreement.findOne({ invoiceId: invoice._id, kind: 'TRIPARTITE', active: true })
+      .select('payer')
+      .lean<{ payer?: string | null }>(),
+  ]);
+  const standard = !!invoice.standard;
+  const made = bill.lines.find((line) => line.key === key);
+  if (
+    made?.issue &&
+    !lineIssueOutdated(app, key, sum.amount, made, standard, contract, tripartite?.payer)
+  ) {
+    return billDto(app, id);
+  }
+  const supplier = await loadSupplierDetails();
+  if (!supplier) throw noSupplier();
+  const today = kyivToday();
+
+  await inTransaction(async (session) => {
+    const fresh = await Bill.findOne({ _id: bill._id, version: bill.version })
+      .session(session)
+      .lean<BillRecord>();
+    if (!fresh) throw billConflict();
+    const old = fresh.lines.find((line) => line.key === key);
+    const seq = old?.billNumber ? null : await issueNextBillNumber(today.year, session);
+    const number = old?.billNumber ?? String(seq);
+    const date = old?.billDate ?? today.date;
+    const issue = await makeIssue({
+      ...lineIssueInput(
+        app,
+        key,
+        sum.amount,
+        { number, date },
+        standard,
+        contract,
+        tripartite?.payer,
+      ),
+      // A bill made again keeps the registry's number of the first (2026-12-20).
+      seq: seq ?? old?.issue?.seq ?? null,
+      supplier,
+      actorId: actor.id,
+    });
+    const line: BillLineRecord = {
+      key,
+      ...old,
+      billNumber: number,
+      billDate: date,
+      payments: old?.payments ?? [],
+      issue,
+    };
+    const lines = old
+      ? fresh.lines.map((row) => (row.key === key ? line : row))
+      : [...fresh.lines, line];
+    const { matchedCount } = await Bill.updateOne(
+      { _id: bill._id, version: bill.version },
+      { $set: { lines, updatedBy: actor.id }, $inc: { version: 1 } },
+      { session },
+    );
+    if (matchedCount === 0) throw billConflict();
+    await auditBill(
+      'BILL_FORMED',
+      actor,
+      app,
+      bill,
+      await namingOf(bill),
+      context,
+      {
+        changes: old?.issue
+          ? [{ field: `issue:${key}`, from: 'сформовано', to: 'сформовано заново зі змінами' }]
+          : [{ field: `line:${key}`, from: lineText(old), to: lineText(line) }],
+        line: billLineName(key),
+        billNumber: number,
+      },
+      session,
+    );
+  });
   return billDto(app, id);
 }
 

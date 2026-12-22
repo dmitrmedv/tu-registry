@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { addCalendarDays, calendarDaysBetween } from '../dates';
 import type { ScanDto } from '../scan';
+import type { SupplierDetails } from './supplier';
 import type { InvoiceWorkGroup } from './invoice';
 import { amountField, fromKopecks, toKopecks } from '../money';
 
@@ -193,6 +194,30 @@ export type BillPaymentDto = {
   receipt: ScanDto | null;
 };
 
+/**
+ * A line's bill as the registry made it (agreed 2026-12-20): what the printed bill and its QR
+ * code say, kept as it was made — a later change of the calculation, the customer or the
+ * supplier's details does not change a bill already handed over.
+ */
+export type BillIssueDto = {
+  number: string;
+  date: string;
+  /** With VAT, as in the calculation when the bill was made. */
+  amount: number;
+  vat: number;
+  /** «Сплата за нестандартне приєднання до газових мереж (будівельно-монтажні роботи) за адресою: …». */
+  service: string;
+  /** The customer, or the payer of a tripartite agreement. */
+  buyer: string;
+  contractNumber: string | null;
+  /** Also in the QR code, the same text. */
+  purpose: string;
+  supplier: SupplierDetails;
+  /** «Орлова Н.Г.»: who made it. */
+  issuedBy: string;
+  issuedAt: string;
+};
+
 export type BillLineDto = {
   key: string;
   name: string;
@@ -206,6 +231,13 @@ export type BillLineDto = {
   payments: BillPaymentDto[];
   /** The sum of the payments; 0 — none. */
   paid: number;
+  /** The bill made by the registry (2026-12-20); its number and date are then fixed. */
+  issue: BillIssueDto | null;
+  /**
+   * The bill made says other than the calculation, the contract or the application now
+   * (2026-12-20): «Сформувати рахунок» makes it again with the changes, the same number and date.
+   */
+  issueOutdated: boolean;
 };
 
 export type BillDto = {

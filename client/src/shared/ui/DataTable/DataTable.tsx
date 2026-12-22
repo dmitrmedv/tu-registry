@@ -34,6 +34,8 @@ export type DataTableColumn<T> = {
   cell: (row: T) => ReactNode;
   /** Long text wraps within the width; short values stay on one line. */
   wrap?: boolean;
+  /** Centred cells (dates, document numbers); the rest to the left. */
+  align?: 'center';
   /** The default width, px. */
   size: number;
   minSize?: number;
@@ -233,7 +235,13 @@ export function DataTable<T extends RowData>({
               {headers.map((header) => {
                 const column = byId.get(header.column.id)!;
                 return (
-                  <td key={header.id} className={column.wrap ? styles.wrap : styles.nowrap}>
+                  <td
+                    key={header.id}
+                    className={clsx(
+                      column.wrap ? styles.wrap : styles.nowrap,
+                      column.align === 'center' && styles.alignCenter,
+                    )}
+                  >
                     {column.cell(row.original)}
                   </td>
                 );

@@ -21,6 +21,7 @@ import {
   useUploadResponseScan,
 } from './queries';
 import { useDayOff } from '@/features/calendar';
+import { OverdueNotice, useOverdueBlocked, useOverdueDue } from '@/features/processing';
 
 type FormInput = z.input<typeof createResponseSchema>;
 type FormOutput = z.output<typeof createResponseSchema>;
@@ -64,17 +65,28 @@ export function ResponseDialog({ app, response: initial, onClose, onSaved }: Pro
       outgoingNumber: initial?.outgoingNumber ?? '',
       responseDate: initial?.responseDate ?? kyivCalendarDate(),
       engineer: initial?.engineer.id ?? '',
+      overdueReason: '',
     },
   });
+  // Past the term (2026-12-19): known ahead for a new response, or refused by the server.
+  const [refusal, setRefusal] = useState<{ date: string; message: string } | null>(null);
+  const responseDate = watch('responseDate');
+  const dueDate = useOverdueDue(app, 'response', responseDate, response?.responseDate);
+  const refused = refusal?.date === responseDate ? refusal.message : null;
+  const blocked = useOverdueBlocked(dueDate, refused);
 
   const save = async (values: FormOutput) => {
-    if (!response) return create.mutateAsync(values);
-    const current: FormOutput = {
+    if (!response) {
+      // The reason only when asked for (past the term).
+      const { overdueReason, ...fields } = values;
+      return create.mutateAsync(overdueReason ? { ...fields, overdueReason } : fields);
+    }
+    const current = {
       outgoingNumber: response.outgoingNumber,
       responseDate: response.responseDate,
       engineer: response.engineer.id,
     };
-    const changed = (Object.keys(current) as (keyof FormOutput)[]).filter(
+    const changed = (Object.keys(current) as (keyof typeof current)[]).filter(
       (field) => values[field] !== current[field],
     );
     if (changed.length === 0) return response;
@@ -83,6 +95,10 @@ export function ResponseDialog({ app, response: initial, onClose, onSaved }: Pro
       input: {
         version: response.version,
         ...Object.fromEntries(changed.map((field) => [field, values[field]])),
+        // The reason goes with a new date, judged again.
+        ...(changed.includes('responseDate') && values.overdueReason
+          ? { overdueReason: values.overdueReason }
+          : {}),
       },
     });
   };
@@ -93,6 +109,10 @@ export function ResponseDialog({ app, response: initial, onClose, onSaved }: Pro
       saved = await save(values);
     } catch (error) {
       const apiError = toApiError(error);
+      if (apiError.code === 'DEADLINE_EXPIRED') {
+        setRefusal({ date: values.responseDate, message: apiError.message });
+        return;
+      }
       const fieldErrors = (apiError.details as ServerErrorDetails | undefined)?.fieldErrors ?? {};
       const fields = Object.entries(fieldErrors);
       for (const [field, messages] of fields) {
@@ -122,7 +142,13 @@ export function ResponseDialog({ app, response: initial, onClose, onSaved }: Pro
       title={initial ? `Відповідь № ${initial.outgoingNumber}` : 'Нова відповідь'}
       onClose={onClose}
       footer={
-        <Button type="submit" form={FORM_ID} variant="primary" loading={isSubmitting}>
+        <Button
+          type="submit"
+          form={FORM_ID}
+          variant="primary"
+          loading={isSubmitting}
+          disabled={blocked}
+        >
           {response ? 'Зберегти' : 'Додати'}
         </Button>
       }
@@ -140,6 +166,13 @@ export function ResponseDialog({ app, response: initial, onClose, onSaved }: Pro
           max={kyivCalendarDate()}
           error={errors.responseDate?.message ?? dayOff(watch('responseDate'))}
           {...register('responseDate')}
+        />
+        <OverdueNotice
+          kind="response"
+          dueDate={dueDate}
+          refusal={refused}
+          reasonError={errors.overdueReason?.message}
+          reason={register('overdueReason')}
         />
         {engineers.isPending ? (
           // An uncontrolled select would otherwise settle on whichever option comes first.

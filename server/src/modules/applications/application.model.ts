@@ -13,6 +13,7 @@ import {
   CONNECTION_TYPES,
   REGISTRATION_MODES,
   RESPONSIBLE_PARTIES,
+  SUBMISSION_METHODS,
   SETTLEMENT_MAX,
 } from '@tu-registry/shared';
 import { type HydratedDocument, type InferSchemaType, Schema, model } from 'mongoose';
@@ -24,6 +25,17 @@ const annulmentSchema = new Schema(
     reason: { type: String, required: true, trim: true, maxlength: 500 },
     at: { type: Date, required: true },
     by: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  },
+  { _id: false },
+);
+
+/** The engineer who prepares the TU and the response (2026-12-19), the name as when assigned. */
+const assignmentSchema = new Schema(
+  {
+    engineerId: { type: Schema.Types.ObjectId, ref: 'Engineer', required: true },
+    engineerName: { type: String, required: true },
+    assignedAt: { type: Date, required: true },
+    assignedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { _id: false },
 );
@@ -92,6 +104,8 @@ const applicationSchema = new Schema(
     // Required for new records (Zod); older ones got it from their settlement via
     // `npm run db:migrate` where the settlement made it clear.
     areaType: { type: String, enum: AREA_TYPES },
+    // Required by the API for new records (2026-12-17); older ones have none until edited.
+    submissionMethod: { type: String, enum: SUBMISSION_METHODS },
     // Required by the API; records from before 2026-11-18 have none.
     gasificationType: { type: String, enum: GASIFICATION_TYPES },
     objectType: { type: String, enum: OBJECT_TYPES, required: true },
@@ -108,6 +122,7 @@ const applicationSchema = new Schema(
     registrationMode: { type: String, enum: REGISTRATION_MODES, required: true },
     status: { type: String, enum: APPLICATION_STATUSES, default: 'ACTIVE', required: true },
     annulment: { type: annulmentSchema, default: undefined },
+    assignment: { type: assignmentSchema, default: undefined },
     scan: { type: scanRecordSchema, default: undefined },
     // Absent until the first change of documents or `db:migrate`: read as REGISTERED.
     processing: { type: processingSchema, default: undefined },

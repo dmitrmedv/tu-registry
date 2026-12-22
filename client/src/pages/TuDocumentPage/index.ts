@@ -1,0 +1,1 @@
+export { TuDocumentPage } from './TuDocumentPage';

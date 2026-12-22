@@ -18,6 +18,7 @@ const saved: InvoiceDto = {
   standard: false,
   invoiceNumber: '6442/1',
   agreementNumber: 1,
+  estimateQueue: null,
   invoiceDate: '2026-03-25',
   comment: null,
   works: [],
@@ -52,6 +53,7 @@ const estimate: EstimateDto = {
   id: 'es0000000000000000000001',
   applicationId: APP.id,
   projectId: PROJECT_ID,
+  queue: 1,
   checkDate: null,
   amount: 2228653.2,
   subcontractAmount: null,
@@ -68,6 +70,7 @@ const stubCard = (
   connectionPoint: 'UNDERGROUND' | 'ABOVE_GROUND',
   created: unknown[],
   invoices: InvoiceDto[] = [],
+  estimates: EstimateDto[] = [estimate],
 ) =>
   server.use(
     signedInAs(owner),
@@ -86,7 +89,7 @@ const stubCard = (
       const workingDays = { '2026-04-02': 10, '2026-04-03': 11 }[date] ?? 1;
       return HttpResponse.json({ workingDays, norm: 10, overdueBy: Math.max(0, workingDays - 10) });
     }),
-    mock.get(`${BASE}/estimates`, () => HttpResponse.json([estimate])),
+    mock.get(`${BASE}/estimates`, () => HttpResponse.json(estimates)),
     mock.get(`${BASE}/invoices`, () => HttpResponse.json(invoices)),
     mock.post(`${BASE}/invoices`, async ({ request }) => {
       created.push(await request.json());
@@ -170,6 +173,61 @@ describe('invoice in the application card', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it("is made from the first free queue's estimate, its sum «за кошторисом» (2026-12-13)", async () => {
+    const created: unknown[] = [];
+    const second: EstimateDto = {
+      ...estimate,
+      id: 'es0000000000000000000002',
+      queue: 2,
+      amount: 5000,
+    };
+    const recalculated: EstimateDto = {
+      ...second,
+      id: 'es0000000000000000000003',
+      amount: 4000,
+      superseded: {
+        at: '2026-03-22T10:00:00.000Z',
+        by: { id: owner.id, fullName: 'Олена Коваль' },
+      },
+    };
+    // Queue 1 has its calculation already.
+    stubCard(
+      'ABOVE_GROUND',
+      created,
+      [{ ...saved, estimateQueue: 1 }],
+      [estimate, recalculated, second],
+    );
+    const { user } = renderApp(`/applications/${APP.id}?tab=invoice`);
+
+    await user.click(await screen.findByRole('button', { name: 'Додати розрахунок' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Новий розрахунок' });
+    const queue = within(dialog).getByLabelText('Кошторис');
+    expect(queue).toHaveValue('2');
+    // The agreement is numbered as the queue.
+    expect(within(dialog).getByLabelText('До додаткової угоди №')).toHaveValue('2');
+    expect(
+      Array.from((queue as HTMLSelectElement).options).map((option) => [
+        option.textContent,
+        option.disabled,
+      ]),
+    ).toEqual([
+      [expect.stringMatching(/^Черга № 1 — 2\s228\s653,20 грн \(є розрахунок\)$/), true],
+      [expect.stringMatching(/^Черга № 2 — 5\s000,00 грн$/), false],
+    ]);
+
+    const list = within(within(dialog).getByRole('region', { name: CONSTRUCTION }));
+    await user.click(list.getByRole('button', { name: 'Додати роботу' }));
+    await user.type(
+      list.getByLabelText(/^Робота \d+$/),
+      'Будівельно-монтажні роботи за кошторисом',
+    );
+    // The chosen queue's current estimate, not the recalculated one.
+    expect((list.getByLabelText('Вартість, грн') as HTMLInputElement).value).toMatch(/^5\s000,00$/);
+    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0]).toMatchObject({ estimateQueue: 2, agreementNumber: 2 });
+  });
+
   it('takes the next agreement; no earthworks above ground; says at once the date misses the term', async () => {
     stubCard(
       'ABOVE_GROUND',
@@ -213,9 +271,7 @@ describe('invoice in the application card', () => {
     // A Saturday: said at once, in the note's place (2026-11-22).
     await user.clear(date);
     await user.type(date, '2026-04-04');
-    await waitFor(() =>
-      expect(note).toHaveTextContent('Неробочий день за календарем (04.04.2026) — оберіть робочий'),
-    );
+    await waitFor(() => expect(note).toHaveTextContent('Неробочий день!'));
     expect(note.className).toMatch(/error/);
     expect(date).toHaveAttribute('aria-invalid', 'true');
     await user.clear(date);

@@ -1,8 +1,28 @@
 // Enums are declared as const tuples so the same source feeds TypeScript types,
 // Zod schemas (z.enum(ROLES)) and Mongoose schema `enum` validators.
 
-export const ROLES = ['USER', 'ADMIN'] as const;
+/**
+ * USER registers applications of their department; VTV_HEAD (начальник ВТВ) sees every
+ * department and assigns the engineers; ENGINEER prepares technical conditions and responses
+ * (2026-12-19, decision 104); ADMIN does everything.
+ */
+export const ROLES = ['USER', 'VTV_HEAD', 'ENGINEER', 'ADMIN'] as const;
 export type Role = (typeof ROLES)[number];
+
+/** Applications of every department: an admin and the head of the ВТВ (2026-12-19). */
+export const seesAllDepartments = (role: Role) => role === 'ADMIN' || role === 'VTV_HEAD';
+
+/** Who chooses an application's engineer (2026-12-19). */
+export const canAssignEngineers = (role: Role) => role === 'ADMIN' || role === 'VTV_HEAD';
+
+/**
+ * Who registers applications and so edits and annuls them, sees «Фактично внесено» (2026-12-19):
+ * registrars and admins; never the ВТВ's engineers or head.
+ */
+export const canRegisterApplications = (role: Role) => role === 'USER' || role === 'ADMIN';
+
+/** The invoice for technical conditions is entered by others, not a ВТВ engineer (2026-12-21). */
+export const entersTuInvoices = (role: Role) => role !== 'ENGINEER';
 
 export const OBJECT_TYPES = ['DOMESTIC', 'NON_DOMESTIC'] as const;
 export type ObjectType = (typeof OBJECT_TYPES)[number];
@@ -10,6 +30,10 @@ export type ObjectType = (typeof OBJECT_TYPES)[number];
 /** Urban or rural locality of the object. */
 export const AREA_TYPES = ['URBAN', 'RURAL'] as const;
 export type AreaType = (typeof AREA_TYPES)[number];
+
+/** How the application came in: in person or through the online service (2026-12-17). */
+export const SUBMISSION_METHODS = ['IN_PERSON', 'SERVICE'] as const;
+export type SubmissionMethod = (typeof SUBMISSION_METHODS)[number];
 
 /** New gasification, or reconstruction of a connection that exists (agreed 2026-11-18). */
 export const GASIFICATION_TYPES = ['NEW', 'RECONSTRUCTION'] as const;
@@ -103,6 +127,43 @@ export const PROCESSING_STAGES = [
 ] as const;
 export type ProcessingStage = (typeof PROCESSING_STAGES)[number];
 
+/** Before the TU: the application is in the ВТВ's work. */
+export const TU_PENDING_STAGES = [
+  'REGISTERED',
+  'IN_PROGRESS',
+  'RESPONDED',
+] as const satisfies readonly ProcessingStage[];
+/** From the TU on: the furthest document in force. */
+export const AFTER_TU_STAGES = [
+  'TU_PREPARED',
+  'CONTRACT_SIGNED',
+  'PROJECT_APPROVED',
+  'BILL_ISSUED',
+  'PAID',
+  'INSTALLATION',
+  'TIED_IN',
+] as const satisfies readonly ProcessingStage[];
+
+/**
+ * Where an application in the ВТВ's work stands (2026-12-19/20), as the dashboard and the
+ * registry show it: counted now by the TU clock, never stored. «Не розписано» — no engineer;
+ * «В роботі» — an engineer assigned; «На узгодженні» — the TU added, no number yet;
+ * «Прострочено» — past the term, the clock running; «Уточнення даних» — a response given, the
+ * customer's documents awaited (the clock paused).
+ */
+export const PRE_TU_STATUSES = [
+  'UNASSIGNED',
+  'IN_WORK',
+  'AGREEMENT',
+  'OVERDUE',
+  'CLARIFICATION',
+] as const;
+export type PreTuStatus = (typeof PRE_TU_STATUSES)[number];
+
+/** The registry's «Стан» (2026-12-20): the ВТВ's statuses before the TU, then the stages. */
+export const REGISTRY_STAGES = [...PRE_TU_STATUSES, ...AFTER_TU_STAGES, 'ANNULLED'] as const;
+export type RegistryStage = (typeof REGISTRY_STAGES)[number];
+
 /**
  * «Монтаж»: which networks Odesagaz's own fitters build (2026-12-02) — the external or the
  * internal ones; a reconstruction is a kind of its own, with no choice.
@@ -151,6 +212,7 @@ export const AUDIT_ACTIONS = [
   'REG_NUMBER_CHANGED',
   'REG_DATE_CHANGED',
   'APPLICATION_ANNULLED',
+  'APPLICATION_ASSIGNED',
   'APPLICATION_RESTORED',
   'APPLICATION_DELETED',
   'DEPARTMENT_CREATED',
@@ -178,6 +240,10 @@ export const AUDIT_ACTIONS = [
   'CALENDAR_DAY_CREATED',
   'CALENDAR_DAY_UPDATED',
   'CALENDAR_DAY_DELETED',
+  'SUPPLIER_UPDATED',
+  'PRICE_PROTOCOL_CREATED',
+  'PRICE_PROTOCOL_UPDATED',
+  'PRICE_PROTOCOL_DELETED',
   'RESPONSE_CREATED',
   'RESPONSE_UPDATED',
   'RESPONSE_CANCELLED',
@@ -191,6 +257,7 @@ export const AUDIT_ACTIONS = [
   'TU_PAYMENT_CREATED',
   'TU_PAYMENT_UPDATED',
   'TU_PAYMENT_DELETED',
+  'TU_PAYMENT_FORMED',
   'CONTRACT_CREATED',
   'CONTRACT_UPDATED',
   'CONTRACT_CANCELLED',
@@ -213,6 +280,7 @@ export const AUDIT_ACTIONS = [
   'BILL_CANCELLED',
   'BILL_RESTORED',
   'BILL_DELETED',
+  'BILL_FORMED',
   'AGREEMENT_CREATED',
   'AGREEMENT_UPDATED',
   'AGREEMENT_CANCELLED',

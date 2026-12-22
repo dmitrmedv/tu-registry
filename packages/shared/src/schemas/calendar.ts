@@ -31,8 +31,9 @@ export function isWorkingDate(isoDate: string, exception?: CalendarDayKind | nul
  * A document date on a day off (2026-11-22): refused by the server and shown at once in the
  * form, with the same words.
  */
-export function dayOffMessage(isoDate: string) {
-  return `Неробочий день за календарем (${isoDate.split('-').reverse().join('.')}) — оберіть робочий`;
+export function dayOffMessage(_isoDate: string) {
+  // Short since 2026-12-20: the date is in the field next to it.
+  return 'Неробочий день!';
 }
 
 /** An exception of the calendar as every user may read it, to check a date while it is typed. */
@@ -99,10 +100,18 @@ export type DeadlineDto = {
   used: number;
   /** norm − used; negative once overdue. */
   remaining: number;
-  /** The last working day of the term. */
-  dueDate: string;
+  /**
+   * The last working day of the term; null while the TU clock is paused (2026-12-19): the end
+   * moves with the day the documents come.
+   */
+  dueDate: string | null;
   /** Working days past the term; 0 when within it. */
   overdueBy: number;
   /** The document exists (`used` counts to its date), or is still awaited (to today). */
   done: boolean;
+  /**
+   * The TU clock waits for the customer (2026-12-19): a response was given and its documents
+   * have not come yet. Always false for the response's own term.
+   */
+  paused: boolean;
 };

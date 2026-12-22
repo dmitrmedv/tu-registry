@@ -1,3 +1,4 @@
+import { canRegisterApplications } from '@tu-registry/shared';
 import type { Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError';
 import { clock } from '../../utils/clock';
@@ -27,7 +28,12 @@ type UploadedFile = { path: string; originalname: string; size: number };
  * Scans do not bump the application's version: they never conflict with an edit of its fields.
  */
 export async function assertScanEditable(id: string, actor: Actor) {
-  return loadEditableApplication(id, actor);
+  const app = await loadEditableApplication(id, actor);
+  // Part of the application: edited by those who register them (2026-12-19).
+  if (!canRegisterApplications(actor.role)) {
+    throw ApiError.forbidden('Змінювати скан заяви може лише реєстратор або адміністратор');
+  }
+  return app;
 }
 
 async function recordScanChange(

@@ -46,7 +46,7 @@ export type UserDto = {
   id: string;
   login: string;
   fullName: string;
-  /** Users see and work with their department's applications; admins see all. */
+  /** Users see and work with their department's applications; admins and VTV heads see all. */
   department: Department;
   role: Role;
   canManageRegistration: boolean;

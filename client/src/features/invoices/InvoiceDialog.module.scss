@@ -46,6 +46,10 @@
     width: 4rem;
   }
 
+  > select {
+    width: auto;
+  }
+
   > p {
     flex-basis: 100%;
   }

@@ -12,6 +12,7 @@ export const billRouter = Router({ mergeParams: true });
 billRouter.get('/', controller.list);
 billRouter.post('/', controller.create);
 billRouter.patch('/:bid', controller.update);
+billRouter.post('/:bid/lines/:key/issue', controller.issueLine);
 billRouter.post('/:bid/cancel', controller.cancel);
 billRouter.post('/:bid/restore', requireRole('ADMIN'), controller.restore);
 billRouter.delete('/:bid', requireRole('ADMIN'), controller.remove);

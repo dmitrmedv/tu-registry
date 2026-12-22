@@ -27,12 +27,17 @@ import { useDayOff } from '@/features/calendar';
 
 const FORM_ID = 'estimate-form';
 
+/** « черги № 2»: the first queue is not named — most projects have no other (2026-12-13). */
+const queueText = (queue: number) => (queue > 1 ? ` черги № ${queue}` : '');
+
 type Props = {
   applicationId: string;
   /** The estimate to change; a new one (the first, or a recalculation) when absent. */
   estimate?: EstimateDto;
-  /** A new estimate replaces the current one. */
+  /** A new estimate replaces the current one of its queue. */
   recalculation?: boolean;
+  /** The queue of a new estimate (2026-12-13). */
+  queue: number;
   onClose: () => void;
   onSaved: (saved: EstimateDto) => void;
 };
@@ -46,6 +51,7 @@ export function EstimateDialog({
   applicationId,
   estimate: initial,
   recalculation,
+  queue,
   onClose,
   onSaved,
 }: Props) {
@@ -73,7 +79,7 @@ export function EstimateDialog({
     formState: { errors, isSubmitting },
   } = useForm<FormInput, unknown, FormData>({
     resolver: zodResolver(formSchema),
-    defaultValues: formDefaults(initial),
+    defaultValues: formDefaults(initial, queue),
   });
 
   const save = async (values: FormData) => {
@@ -84,7 +90,16 @@ export function EstimateDialog({
       values.subcontractAmount === estimate.subcontractAmount;
     return unchanged
       ? estimate
-      : update.mutateAsync({ id: estimate.id, input: { ...values, version: estimate.version } });
+      : update.mutateAsync({
+          id: estimate.id,
+          // The queue is the estimate's own: not changed.
+          input: {
+            checkDate: values.checkDate,
+            amount: values.amount,
+            subcontractAmount: values.subcontractAmount,
+            version: estimate.version,
+          },
+        });
   };
 
   const onSubmit = handleSubmit(async (values) => {
@@ -120,7 +135,7 @@ export function EstimateDialog({
       busy={isSubmitting}
       open
       size="xl"
-      title={estimate ? 'Кошторис' : recalculation ? 'Перерахований кошторис' : 'Новий кошторис'}
+      title={`${estimate ? 'Кошторис' : recalculation ? 'Перерахований кошторис' : 'Новий кошторис'}${queueText(estimate?.queue ?? queue)}`}
       onClose={onClose}
       footer={
         <Button type="submit" form={FORM_ID} variant="primary" loading={isSubmitting}>
@@ -131,7 +146,8 @@ export function EstimateDialog({
       <form id={FORM_ID} onSubmit={onSubmit} noValidate className={documentStyles.formContents}>
         {recalculation && !estimate && (
           <p className={documentStyles.muted}>
-            Чинний кошторис лишиться в картці з позначкою «Перераховано»; проєкт не зміниться.
+            Чинний кошторис{queueText(queue)} лишиться в картці з позначкою «Перераховано»; проєкт
+            не зміниться.
           </p>
         )}
         <div className={styles.row}>

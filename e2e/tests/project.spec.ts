@@ -26,7 +26,12 @@ test('adds a project, then its estimate, and recalculates the estimate without t
   await page.request.post(`/api/v1/applications/${id}/technical-conditions`, {
     headers,
     data: {
-      tuNumber: '0088/ТУ',
+      tuNumber: '88',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: today,
       engineer: engineer.id,
       gasFlow: 3,
@@ -116,4 +121,29 @@ test('adds a project, then its estimate, and recalculates the estimate without t
   ).toBeVisible();
   await expect(estimate.getByRole('button', { name: 'Редагувати кошторис' })).toHaveCount(0);
   await expect(frame.getByRole('button', { name: 'Редагувати' })).toBeVisible();
+
+  // A queue of construction (2026-12-13): the next estimate stands beside the first queue's.
+  await estimate.getByRole('button', { name: 'Додати кошторис наступної черги' }).click();
+  const queue = page.getByRole('dialog', { name: 'Новий кошторис черги № 2' });
+  await queue.getByLabel('Сума кошторису, грн').fill('40000');
+  await queue.getByRole('button', { name: 'Додати' }).click();
+  await expect(queue).toBeHidden();
+  await expect(estimate).toContainText(/Черга№ 2/);
+  await expect(estimate).not.toContainText('Перераховано');
+
+  // The calculation is made from a queue's estimate: the first free one, its sum by default.
+  await page.getByRole('button', { name: 'Додати модуль' }).click();
+  await page
+    .getByRole('dialog', { name: 'Додати модуль' })
+    .getByRole('button', { name: 'Розрахунок' })
+    .click();
+  const invoice = page.getByRole('dialog', { name: 'Новий розрахунок' });
+  await expect(invoice.getByLabel('Кошторис')).toHaveValue('1');
+  await invoice.getByLabel('Кошторис').selectOption('2');
+  const construction = invoice.getByRole('region', {
+    name: 'Будівельно-монтажні роботи та врізання',
+  });
+  await construction.getByRole('button', { name: 'Додати роботу' }).click();
+  await construction.getByLabel(/^Робота \d+$/).fill('Будівельно-монтажні роботи за кошторисом');
+  await expect(construction.getByLabel('Вартість, грн')).toHaveValue(/^40\s000,00$/);
 });

@@ -23,6 +23,7 @@ const invoice = (id: string, agreementNumber: number | null, total: number): Inv
   standard: false,
   invoiceNumber: null,
   agreementNumber,
+  estimateQueue: null,
   invoiceDate: '2026-03-25',
   comment: null,
   works: [{ group: 'CONSTRUCTION', name: 'Будівельно-монтажні роботи', amount: total }],
@@ -204,8 +205,16 @@ describe('additional agreement in the contract tab (2026-11-27)', () => {
   });
 
   it('states a later queue’s whole construction cost so far (2026-11-29)', async () => {
-    const second = { ...saved, id: 'dddddddddddddddddddddd02', agreementNumber: 2, amount: 100.5 };
-    stubCard([], [saved, second]);
+    // The earlier queues' agreements, each to its own calculation (2026-12-13).
+    const first = { ...saved, invoiceId: 'cccccccccccccccccccccc01' };
+    const second = {
+      ...saved,
+      id: 'dddddddddddddddddddddd02',
+      invoiceId: 'cccccccccccccccccccccc02',
+      agreementNumber: 2,
+      amount: 100.5,
+    };
+    stubCard([], [first, second]);
     const { user } = renderApp(`/applications/${APP.id}?tab=contract`);
     const frame = await screen.findByRole('region', { name: 'Додаткова угода № 2' });
     expect(
@@ -251,6 +260,13 @@ describe('additional agreement in the contract tab (2026-11-27)', () => {
     const frame = await screen.findByRole('region', { name: 'Додаткова угода № 1' });
 
     await user.click(within(frame).getByRole('button', { name: 'Додати додаткову угоду' }));
+    // The only billed calculation has its ordinary one: only a tripartite is left (2026-12-13).
+    const kinds = within(await screen.findByRole('group', { name: 'Вид додаткової угоди' }));
+    const regular = kinds.getByRole('button', { name: /^Звичайна/ });
+    expect(regular).toBeDisabled();
+    expect(regular).toHaveTextContent(
+      'До кожного розрахунку з рахунком уже є звичайна додаткова угода: нова — до нового розрахунку',
+    );
     await chooseKind(user, /^Тристороння/);
     const dialog = await screen.findByRole('dialog', { name: 'Нова тристороння додаткова угода' });
     const form = within(dialog);
@@ -278,8 +294,28 @@ describe('additional agreement in the contract tab (2026-11-27)', () => {
     expect(within(shown).queryByRole('button', { name: 'Сформувати документ Word' })).toBeNull();
   });
 
+  it('offers only a calculation without an ordinary agreement; the taken one is shown (2026-12-13)', async () => {
+    const next = invoice('222222222222222222222222', 2, 1000);
+    stubCard([], [saved], [BILL, { ...BILL, id: 'bbbbbbbbbbbbbbbbbbbbbb02', invoiceId: next.id }]);
+    server.use(mock.get(`${BASE}/invoices`, () => HttpResponse.json([CALCULATION, next])));
+    const { user } = renderApp(`/applications/${APP.id}?tab=contract`);
+    const frame = await screen.findByRole('region', { name: 'Додаткова угода № 1' });
+
+    await user.click(within(frame).getByRole('button', { name: 'Додати додаткову угоду' }));
+    await chooseKind(user, /^Звичайна/);
+    const dialog = await screen.findByRole('dialog', { name: 'Нова додаткова угода' });
+    const calculation = within(dialog).getByLabelText('Розрахунок') as HTMLSelectElement;
+    expect(calculation).toHaveValue(next.id);
+    const taken = Array.from(calculation.options).find(
+      (option) => option.value === CALCULATION.id,
+    )!;
+    expect(taken).toBeDisabled();
+    expect(taken.textContent).toMatch(/\(є додаткова угода\)$/);
+  });
+
   it('numbers the next one after the contract’s valid agreements', async () => {
-    stubCard([], [{ ...saved, agreementNumber: 3 }]);
+    // № 3 is to an earlier queue's calculation: this one's ordinary agreement is still to make.
+    stubCard([], [{ ...saved, agreementNumber: 3, invoiceId: 'cccccccccccccccccccccc00' }]);
     const { user } = renderApp(`/applications/${APP.id}?tab=contract`);
     const frame = await screen.findByRole('region', { name: 'Додаткова угода № 3' });
     expect(frame).toHaveTextContent(/№ 3 від 25\.03\.2026/);

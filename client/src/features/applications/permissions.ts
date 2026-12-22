@@ -1,4 +1,10 @@
-import type { ApplicationDto, UserDto } from '@tu-registry/shared';
+import {
+  type ApplicationDto,
+  canAssignEngineers,
+  canRegisterApplications,
+  seesAllDepartments,
+  type UserDto,
+} from '@tu-registry/shared';
 
 /**
  * What the UI offers to whom. Mirrors the server rules (the server always decides): a user
@@ -11,24 +17,36 @@ type Application = Pick<ApplicationDto, 'department' | 'status'>;
 
 const isAdmin = (user: User) => user.role === 'ADMIN';
 const isActive = (app: Application) => app.status === 'ACTIVE';
+// A VTV head works with every department, like an admin (2026-12-19).
 const worksWith = (app: Application, user: User) =>
-  isAdmin(user) || app.department === user.department;
+  seesAllDepartments(user.role) || app.department === user.department;
 
-export const canEdit = (app: Application, user: User) => isActive(app) && worksWith(app, user);
+// The application itself — its fields, scan and annulment — is edited by those who register
+// applications; the ВТВ's engineers and head handle the documents only (2026-12-19).
+const editsApplications = (user: User) => canRegisterApplications(user.role);
+
+export const canEdit = (app: Application, user: User) =>
+  isActive(app) && worksWith(app, user) && editsApplications(user);
 
 export const canEditRegistration = (app: Application, user: User) =>
   canEdit(app, user) && (isAdmin(user) || user.canManageRegistration);
 
 export const canChangeDepartment = (app: Application, user: User) => isActive(app) && isAdmin(user);
 
-export const canAnnul = (app: Application, user: User) => isActive(app) && worksWith(app, user);
+export const canAnnul = (app: Application, user: User) =>
+  isActive(app) && worksWith(app, user) && editsApplications(user);
 
 export const canRestore = (app: Application, user: User) => !isActive(app) && isAdmin(user);
 
 export const canDelete = (_app: Application, user: User) => isAdmin(user);
 
+/** The head of the ВТВ (or an admin) chooses the engineer of an active application. */
+export const canAssign = (app: Application, user: User) =>
+  isActive(app) && canAssignEngineers(user.role);
+
 /** Responses and technical conditions: added, edited and cancelled like the application. */
-export const canManageDocuments = canEdit;
+export const canManageDocuments = (app: Application, user: User) =>
+  isActive(app) && worksWith(app, user);
 
 /** A cancelled response or technical conditions come back by an admin's decision. */
 export const canRestoreDocument = (app: Application, user: User) => isActive(app) && isAdmin(user);

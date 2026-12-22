@@ -1,10 +1,12 @@
 import type {
+  AgreementDto,
   InstallationDto,
+  InvoiceDto,
   InstallationOrganizationDto,
   SubcontractDto,
   SupervisorDto,
 } from '@tu-registry/shared';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http as mock, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import {
@@ -16,6 +18,8 @@ import {
 import { renderApp } from '@/test/renderApp';
 import { makeUser, server, signedInAs } from '@/test/server';
 
+const CALCULATION = 'ca0000000000000000000001';
+const SECOND = 'ca0000000000000000000002';
 const owner = makeUser({ id: 'owner000000000000000001', role: 'USER' });
 const APP = makeApplication();
 const BASE = `*/api/v1/applications/${APP.id}`;
@@ -43,6 +47,7 @@ const saved: InstallationDto = {
   id: 'ins000000000000000000001',
   applicationId: APP.id,
   kind: 'EXTERNAL',
+  invoiceId: CALCULATION,
   organization: { id: SVP, name: 'Служба врізок та підключень', shortName: 'СВП' },
   transferDate: '2026-02-19',
   supervisor: { id: supervisors[0]!.id, fullName: 'Людковський В.О.' },
@@ -55,9 +60,26 @@ const saved: InstallationDto = {
   version: 1,
 };
 
+/** The queues (2026-12-13): calculations with their agreements, by number. */
+const calculation = (id: string) =>
+  ({ id, projectId: null, standard: false, estimateQueue: null, cancellation: null }) as InvoiceDto;
+const agreementTo = (invoiceId: string, agreementNumber: number) =>
+  ({
+    id: `ag${invoiceId.slice(2)}`,
+    invoiceId,
+    kind: 'REGULAR',
+    agreementNumber,
+    agreementDate: '2026-02-1' + agreementNumber,
+    cancellation: null,
+  }) as AgreementDto;
+
 function stubCard(
   rows: InstallationDto[],
-  { connectionType = 'NON_STANDARD', subcontracts = [] as Partial<SubcontractDto>[] } = {},
+  {
+    connectionType = 'NON_STANDARD',
+    subcontracts = [] as Partial<SubcontractDto>[],
+    calculations = [CALCULATION],
+  } = {},
 ) {
   const created: unknown[] = [];
   server.use(
@@ -71,7 +93,11 @@ function stubCard(
     ),
     mock.get(`${BASE}/contracts`, () => HttpResponse.json([makeContract()])),
     mock.get(`${BASE}/projects`, () => HttpResponse.json([])),
-    mock.get(`${BASE}/invoices`, () => HttpResponse.json([])),
+    mock.get(`${BASE}/invoices`, () => HttpResponse.json(calculations.map(calculation))),
+    mock.get(`${BASE}/agreements`, () =>
+      HttpResponse.json(calculations.map((id, index) => agreementTo(id, index + 1))),
+    ),
+    mock.get(`${BASE}/estimates`, () => HttpResponse.json([])),
     mock.get(`${BASE}/bills`, () => HttpResponse.json([])),
     mock.get(`${BASE}/subcontracts`, () => HttpResponse.json(subcontracts)),
     mock.get(`${BASE}/installations`, () => HttpResponse.json(rows)),
@@ -137,12 +163,43 @@ describe('the installation (2026-12-02)', () => {
         transferDate: '2026-02-19',
         supervisorId: supervisors[0]!.id,
         workDays: 30,
+        // The internal networks take no agreement (2026-12-13).
+        invoiceId: null,
       },
     ]);
   });
 
+  it('the external networks go to a free agreement: a queue by a subcontractor is not (2026-12-13)', async () => {
+    const { created } = stubCard([], {
+      calculations: [CALCULATION, SECOND],
+      subcontracts: [{ id: 'sub1', cancellation: null, invoiceId: CALCULATION }],
+    });
+    const { user } = renderApp(`/applications/${APP.id}`);
+    const dialog = await openDialog(user);
+
+    const kind = within(dialog).getByLabelText('Вид монтажу');
+    expect(optionsOf(kind)).toEqual(['Оберіть вид монтажу', 'Зовнішні мережі', 'Внутрішні мережі']);
+    // No agreement for the internal networks.
+    expect(within(dialog).queryByLabelText('До додаткової угоди')).toBeNull();
+    await user.selectOptions(kind, 'EXTERNAL');
+    const agreement = within(dialog).getByLabelText('До додаткової угоди') as HTMLSelectElement;
+    expect(
+      Array.from(agreement.options).map((option) => [option.textContent, option.disabled]),
+    ).toEqual([
+      ['Оберіть додаткову угоду', true],
+      ['Дод. угода № 1 від 11.02.2026 (є договір субпідряду)', true],
+      ['Дод. угода № 2 від 12.02.2026', false],
+    ]);
+    expect(agreement).toHaveValue(SECOND);
+    await user.selectOptions(within(dialog).getByLabelText('Монтажна організація'), SVP);
+    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0]).toMatchObject({ kind: 'EXTERNAL', invoiceId: SECOND });
+  });
+
   it('offers no external networks while a subcontract is in force', async () => {
-    stubCard([], { subcontracts: [{ id: 'sub1', cancellation: null }] });
+    stubCard([], { subcontracts: [{ id: 'sub1', cancellation: null, invoiceId: CALCULATION }] });
     const { user } = renderApp(`/applications/${APP.id}`);
     const dialog = await openDialog(user);
     const kind = within(dialog).getByLabelText('Вид монтажу');

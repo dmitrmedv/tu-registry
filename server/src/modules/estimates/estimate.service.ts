@@ -7,7 +7,7 @@ import {
   toKopecks,
   type UpdateEstimateData,
 } from '@tu-registry/shared';
-import type { ClientSession, Types } from 'mongoose';
+import mongoose, { type ClientSession, type Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError';
 import { clock } from '../../utils/clock';
 import { inTransaction, isDuplicateKey } from '../../utils/db';
@@ -18,7 +18,7 @@ import { loadApplication, loadEditableApplication } from '../applications/applic
 import { type FieldChange, recordDocumentChange } from '../applications/applicationChange.service';
 import { type RequestContext, recordAudit } from '../audit/audit.service';
 import type { ScanRecord } from '../documents/document.dto';
-import { assertDocumentDate, regNumberOf } from '../documents/document.rules';
+import { assertDocumentDate, fieldError, regNumberOf } from '../documents/document.rules';
 import { Project } from '../projects/project.model';
 import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
 import { deleteStoredFile } from '../scans/scan.storage';
@@ -29,6 +29,7 @@ export type EstimateRecord = {
   _id: Types.ObjectId;
   applicationId: Types.ObjectId;
   projectId: Types.ObjectId;
+  queue?: number;
   checkDate: Date | null;
   amountKopecks: number | null;
   subcontractAmountKopecks?: number | null;
@@ -130,6 +131,7 @@ async function toDtos(rows: EstimateRecord[]): Promise<EstimateDto[]> {
     id: String(row._id),
     applicationId: String(row.applicationId),
     projectId: String(row.projectId),
+    queue: row.queue ?? 1,
     checkDate: row.checkDate ? toIsoDate(row.checkDate) : null,
     amount: row.amountKopecks === null ? null : fromKopecks(row.amountKopecks),
     // Absent in the estimates entered before the field.
@@ -210,8 +212,9 @@ const checkDateOf = async (app: ApplicationDocument, checkDate: string | null) =
 };
 
 /**
- * Made under the valid project (agreed 2026-11-21). With a current estimate already there this is
- * its recalculation: the current one becomes «Перераховано» in the same transaction.
+ * Made under the valid project (agreed 2026-11-21). With a current estimate of the queue already
+ * there this is its recalculation: that one becomes «Перераховано» in the same transaction.
+ * Otherwise it is the next queue's (2026-12-13): the queues go 1, 2, … without gaps.
  */
 export async function createEstimate(
   applicationId: string,
@@ -248,9 +251,18 @@ export async function createEstimate(
   let result: { created: EstimateRecord; replaced: EstimateRecord | null };
   try {
     result = await inTransaction(async (session) => {
-      const replaced = await Estimate.findOne({ projectId: project._id, active: true })
+      const current = await Estimate.find({ projectId: project._id, active: true })
+        .select('queue version')
         .session(session)
-        .lean<EstimateRecord>();
+        .lean<EstimateRecord[]>();
+      const replaced = current.find((row) => (row.queue ?? 1) === input.queue) ?? null;
+      const next = Math.max(0, ...current.map((row) => row.queue ?? 1)) + 1;
+      if (!replaced && input.queue !== next) {
+        throw fieldError(
+          'queue',
+          `Кошторис черги № ${input.queue} не можна внести: наступна черга — № ${next}`,
+        );
+      }
       if (replaced) {
         const { matchedCount } = await Estimate.updateOne(
           { _id: replaced._id, version: replaced.version },
@@ -271,6 +283,7 @@ export async function createEstimate(
           {
             applicationId: app._id,
             projectId: project._id,
+            queue: input.queue,
             checkDate,
             amountKopecks,
             subcontractAmountKopecks,
@@ -292,6 +305,7 @@ export async function createEstimate(
     });
   }
   await auditEstimate('ESTIMATE_CREATED', actor, app, project, result.created, context, {
+    queue: input.queue,
     ...(input.checkDate && { checkDate: input.checkDate }),
     ...(amountKopecks !== null && { amount: amountText(amountKopecks) }),
     ...(subcontractAmountKopecks !== null && {
@@ -352,7 +366,8 @@ export async function updateEstimate(
 
 /**
  * Admin only (enforced by the route): the estimate and its files, for good. Deleting the current
- * estimate (a recalculation made by mistake) makes the one it replaced current again.
+ * estimate (a recalculation made by mistake) makes the one it replaced (of its queue) current
+ * again.
  */
 export async function deleteEstimate(
   applicationId: string,
@@ -369,7 +384,13 @@ export async function deleteEstimate(
     const { deletedCount } = await Estimate.deleteOne({ _id: estimate._id, version }, { session });
     if (deletedCount === 0) throw estimateConflict();
     if (estimate.active) {
-      const previous = await Estimate.findOne({ projectId: estimate.projectId })
+      const previous = await Estimate.findOne({
+        projectId: estimate.projectId,
+        // The estimates before have no queue: the first one's.
+        ...((estimate.queue ?? 1) === 1
+          ? { queue: mongoose.trusted({ $in: [1, null] }) }
+          : { queue: estimate.queue }),
+      })
         .sort({ createdAt: -1, _id: -1 })
         .session(session)
         .lean<EstimateRecord>();

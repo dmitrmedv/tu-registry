@@ -2,6 +2,7 @@ import type { UserWithTemporaryPassword } from '@tu-registry/shared';
 import { notifySuccess, notifyWarning } from '@/shared/lib/notify';
 import { Alert, Button, Dialog, IconButton } from '@/shared/ui';
 import styles from './users.module.scss';
+import { shortName } from '@/shared/lib/format';
 
 type Props = {
   result: UserWithTemporaryPassword;
@@ -31,7 +32,7 @@ export function TemporaryPasswordDialog({ result, reason, onClose }: Props) {
       }
     >
       <p className={styles.passwordFor}>
-        Тимчасовий пароль для <strong>{result.user.fullName}</strong> (логін{' '}
+        Тимчасовий пароль для <strong>{shortName(result.user.fullName)}</strong> (логін{' '}
         <code>{result.user.login}</code>):
       </p>
       <div className={styles.passwordRow}>

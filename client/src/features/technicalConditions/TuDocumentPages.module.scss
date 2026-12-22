@@ -1,0 +1,27 @@
+// The pages on the app's background, each as a sheet; printed bare (2026-12-21).
+.pages {
+  :global(.docx-wrapper) {
+    padding: var(--space-6) var(--space-4);
+    background: transparent;
+  }
+
+  :global(.docx-wrapper > section.docx) {
+    box-shadow: var(--shadow-card);
+  }
+
+  @media print {
+    :global(.docx-wrapper) {
+      padding: 0;
+    }
+
+    :global(.docx-wrapper > section.docx) {
+      margin: 0;
+      box-shadow: none;
+    }
+  }
+}
+
+.failed {
+  margin: var(--space-6);
+  color: var(--color-danger);
+}

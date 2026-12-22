@@ -46,7 +46,12 @@ describe('payment for technical conditions', () => {
       .post(`${APPLICATIONS}/${applicationId}/technical-conditions`)
       .set(owner.auth)
       .send({
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: '2026-11-16',
         engineer: String(engineer._id),
         gasFlow: '2,5',
@@ -104,13 +109,33 @@ describe('payment for technical conditions', () => {
       entityType: 'TuPayment',
       details: {
         regNumber: '1т/26-8',
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
         invoiceNumber: '125/Б',
         invoiceDate: '2026-11-17',
       },
     });
     const journal = await request(app).get('/api/v1/audit').set(admin.auth);
-    expect(journal.body.data[0].entityLabel).toBe('125/Б до ТУ 0032/ТУ, заява 1т/26-8');
+    expect(journal.body.data[0].entityLabel).toBe('125/Б до ТУ 32, заява 1т/26-8');
+  });
+
+  it('is not entered by the ВТВ engineer: the invoice is someone else’s (2026-12-21)', async () => {
+    const user = await signedInWithAuth(app, { login: 'engineer', role: 'ENGINEER' });
+    const engineer = await Engineer.findOne().lean();
+    await Engineer.updateOne({ _id: engineer!._id }, { userId: user.user._id });
+    const assigned = await request(app)
+      .put(`${APPLICATIONS}/${applicationId}/assignment`)
+      .set(admin.auth)
+      .send({ engineerId: String(engineer!._id), version: 1 });
+    expect(assigned.status, JSON.stringify(assigned.body)).toBe(200);
+
+    const refused = await save({}, user);
+    expect(refused.status).toBe(403);
+    expect(await TuPayment.countDocuments()).toBe(0);
+    expect(
+      await AuditLog.exists({ action: 'ACCESS_DENIED', 'details.required': 'TU_INVOICE' }),
+    ).toBeTruthy();
+    // Another user enters it.
+    expect((await save()).status).toBe(200);
   });
 
   it('is not entered for a standard connection; one entered before stays changeable (2026-11-29)', async () => {
@@ -357,7 +382,12 @@ describe('payment for technical conditions', () => {
       .post(`${APPLICATIONS}/${other}/technical-conditions`)
       .set(owner.auth)
       .send({
-        tuNumber: '0033/ТУ',
+        tuNumber: '33',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         // Registered today (20.11): its TU are dated today too.
         preparedDate: '2026-11-20',
         engineer: String(engineer._id),

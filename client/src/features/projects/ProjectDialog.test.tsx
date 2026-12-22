@@ -18,8 +18,20 @@ const PROJECT_ID = 'pr0000000000000000000001';
 const ESTIMATE_ID = 'es0000000000000000000001';
 
 const engineers: EngineerDto[] = [
-  { id: 'e00000000000000000000001', fullName: 'Бойко Андрій', department: 'ODESA', isActive: true },
-  { id: 'e00000000000000000000002', fullName: 'Ткач Ярослав', department: 'ODESA', isActive: true },
+  {
+    id: 'e00000000000000000000001',
+    fullName: 'Бойко Андрій',
+    department: 'ODESA',
+    isActive: true,
+    user: null,
+  },
+  {
+    id: 'e00000000000000000000002',
+    fullName: 'Ткач Ярослав',
+    department: 'ODESA',
+    isActive: true,
+    user: null,
+  },
 ];
 
 const ORGANIZATION_ID = 'dd0000000000000000000001';
@@ -50,6 +62,7 @@ const estimate = (overrides: Partial<EstimateDto> = {}): EstimateDto => ({
   id: ESTIMATE_ID,
   applicationId: APP.id,
   projectId: PROJECT_ID,
+  queue: 1,
   checkDate: '2026-03-26',
   amount: 12345.67,
   subcontractAmount: null,
@@ -207,7 +220,7 @@ describe('project in the application card', () => {
 
     await waitFor(() => expect(uploads).toEqual(['imd:Перевірка.imd']));
     expect(created).toEqual([
-      { checkDate: '2026-03-26', amount: 12345.67, subcontractAmount: 4000.5 },
+      { queue: 1, checkDate: '2026-03-26', amount: 12345.67, subcontractAmount: 4000.5 },
     ]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const shown = await screen.findByRole('region', { name: 'Кошторис до проєкту № 125/П' });
@@ -257,7 +270,11 @@ describe('project in the application card', () => {
       within(frame).getByRole('button', { name: 'Завантажити файл перевірки кошторису (.imd)' }),
     ).toBeEnabled();
     expect(within(frame).queryByRole('button', { name: 'Редагувати кошторис' })).toBeNull();
+    // Only the current estimate of a queue is recalculated (2026-12-13).
+    expect(within(frame).queryByRole('button', { name: 'Перерахувати кошторис' })).toBeNull();
 
+    await user.click(within(frame).getByRole('button', { name: 'Наступний кошторис' }));
+    expect(frame).toHaveTextContent('Черга№ 1');
     await user.click(within(frame).getByRole('button', { name: 'Перерахувати кошторис' }));
     const dialog = await screen.findByRole('dialog', { name: 'Перерахований кошторис' });
     expect(dialog).toHaveTextContent('проєкт не зміниться');
@@ -265,7 +282,39 @@ describe('project in the application card', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
     // The subcontract sum is optional: left empty.
     await waitFor(() =>
-      expect(created).toEqual([{ checkDate: null, amount: 2000, subcontractAmount: null }]),
+      expect(created).toEqual([
+        { queue: 1, checkDate: null, amount: 2000, subcontractAmount: null },
+      ]),
+    );
+  });
+
+  it("adds the next queue's estimate beside the current one (2026-12-13)", async () => {
+    const created: unknown[] = [];
+    stubCard([project()], { rows: [estimate({ amount: 1000 })] });
+    server.use(
+      mock.post(`${BASE}/estimates`, async ({ request }) => {
+        created.push(await request.json());
+        return HttpResponse.json(estimate({ id: 'es0000000000000000000002', queue: 2 }), {
+          status: 201,
+        });
+      }),
+    );
+    const { user } = renderApp(`/applications/${APP.id}?tab=project`);
+
+    const frame = await screen.findByRole('region', { name: 'Кошторис до проєкту № 125/П' });
+    const add = await within(frame).findByRole('button', {
+      name: 'Додати кошторис наступної черги',
+    });
+    expect(add).toHaveAttribute('title', 'Кошторис черги № 2');
+    await user.click(add);
+    const dialog = await screen.findByRole('dialog', { name: 'Новий кошторис черги № 2' });
+    expect(dialog).not.toHaveTextContent('Перераховано');
+    await user.type(within(dialog).getByLabelText('Сума кошторису, грн'), '500');
+    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    await waitFor(() =>
+      expect(created).toEqual([
+        { queue: 2, checkDate: null, amount: 500, subcontractAmount: null },
+      ]),
     );
   });
 });

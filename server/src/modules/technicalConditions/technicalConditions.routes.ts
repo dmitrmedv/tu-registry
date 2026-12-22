@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireRole } from '../../middlewares/authenticate';
-import { uploadScan } from '../../middlewares/upload';
+import { uploadDocx, uploadScan } from '../../middlewares/upload';
 import { tuPaymentRouter } from '../tuPayments/tuPayment.routes';
 import * as controller from './technicalConditions.controller';
 
@@ -12,7 +12,10 @@ export const technicalConditionsRouter = Router({ mergeParams: true });
 
 technicalConditionsRouter.get('/', controller.list);
 technicalConditionsRouter.post('/', controller.create);
+technicalConditionsRouter.get('/next-number', controller.nextNumber);
 technicalConditionsRouter.patch('/:tid', controller.update);
+// «Вартість ТУ»: an item of the price protocol (2026-12-21).
+technicalConditionsRouter.put('/:tid/price', controller.setPrice);
 technicalConditionsRouter.delete('/:tid', requireRole('ADMIN'), controller.remove);
 technicalConditionsRouter.post('/:tid/cancel', controller.cancel);
 technicalConditionsRouter.post('/:tid/restore', requireRole('ADMIN'), controller.restore);
@@ -25,4 +28,13 @@ technicalConditionsRouter.put(
 );
 technicalConditionsRouter.get('/:tid/scan', controller.downloadScan);
 technicalConditionsRouter.delete('/:tid/scan', controller.removeScan);
+// The conditions as a Word document (2026-12-19), optional.
+technicalConditionsRouter.put(
+  '/:tid/document',
+  controller.checkScanEditable,
+  uploadDocx,
+  controller.uploadDocument,
+);
+technicalConditionsRouter.get('/:tid/document', controller.downloadDocument);
+technicalConditionsRouter.delete('/:tid/document', controller.removeDocument);
 technicalConditionsRouter.use('/:tid/payment', tuPaymentRouter);

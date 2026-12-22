@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   AREA_TYPES,
   type AreaType,
+  SUBMISSION_METHODS,
+  type SubmissionMethod,
   GASIFICATION_TYPES,
   type GasificationType,
   type ApplicationChangeAction,
@@ -146,6 +148,8 @@ const applicationFields = z.object({
   // The form's label (2026-11-28): «Адреса: обовʼязкове поле».
   objectAddress: requiredText('Адреса', ADDRESS_MAX).transform(oneLine),
   areaType: z.enum(AREA_TYPES, { error: 'Оберіть місцевість' }),
+  // Required for new applications (2026-12-17); older ones have none until edited.
+  submissionMethod: z.enum(SUBMISSION_METHODS, { error: 'Оберіть спосіб надання заяви' }),
   gasificationType: z.enum(GASIFICATION_TYPES, {
     error: 'Оберіть: нова газифікація чи реконструкція',
   }),
@@ -276,6 +280,8 @@ export type ApplicationDto = {
   objectAddress: string;
   /** Null only for records from before the field whose settlement gave no clue. */
   areaType: AreaType | null;
+  /** Null only for records from before the field (2026-12-17). */
+  submissionMethod: SubmissionMethod | null;
   /** Null only for records from before the field (2026-11-18). */
   gasificationType: GasificationType | null;
   objectType: ObjectType;
@@ -304,7 +310,17 @@ export type ApplicationDto = {
   stage: ProcessingStage;
   /** False for applications registered before deadlines were tracked: no overdue warnings. */
   deadlinesTracked: boolean;
+  /** The engineer who prepares the TU and the response (2026-12-19); null until assigned. */
+  assignment: ApplicationAssignmentDto | null;
   version: number;
+};
+
+export type ApplicationAssignmentDto = {
+  engineerId: string;
+  /** The engineer's name when assigned. */
+  engineerName: string;
+  assignedAt: string;
+  assignedBy: { id: string; fullName: string };
 };
 
 /** Admins may ask for the hint of the department they are registering into. */
@@ -354,6 +370,7 @@ export function updateApplicationSchema(today: string) {
       settlement: clearableText('Населений пункт', SETTLEMENT_MAX).optional(),
       objectAddress: applicationFields.shape.objectAddress.optional(),
       areaType: applicationFields.shape.areaType.optional(),
+      submissionMethod: applicationFields.shape.submissionMethod.optional(),
       gasificationType: applicationFields.shape.gasificationType.optional(),
       objectType: applicationFields.shape.objectType.optional(),
       // Whether OTHER has its wording is checked by the server against the stored value
@@ -403,6 +420,12 @@ export const annulApplicationSchema = z
   .strict();
 
 export const restoreApplicationSchema = z.object({ version: versionField }).strict();
+
+/** The head of the ВТВ chooses the engineer, or clears the choice with null (2026-12-19). */
+export const assignApplicationSchema = z
+  .object({ engineerId: objectIdField.nullable(), version: versionField })
+  .strict();
+export type AssignApplicationInput = z.infer<typeof assignApplicationSchema>;
 
 /** Deletion is irreversible; the version guards against deleting what someone just changed. */
 export const deleteApplicationQuerySchema = z.object({

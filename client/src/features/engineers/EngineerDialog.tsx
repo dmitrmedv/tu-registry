@@ -1,13 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { createEngineerSchema, type Department, type EngineerDto } from '@tu-registry/shared';
+import { useState } from 'react';
 import { type FieldPath, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { useDepartments } from '@/features/departments';
 import { toApiError } from '@/shared/api/apiError';
 import { Button, Dialog, SelectField, Spinner, TextField } from '@/shared/ui';
 import styles from './engineers.module.scss';
-import { useCreateEngineer, useUpdateEngineer } from './queries';
+import { useCreateEngineer, useLinkableUsers, useUpdateEngineer } from './queries';
 import { notifyError } from '@/shared/lib/notify';
+import { shortName } from '@/shared/lib/format';
 
 type FormInput = z.input<typeof createEngineerSchema>;
 type FormOutput = z.output<typeof createEngineerSchema>;
@@ -28,6 +30,24 @@ export function EngineerDialog({ engineer, department, onClose, onSaved }: Props
   const departments = useDepartments();
   const create = useCreateEngineer();
   const update = useUpdateEngineer();
+  // Who signs in as this engineer (2026-12-19): an engineer of the department or a VTV head.
+  // The admin and the head of the ВТВ both link (2026-12-19): a narrow list, not the users'.
+  // Asked only when editing: a new engineer is linked after it is added.
+  const users = useLinkableUsers({ enabled: !!engineer });
+  const [userId, setUserId] = useState(engineer?.user?.id ?? '');
+  const [userError, setUserError] = useState<string>();
+  const userOptions = [
+    { value: '', label: 'Не привʼязано' },
+    ...(users.data ?? [])
+      .filter(
+        (user) =>
+          user.id === engineer?.user?.id ||
+          (user.isActive &&
+            (user.role === 'VTV_HEAD' ||
+              (user.role === 'ENGINEER' && user.department === engineer?.department))),
+      )
+      .map((user) => ({ value: user.id, label: `${shortName(user.fullName)} (${user.login})` })),
+  ];
   const {
     register,
     handleSubmit,
@@ -44,7 +64,13 @@ export function EngineerDialog({ engineer, department, onClose, onSaved }: Props
   const onSubmit = handleSubmit(async (values) => {
     try {
       const saved = engineer
-        ? await update.mutateAsync({ id: engineer.id, input: { fullName: values.fullName } })
+        ? await update.mutateAsync({
+            id: engineer.id,
+            input: {
+              fullName: values.fullName,
+              ...(userId !== (engineer.user?.id ?? '') && { userId: userId || null }),
+            },
+          })
         : await create.mutateAsync(values);
       onSaved(saved);
     } catch (error) {
@@ -52,7 +78,9 @@ export function EngineerDialog({ engineer, department, onClose, onSaved }: Props
       const fieldErrors = (apiError.details as ServerErrorDetails | undefined)?.fieldErrors ?? {};
       const fields = Object.entries(fieldErrors);
       for (const [field, messages] of fields) {
-        if (messages?.[0]) setError(field as FieldPath<FormInput>, { message: messages[0] });
+        if (!messages?.[0]) continue;
+        if (field === 'userId') setUserError(messages[0]);
+        else setError(field as FieldPath<FormInput>, { message: messages[0] });
       }
       if (fields.length === 0) notifyError(apiError.message);
     }
@@ -74,7 +102,20 @@ export function EngineerDialog({ engineer, department, onClose, onSaved }: Props
         <TextField label="ПІБ" error={errors.fullName?.message} {...register('fullName')} />
         {engineer ? (
           // Each department has its own engineers: the department is never changed.
-          <p>Управління: {departments.nameOf(engineer.department)}</p>
+          <>
+            <p>Управління: {departments.nameOf(engineer.department)}</p>
+            <SelectField
+              label="Користувач"
+              hint="Під цим обліковим записом інженер бачить призначені йому заяви"
+              options={userOptions}
+              value={userId}
+              error={userError}
+              onChange={(e) => {
+                setUserId(e.target.value);
+                setUserError(undefined);
+              }}
+            />
+          </>
         ) : departments.isPending ? (
           // An uncontrolled select would otherwise settle on whichever option comes first.
           <Spinner label="Завантаження управлінь…" />

@@ -7,6 +7,15 @@ export const engineerKeys = {
   list: (query: EngineerListQuery) => [...engineerKeys.all, query] as const,
 };
 
+/** Accounts for the engineer's «Користувач» (2026-12-19). */
+export function useLinkableUsers({ enabled }: { enabled: boolean }) {
+  return useQuery({
+    queryKey: [...engineerKeys.all, 'linkable-users'],
+    queryFn: engineersApi.linkableUsers,
+    enabled,
+  });
+}
+
 export function useEngineers(query: EngineerListQuery = {}) {
   return useQuery({ queryKey: engineerKeys.list(query), queryFn: () => engineersApi.list(query) });
 }

@@ -26,6 +26,7 @@ import {
   LoadFailed,
   Spinner,
 } from '@/shared/ui';
+import { noFreeAgreement, useAgreementSources } from './agreementChoices';
 import { subcontractsApi } from './api';
 import {
   useCancelSubcontract,
@@ -53,8 +54,10 @@ const FILE_LABELS: Record<SubcontractFileKind, string> = {
 };
 
 /**
- * The «Субпідряд» tab of the card (2026-12-01): the valid subcontract first, cancelled ones paged
- * with ‹ ›. ＋ adds a new one only while there is no valid one (the server enforces it too).
+ * The «Субпідряд» tab of the card (2026-12-01): the latest valid subcontract first, the others
+ * paged with ‹ ›. Queues of construction (2026-12-13): one valid per additional agreement — ＋ is
+ * inactive, saying why, when no agreement is free; a standard connection has no agreements, so
+ * ＋ adds one only while there is no valid one. The server enforces both.
  */
 export function SubcontractTab({ app }: { app: ApplicationDto }) {
   const user = useCurrentUser();
@@ -64,6 +67,7 @@ export function SubcontractTab({ app }: { app: ApplicationDto }) {
   const remove = useDeleteSubcontract(app.id);
   // The object's address for the Word document: from the TU the subcontract was made after.
   const tus = useTechnicalConditions(app.id);
+  const sources = useAgreementSources(app.id);
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
   const [shownId, setShownId] = useState<string | null>(null);
   const close = () => setDialog({ kind: 'none' });
@@ -96,16 +100,29 @@ export function SubcontractTab({ app }: { app: ApplicationDto }) {
   if (list.isError) return <LoadFailed error={list.error} onRetry={() => list.refetch()} />;
 
   const subcontracts = list.data;
-  const valid = subcontracts.find((row) => !row.cancellation);
+  const valid = subcontracts.filter((row) => !row.cancellation).at(-1);
   const shown = subcontracts.find((row) => row.id === shownId) ?? valid ?? subcontracts.at(-1);
   const position = shown ? subcontracts.indexOf(shown) : -1;
-  const addButton = manage && !valid && (
+  const standard = tus.data?.find((row) => !row.cancellation)?.connectionType === 'STANDARD';
+  // Every agreement, the taken ones too: the shown subcontract's is named by its own.
+  const agreements = sources.choices(subcontracts);
+  const blocked =
+    tus.isPending || sources.isPending
+      ? 'Завантаження додаткових угод…'
+      : standard
+        ? null
+        : noFreeAgreement(agreements);
+  const addButton = manage && !(standard && valid) && (
     <IconButton
       icon="plus"
       label="Додати договір субпідряду"
+      title={blocked ?? undefined}
+      disabled={!!blocked}
       onClick={() => setDialog({ kind: 'create' })}
     />
   );
+  const agreementOf = (subcontract: SubcontractDto) =>
+    agreements.find((choice) => choice.invoiceId === subcontract.invoiceId)?.label;
 
   return (
     <>
@@ -188,6 +205,7 @@ export function SubcontractTab({ app }: { app: ApplicationDto }) {
           >
             <DataList labels="fixed">
               <DataRow label="Договір">{titleOf(shown)}</DataRow>
+              <DataRow label="До додаткової угоди">{agreementOf(shown)}</DataRow>
               <DataRow label="Субпідрядник">
                 {shown.subcontractor.name}
                 <span className={styles.muted}>

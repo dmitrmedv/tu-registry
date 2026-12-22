@@ -48,6 +48,7 @@ export async function createApplication(
       phone: '+380671234567',
       settlement: 'м. Київ',
       areaType: 'URBAN',
+      submissionMethod: 'IN_PERSON',
       gasificationType: 'NEW',
       objectAddress: 'вул. Тестова, 1',
       objectType: 'DOMESTIC',
@@ -114,4 +115,48 @@ export async function chooseResponsibleParties(page: Page) {
   ]) {
     await page.getByRole('group', { name: group }).getByRole('radio', { name: option }).check();
   }
+}
+
+/**
+ * A non-standard connection's contract asks for these too (2026-12-16): for the specs that make
+ * one through the API on their way to something else.
+ */
+export const NON_STANDARD_CONTRACT_TERMS = {
+  customerPerson: 'Франка Івана Яковича',
+  customerBasis: 'права власності',
+  capacityLocation: 'діючому сталевому розподільчому газопроводі низького тиску',
+  connectionLocation: 'діючому газопроводі-вводі низького тиску (підйом із землі)',
+  meteringLocation: 'встановити на межі балансової належності до обʼєкта замовника',
+  projectDeveloper: 'CUSTOMER',
+  meterInstaller: 'GRM_OPERATOR',
+};
+
+/**
+ * Assigns the application's executor (2026-12-19): technical conditions are written to them, so
+ * they come first.
+ */
+export async function assignEngineer(
+  request: APIRequestContext,
+  headers: Headers,
+  applicationId: string,
+  engineerId: string,
+) {
+  const url = `/api/v1/applications/${applicationId}`;
+  const { version } = (await (await request.get(url, { headers })).json()) as { version: number };
+  const res = await request.put(`${url}/assignment`, { headers, data: { engineerId, version } });
+  if (!res.ok()) throw new Error(`Assignment failed: ${res.status()} ${await res.text()}`);
+}
+
+/**
+ * The technical conditions' points and their Word document (2026-12-19), on the TU form.
+ */
+export async function fillTuPointsAndDocument(page: Page) {
+  await page.getByLabel('Місце забезпечення потужності').fill('Газопровід по вул. Прикладній');
+  await page.getByLabel('Точка приєднання обʼєкта').fill('Фасад будинку');
+  await page.getByLabel('Прогнозована точка вимірювання').fill('Лічильник на фасаді');
+  await page.getByLabel('Файл DOCX').setInputFiles({
+    name: 'ТУ.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: Buffer.from('PK\u0003\u0004e2e', 'latin1'),
+  });
 }

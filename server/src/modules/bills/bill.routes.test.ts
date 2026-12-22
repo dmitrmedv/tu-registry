@@ -9,6 +9,7 @@ import {
   designOrganizationId,
   registerApplication,
   signedInWithAuth,
+  NON_STANDARD_CONTRACT_TERMS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -52,13 +53,17 @@ describe('bills', () => {
     ).body.id as string;
   const addContract = async (contractNumber = '1-8') =>
     (
-      await request(app).post(appUrl('/contracts')).set(owner.auth).send({
-        contractNumber,
-        contractDate: '2026-11-16',
-        department: 'ODESA',
-        customer: 'Франко Іван Якович',
-        address: 'м. Одеса, вул. Лесі Українки, 34',
-      })
+      await request(app)
+        .post(appUrl('/contracts'))
+        .set(owner.auth)
+        .send({
+          contractNumber,
+          contractDate: '2026-11-16',
+          department: 'ODESA',
+          customer: 'Франко Іван Якович',
+          address: 'м. Одеса, вул. Лесі Українки, 34',
+          ...NON_STANDARD_CONTRACT_TERMS,
+        })
     ).body.id as string;
   const create = (body: Record<string, unknown> = {}, who = owner) =>
     request(app)
@@ -84,7 +89,12 @@ describe('bills', () => {
       .post(appUrl('/technical-conditions'))
       .set(owner.auth)
       .send({
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: '2026-11-05',
         engineer: String(engineer._id),
         gasFlow: 2.5,
@@ -490,7 +500,12 @@ describe('bills', () => {
       .post(appUrl('/technical-conditions'))
       .set(owner.auth)
       .send({
-        tuNumber: '0033/ТУ',
+        tuNumber: '33',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: '2026-11-05',
         engineer: String((await Engineer.findOne().lean())!._id),
         gasFlow: 3.2,

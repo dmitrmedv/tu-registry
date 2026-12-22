@@ -25,6 +25,7 @@ export function makeApplication(overrides: Partial<ApplicationDto> = {}): Applic
     settlement: 'м. Київ',
     objectAddress: 'вул. Прикладна, 1',
     areaType: 'URBAN',
+    submissionMethod: 'IN_PERSON',
     gasificationType: 'NEW',
     objectType: 'DOMESTIC',
     objectCategory: 'RESIDENTIAL_HOUSE',
@@ -43,6 +44,7 @@ export function makeApplication(overrides: Partial<ApplicationDto> = {}): Applic
     scan: null,
     stage: 'REGISTERED',
     deadlinesTracked: true,
+    assignment: null,
     createdAt: '2026-03-12T09:00:00.000Z',
     updatedAt: '2026-03-12T09:00:00.000Z',
     version: 3,
@@ -51,6 +53,13 @@ export function makeApplication(overrides: Partial<ApplicationDto> = {}): Applic
 }
 
 /** A small but real-looking PDF file, as the browser hands it over. */
+/** A Word document (2026-12-19): a ZIP archive, as the server checks. */
+export function makeDocx(name = 'ТУ.docx') {
+  return new File(['PK\u0003\u0004'], name, {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+}
+
 export function makePdf(name = 'Скан заяви.pdf', size?: number) {
   const file = new File(['%PDF-1.4\n%%EOF\n'], name, { type: 'application/pdf' });
   // jsdom keeps the content in memory: fake the size instead of allocating 50 MB.
@@ -82,6 +91,7 @@ export function makeResponse(overrides: Partial<ResponseDto> = {}): ResponseDto 
     emailSentTo: null,
     handedOverAt: null,
     workingDays: 2,
+    overdueReason: null,
     scan: null,
     previousScans: [],
     cancellation: null,
@@ -98,7 +108,7 @@ export function makeTechnicalConditions(
   return {
     id: 'tu000000000000000000001',
     applicationId: 'app00000000000000000001',
-    tuNumber: '0032/ТУ',
+    tuNumber: '32',
     preparedDate: '2026-03-20',
     engineer: { id: 'e00000000000000000000001', fullName: 'Бойко Андрій' },
     gasFlow: 2.5,
@@ -107,11 +117,24 @@ export function makeTechnicalConditions(
     connectionPoint: 'UNDERGROUND',
     customer: 'ТОВ «Приклад»',
     address: 'м. Київ, вул. Прикладна, 1',
+    objectName: 'Житловий будинок',
+    functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+    capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+    objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+    meteringPoint: 'Лічильник на фасаді будинку',
     projectDeveloper: 'CUSTOMER',
     meterInstaller: 'GRM_OPERATOR',
     comment: null,
+    price: null,
     workingDays: 6,
+    overdueReason: null,
     scan: null,
+    document: {
+      name: 'ТУ 0032.docx',
+      size: 4096,
+      uploadedAt: '2026-03-20T09:05:00.000Z',
+      uploadedBy: { id: 'owner000000000000000001', fullName: 'Олена Коваль' },
+    },
     previousScans: [],
     cancellation: null,
     payment: null,
@@ -135,8 +158,17 @@ export function makeProcessing(overrides: Partial<ProcessingDto> = {}): Processi
         dueDate: '2026-03-19',
         overdueBy: 0,
         done: false,
+        paused: false,
       },
-      tu: { norm: 10, used: 0, remaining: 10, dueDate: '2026-03-26', overdueBy: 0, done: false },
+      tu: {
+        norm: 10,
+        used: 0,
+        remaining: 10,
+        dueDate: '2026-03-26',
+        overdueBy: 0,
+        done: false,
+        paused: false,
+      },
     },
     events: [
       {
@@ -152,6 +184,7 @@ export function makeProcessing(overrides: Partial<ProcessingDto> = {}): Processi
         sinceDocumentsReceived: null,
         cancelled: false,
         month: null,
+        overdueReason: null,
       },
     ],
     ...overrides,
@@ -162,6 +195,7 @@ export function makeContract(overrides: Partial<ContractDto> = {}): ContractDto 
   return {
     id: 'ct000000000000000000001',
     applicationId: 'app00000000000000000001',
+    technicalConditionsId: 'tu000000000000000000001',
     connectionType: 'NON_STANDARD',
     contractNumber: '125-8',
     contractDate: '2026-03-20',
@@ -171,6 +205,14 @@ export function makeContract(overrides: Partial<ContractDto> = {}): ContractDto 
     signedDate: null,
     representative: null,
     comment: null,
+    customerPerson: null,
+    customerBasis: null,
+    capacityLocation: null,
+    connectionLocation: null,
+    meteringLocation: null,
+    projectDeveloper: null,
+    meterInstaller: null,
+    signer: null,
     document: null,
     scan: null,
     cancellation: null,

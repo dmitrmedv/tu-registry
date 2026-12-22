@@ -30,6 +30,7 @@ import { countWorkingDaysInclusive } from '../calendar/workingDays';
 import type { ScanRecord } from '../documents/document.dto';
 import { assertDocumentDate, fieldError, regNumberOf } from '../documents/document.rules';
 import { Contract } from '../contracts/contract.model';
+import { Estimate } from '../estimates/estimate.model';
 import { Project } from '../projects/project.model';
 import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
 import { recomputeProcessing } from '../processing/processing.summary';
@@ -44,6 +45,7 @@ export type InvoiceRecord = {
   standard?: boolean;
   invoiceNumber: string | null;
   agreementNumber?: number | null;
+  estimateQueue?: number | null;
   invoiceDate: Date;
   comment?: string | null;
   works: { group: InvoiceWorkGroup; name: string; amountKopecks: number }[];
@@ -172,6 +174,7 @@ async function toDtos(app: ApplicationDocument, rows: InvoiceRecord[]): Promise<
       standard: !!row.standard,
       invoiceNumber: row.invoiceNumber,
       agreementNumber: row.agreementNumber ?? null,
+      estimateQueue: row.estimateQueue ?? null,
       invoiceDate,
       comment: row.comment ?? null,
       works,
@@ -263,6 +266,41 @@ const storedWorks = (input: CreateInvoiceData) =>
     amountKopecks: toKopecks(work.amount),
   }));
 
+const queueTaken = (queue: number) =>
+  new ApiError(
+    409,
+    'DOCUMENT_TAKEN',
+    `За кошторисом черги № ${queue} уже є чинний розрахунок. Новий — лише після його скасування.`,
+  );
+
+/**
+ * Queues of construction (2026-12-13): a calculation is made from the current estimate of a
+ * queue of its project — chosen once the project has estimates — and one valid per queue.
+ */
+async function assertEstimateQueue(
+  invoice: { applicationId: Types.ObjectId; projectId: Types.ObjectId; id?: Types.ObjectId },
+  queue: number | null,
+) {
+  const estimates = await Estimate.find({ projectId: invoice.projectId, active: true })
+    .select('queue')
+    .lean<{ queue?: number }[]>();
+  if (queue === null) {
+    if (estimates.length > 0) throw fieldError('estimateQueue', 'Оберіть кошторис черги');
+    return;
+  }
+  if (!estimates.some((estimate) => (estimate.queue ?? 1) === queue)) {
+    throw fieldError('estimateQueue', `Кошторису черги № ${queue} немає в проєкті`);
+  }
+  const taken = await Invoice.exists({
+    applicationId: invoice.applicationId,
+    projectId: invoice.projectId,
+    estimateQueue: queue,
+    cancellation: mongoose.trusted({ $exists: false }),
+    ...(invoice.id && { _id: mongoose.trusted({ $ne: invoice.id }) }),
+  });
+  if (taken) throw queueTaken(queue);
+}
+
 /** Made under the valid project (agreed 2026-11-21); several per application. */
 export async function createInvoice(
   applicationId: string,
@@ -284,11 +322,16 @@ export async function createInvoice(
   await assertNotStandard(project.technicalConditionsId);
   await assertInvoiceDate(app, input.invoiceDate, project.approvalDate);
   await assertEarthworks(input, project.technicalConditionsId);
+  await assertEstimateQueue(
+    { applicationId: app._id, projectId: project._id },
+    input.estimateQueue,
+  );
   const created = await Invoice.create({
     applicationId: app._id,
     projectId: project._id,
     invoiceNumber: input.invoiceNumber,
     agreementNumber: input.agreementNumber,
+    estimateQueue: input.estimateQueue,
     invoiceDate: fromIsoDate(input.invoiceDate),
     comment: input.comment,
     works: storedWorks(input),
@@ -298,6 +341,7 @@ export async function createInvoice(
   await auditInvoice('INVOICE_CREATED', actor, app, record, context, {
     invoiceDate: input.invoiceDate,
     agreementNumber: input.agreementNumber,
+    ...(input.estimateQueue !== null && { estimateQueue: input.estimateQueue }),
     total: totalText(record),
   });
   return invoiceDto(app, String(created._id));
@@ -321,6 +365,17 @@ export async function updateInvoice(
   const agreementNumber = invoice.agreementNumber ?? null;
   if (input.agreementNumber !== agreementNumber) {
     changes.push({ field: 'agreementNumber', from: agreementNumber, to: input.agreementNumber });
+  }
+  const estimateQueue = invoice.estimateQueue ?? null;
+  // Checked on every save: a calculation of the time before estimates are chosen gets one too.
+  if (invoice.projectId) {
+    await assertEstimateQueue(
+      { applicationId: app._id, projectId: invoice.projectId, id: invoice._id },
+      input.estimateQueue,
+    );
+  }
+  if (input.estimateQueue !== estimateQueue) {
+    changes.push({ field: 'estimateQueue', from: estimateQueue, to: input.estimateQueue });
   }
   const comment = invoice.comment ?? null;
   if (input.comment !== comment) {
@@ -357,6 +412,7 @@ export async function updateInvoice(
       $set: {
         invoiceNumber: input.invoiceNumber,
         agreementNumber: input.agreementNumber,
+        estimateQueue: input.estimateQueue,
         invoiceDate: fromIsoDate(input.invoiceDate),
         comment: input.comment,
         works,
@@ -540,6 +596,15 @@ export async function restoreInvoice(
   if (!invoice.cancellation) throw new ApiError(409, 'NOT_CANCELLED', 'Розрахунок не скасовано');
   if (version !== invoice.version) throw invoiceConflict();
   if (invoice.standard && (await validStandardInvoice(app))) throw standardTaken();
+  if (invoice.projectId && invoice.estimateQueue) {
+    const taken = await Invoice.exists({
+      applicationId: app._id,
+      projectId: invoice.projectId,
+      estimateQueue: invoice.estimateQueue,
+      cancellation: mongoose.trusted({ $exists: false }),
+    });
+    if (taken) throw queueTaken(invoice.estimateQueue);
+  }
   const { matchedCount } = await Invoice.updateOne(
     { _id: invoice._id, version },
     { $unset: { cancellation: 1 }, $set: { updatedBy: actor.id }, $inc: { version: 1 } },

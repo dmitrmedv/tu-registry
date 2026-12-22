@@ -74,7 +74,13 @@ describe('history of an application: its documents too', () => {
     const created = await request(app)
       .post(`${base()}/responses`)
       .set(owner.auth)
-      .send({ outgoingNumber: '125/01', responseDate: '2026-11-10', engineer: engineerId });
+      // Day 6 of 5: past the term, given with the reason (2026-12-19).
+      .send({
+        outgoingNumber: '125/01',
+        responseDate: '2026-11-10',
+        engineer: engineerId,
+        overdueReason: 'Замовник не відповідав',
+      });
     const url = `/responses/${created.body.id}`;
     await request(app)
       .patch(`${base()}${url}`)
@@ -117,7 +123,12 @@ describe('history of an application: its documents too', () => {
 
   it('records technical conditions, deleted too, with the customer’s values the audit never gets', async () => {
     const created = await request(app).post(`${base()}/technical-conditions`).set(owner.auth).send({
-      tuNumber: '0032/ТУ',
+      tuNumber: '32',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: '2026-11-16',
       engineer: engineerId,
       gasFlow: '2,5',
@@ -129,7 +140,7 @@ describe('history of an application: its documents too', () => {
     await request(app)
       .patch(`${base()}${url}`)
       .set(owner.auth)
-      .send({ version: 1, tuNumber: '0033/ТУ', customer: 'ТОВ «Нова назва»' });
+      .send({ version: 1, tuNumber: '33', customer: 'ТОВ «Нова назва»' });
     await attach(`${url}/scan`);
     await request(app)
       .post(`${base()}${url}/cancel`)
@@ -138,32 +149,37 @@ describe('history of an application: its documents too', () => {
     await request(app).delete(`${base()}${url}`).query({ version: 3 }).set(admin.auth);
 
     expect(await documentHistory()).toEqual([
-      expect.objectContaining({ action: 'CREATED', document: 'TECHNICAL_CONDITIONS 0032/ТУ' }),
+      expect.objectContaining({ action: 'CREATED', document: 'TECHNICAL_CONDITIONS 32' }),
       expect.objectContaining({
         action: 'UPDATED',
-        document: 'TECHNICAL_CONDITIONS 0033/ТУ',
+        document: 'TECHNICAL_CONDITIONS 33',
         changes: [
           { field: 'customer', oldValue: created.body.customer, newValue: 'ТОВ «Нова назва»' },
-          { field: 'tuNumber', oldValue: '0032/ТУ', newValue: '0033/ТУ' },
+          { field: 'tuNumber', oldValue: '32', newValue: '33' },
         ],
       }),
       expect.objectContaining({
-        document: 'TECHNICAL_CONDITIONS 0033/ТУ',
+        document: 'TECHNICAL_CONDITIONS 33',
         changes: [{ field: 'scan', oldValue: null, newValue: 'новий файл' }],
       }),
-      expect.objectContaining({ action: 'CANCELLED', document: 'TECHNICAL_CONDITIONS 0033/ТУ' }),
-      expect.objectContaining({ action: 'DELETED', document: 'TECHNICAL_CONDITIONS 0033/ТУ' }),
+      expect.objectContaining({ action: 'CANCELLED', document: 'TECHNICAL_CONDITIONS 33' }),
+      expect.objectContaining({ action: 'DELETED', document: 'TECHNICAL_CONDITIONS 33' }),
     ]);
     const audited = await AuditLog.findOne({ action: 'TU_UPDATED' }).lean();
     expect(audited!.details.changes).toEqual([
       { field: 'customer' },
-      { field: 'tuNumber', from: '0032/ТУ', to: '0033/ТУ' },
+      { field: 'tuNumber', from: '32', to: '33' },
     ]);
   });
 
   it('records the payment for technical conditions: invoice, changes, scans, deletion', async () => {
     const tu = await request(app).post(`${base()}/technical-conditions`).set(owner.auth).send({
-      tuNumber: '0032/ТУ',
+      tuNumber: '32',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: '2026-11-16',
       engineer: engineerId,
       gasFlow: '2,5',
@@ -203,7 +219,12 @@ describe('history of an application: its documents too', () => {
   });
   it('records an estimate: added, changed, its scan, recalculated, deleted', async () => {
     await request(app).post(`${base()}/technical-conditions`).set(owner.auth).send({
-      tuNumber: '0032/ТУ',
+      tuNumber: '32',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: '2026-11-16',
       engineer: engineerId,
       gasFlow: '2,5',
@@ -219,14 +240,20 @@ describe('history of an application: its documents too', () => {
         approvalDate: '2026-11-18',
         designOrganizationId: await designOrganizationId(),
       });
-    const created = await request(app).post(`${base()}/estimates`).set(owner.auth).send({});
+    const created = await request(app)
+      .post(`${base()}/estimates`)
+      .set(owner.auth)
+      .send({ queue: 1 });
     const url = `/estimates/${created.body.id}`;
     await request(app)
       .patch(`${base()}${url}`)
       .set(owner.auth)
       .send({ version: 1, checkDate: '2026-11-19', amount: null });
     await attach(`${url}/files/scan`);
-    const second = await request(app).post(`${base()}/estimates`).set(owner.auth).send({});
+    const second = await request(app)
+      .post(`${base()}/estimates`)
+      .set(owner.auth)
+      .send({ queue: 1 });
     await request(app)
       .delete(`${base()}/estimates/${second.body.id}`)
       .query({ version: 1 })
@@ -254,7 +281,12 @@ describe('history of an application: its documents too', () => {
 
   it('records a contract: added, changed, its scan, cancelled, deleted', async () => {
     await request(app).post(`${base()}/technical-conditions`).set(owner.auth).send({
-      tuNumber: '0032/ТУ',
+      tuNumber: '32',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: '2026-11-16',
       engineer: engineerId,
       gasFlow: '2,5',

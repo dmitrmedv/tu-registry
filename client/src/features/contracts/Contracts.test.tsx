@@ -7,7 +7,7 @@ import {
 } from '@tu-registry/shared';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http as mock, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   makeApplication,
   makeContract,
@@ -17,19 +17,39 @@ import {
 import { addModule, renderApp } from '@/test/renderApp';
 import { apiError, makeUser, server, signedInAs } from '@/test/server';
 
+// A non-standard contract's Word document: its filling is `contractDocx.test`'s; here, what is
+// made of it on saving.
+const made = vi.hoisted(() => ({ documents: [] as unknown[], downloads: [] as string[] }));
+vi.mock(import('./contractDocx'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  contractDocx: async (doc: unknown) => {
+    made.documents.push(doc);
+    return new Blob(['PK']);
+  },
+}));
+vi.mock(import('@/shared/lib/pdf'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  downloadFile: async (_load: unknown, name: string) => {
+    made.downloads.push(name);
+  },
+}));
+
 const owner = makeUser({ id: 'owner000000000000000001', role: 'USER' });
 const admin = makeUser({ id: 'admin000000000000000001', role: 'ADMIN' });
 const APP = makeApplication();
 const CONTRACTS = `*/api/v1/applications/${APP.id}/contracts`;
 const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
+// A reconstruction's contract: the form of 2026-11-20 (a non-standard one has its own, below).
 const draft: ContractDraftDto = {
-  connectionType: 'NON_STANDARD',
+  connectionType: 'RECONSTRUCTION',
   contractNumber: '125-8',
   contractDate: '2026-03-20',
   department: 'ODESA',
   customer: 'Франко Іван Якович',
   address: 'м. Одеса, вул. Лесі Українки, 34',
+  projectDeveloper: null,
+  meterInstaller: null,
 };
 
 /** The card's endpoints; GET of the contracts answers with whatever `rows` holds then. */
@@ -68,7 +88,9 @@ describe('the «Договір» module', () => {
       mock.post(CONTRACTS, async ({ request }) => {
         const body = (await request.json()) as SaveContractInput;
         saved.push(body);
-        current.rows = [makeContract({ contractNumber: body.contractNumber })];
+        current.rows = [
+          makeContract({ connectionType: 'RECONSTRUCTION', contractNumber: body.contractNumber }),
+        ];
         return HttpResponse.json(current.rows[0], { status: 201 });
       }),
       mock.put(`${CONTRACTS}/:cid/files/:kind`, ({ params }) => {
@@ -81,7 +103,7 @@ describe('the «Договір» module', () => {
     await addModule(user, 'Договір');
 
     expect(
-      await screen.findByRole('heading', { name: 'Договір на нестандартне приєднання' }),
+      await screen.findByRole('heading', { name: 'Договір на реконструкцію' }),
     ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(`/applications/${APP.id}/contracts/new`);
     expect(screen.getByLabelText('№ договору')).toHaveValue('125-8');
@@ -284,6 +306,8 @@ describe('the «Договір» module', () => {
             { id: 'aaaaaaaaaaaaaaaaaaaaaa01', amount: paidAmount, date: today, receipt: null },
           ],
           paid: paidAmount,
+          issue: null,
+          issueOutdated: false,
         },
       ],
       totals: { net: 20000, vat: 4000, total: 24000 },
@@ -314,13 +338,15 @@ describe('the «Договір» module', () => {
   });
 
   it('edits a contract on its page: the fields, then the chosen scan', async () => {
-    const current = stubCard([makeContract()]);
+    const current = stubCard([makeContract({ connectionType: 'RECONSTRUCTION' })]);
     const patches: unknown[] = [];
     const uploads: string[] = [];
     server.use(
       mock.patch(`${CONTRACTS}/:cid`, async ({ request }) => {
         patches.push(await request.json());
-        current.rows = [makeContract({ signedDate: '2026-03-25', version: 2 })];
+        current.rows = [
+          makeContract({ connectionType: 'RECONSTRUCTION', signedDate: '2026-03-25', version: 2 }),
+        ];
         return HttpResponse.json(current.rows[0]);
       }),
       mock.put(`${CONTRACTS}/:cid/files/:kind`, ({ params }) => {
@@ -333,7 +359,7 @@ describe('the «Договір» module', () => {
     );
 
     expect(
-      await screen.findByRole('heading', { name: 'Договір на нестандартне приєднання № 125-8' }),
+      await screen.findByRole('heading', { name: 'Договір на реконструкцію № 125-8' }),
     ).toBeInTheDocument();
     const save = screen.getByRole('button', { name: 'Зберегти' });
     expect(save).toBeDisabled();
@@ -348,5 +374,185 @@ describe('the «Договір» module', () => {
     expect(patches).toEqual([expect.objectContaining({ signedDate: '2026-03-25', version: 1 })]);
     expect(uploads).toEqual(['scan']);
     expect(router.state.location.search).toBe('?tab=contract');
+  });
+
+  describe('a non-standard connection’s contract (Figma 2026-12-16)', () => {
+    const nonStandard: ContractDraftDto = {
+      ...draft,
+      connectionType: 'NON_STANDARD',
+      projectDeveloper: 'CUSTOMER',
+      meterInstaller: 'GRM_OPERATOR',
+    };
+
+    it('asks for its own fields and saves its Word document from the template', async () => {
+      made.documents.length = 0;
+      made.downloads.length = 0;
+      const current = stubCard([]);
+      const saved: SaveContractInput[] = [];
+      const uploads: { kind: string; name: string }[] = [];
+      server.use(
+        mock.get(`${CONTRACTS}/draft`, () => HttpResponse.json(nonStandard)),
+        mock.post(CONTRACTS, async ({ request }) => {
+          const body = (await request.json()) as SaveContractInput;
+          saved.push(body);
+          current.rows = [makeContract({ ...(body as Partial<ContractDto>), signedDate: null })];
+          return HttpResponse.json(current.rows[0], { status: 201 });
+        }),
+        mock.put(`${CONTRACTS}/:cid/files/:kind`, async ({ params, request }) => {
+          const file = (await request.formData()).get(String(params.kind)) as File;
+          uploads.push({ kind: String(params.kind), name: file.name });
+          return HttpResponse.json(current.rows[0]);
+        }),
+      );
+      const { user, router } = renderApp(`/applications/${APP.id}/contracts/new`);
+
+      expect(
+        await screen.findByRole('heading', { name: 'Договір на нестандартне приєднання' }),
+      ).toBeInTheDocument();
+      // The mock-up's fields; the document is made, not chosen; no representative.
+      expect(screen.getByLabelText('Адреса')).toHaveValue('м. Одеса, вул. Лесі Українки, 34');
+      expect(screen.queryByLabelText('Файл DOCX')).toBeNull();
+      expect(screen.queryByLabelText('Представник замовника')).toBeNull();
+      expect(screen.getByLabelText('PDF-файл скану')).toBeInTheDocument();
+      // Who does what: the TU's.
+      const developer = screen.getByRole('group', { name: 'Розробник проєкту' });
+      expect(within(developer).getByRole('radio', { name: 'Замовник' })).toBeChecked();
+      const meter = screen.getByRole('group', { name: 'Облаштування ВОГ' });
+      expect(within(meter).getByRole('radio', { name: 'Оператор ГРМ' })).toBeChecked();
+
+      await user.click(screen.getByRole('button', { name: 'Додати договір' }));
+      expect(await screen.findByText('Вкажіть, в особі кого діє замовник')).toBeInTheDocument();
+      expect(screen.getByText('Вкажіть підставу для підписання')).toBeInTheDocument();
+      expect(screen.getByText('Вкажіть місце забезпечення потужності')).toBeInTheDocument();
+      expect(screen.getByText('Вкажіть точку приєднання обʼєкта')).toBeInTheDocument();
+      expect(screen.getByText('Вкажіть прогнозовану точку вимірювання')).toBeInTheDocument();
+      expect(saved).toEqual([]);
+
+      await user.type(screen.getByLabelText('в особі'), 'Франка Івана Яковича');
+      await user.type(screen.getByLabelText('підстава для підписання'), 'права власності');
+      await user.type(
+        screen.getByLabelText('Місце забезпечення потужності'),
+        'діючому газопроводі низького тиску',
+      );
+      await user.type(screen.getByLabelText('Точка приєднання обʼєкта'), 'газопроводі-вводі');
+      await user.type(
+        screen.getByLabelText('Прогнозована точка вимірювання'),
+        'встановити на межі балансової належності',
+      );
+      await user.click(within(meter).getByRole('radio', { name: 'Замовник' }));
+      await user.click(screen.getByRole('button', { name: 'Додати договір' }));
+
+      expect(await screen.findByText('Договір № 125-8 додано')).toBeInTheDocument();
+      expect(saved).toEqual([
+        expect.objectContaining({
+          customerPerson: 'Франка Івана Яковича',
+          customerBasis: 'права власності',
+          capacityLocation: 'діючому газопроводі низького тиску',
+          connectionLocation: 'газопроводі-вводі',
+          meteringLocation: 'встановити на межі балансової належності',
+          projectDeveloper: 'CUSTOMER',
+          meterInstaller: 'CUSTOMER',
+        }),
+      ]);
+      // The document of the contract as saved, with its TU, goes up and down.
+      await waitFor(() =>
+        expect(uploads).toEqual([{ kind: 'document', name: 'Договір № 125-8.docx' }]),
+      );
+      expect(made.documents).toEqual([
+        expect.objectContaining({
+          contract: expect.objectContaining({ customerPerson: 'Франка Івана Яковича' }),
+          tu: expect.objectContaining({ tuNumber: '32' }),
+        }),
+      ]);
+      expect(made.downloads).toEqual(['Договір № 125-8.docx']);
+      await waitFor(() => expect(router.state.location.search).toBe('?tab=contract'));
+    });
+
+    it('shows the server’s refusal of its fields next to them', async () => {
+      stubCard([]);
+      server.use(
+        mock.get(`${CONTRACTS}/draft`, () =>
+          HttpResponse.json({ ...nonStandard, projectDeveloper: null }),
+        ),
+        mock.post(CONTRACTS, () =>
+          HttpResponse.json(
+            {
+              error: {
+                code: 'VALIDATION_ERROR',
+                message: 'Не більше 1000 символів',
+                details: {
+                  formErrors: [],
+                  fieldErrors: { capacityLocation: ['Не більше 1000 символів'] },
+                },
+              },
+            },
+            { status: 400 },
+          ),
+        ),
+      );
+      const { user } = renderApp(`/applications/${APP.id}/contracts/new`);
+
+      await screen.findByRole('heading', { name: 'Договір на нестандартне приєднання' });
+      await user.click(screen.getByRole('button', { name: 'Додати договір' }));
+      expect(await screen.findByText('Оберіть розробника проєкту')).toBeInTheDocument();
+
+      await user.type(screen.getByLabelText('в особі'), 'Франка Івана Яковича');
+      await user.type(screen.getByLabelText('підстава для підписання'), 'права власності');
+      await user.type(screen.getByLabelText('Місце забезпечення потужності'), 'газопроводі');
+      await user.type(screen.getByLabelText('Точка приєднання обʼєкта'), 'вводі');
+      await user.type(screen.getByLabelText('Прогнозована точка вимірювання'), 'на межі');
+      const developer = screen.getByRole('group', { name: 'Розробник проєкту' });
+      await user.click(within(developer).getByRole('radio', { name: 'Оператор ГРМ' }));
+      await user.click(screen.getByRole('button', { name: 'Додати договір' }));
+
+      expect(await screen.findByText('Не більше 1000 символів')).toBeInTheDocument();
+    });
+
+    it('remakes the document when a saved one is edited', async () => {
+      made.documents.length = 0;
+      const filled = makeContract({
+        customerPerson: 'Франка Івана Яковича',
+        customerBasis: 'права власності',
+        capacityLocation: 'газопроводі',
+        connectionLocation: 'вводі',
+        meteringLocation: 'на межі',
+        projectDeveloper: 'CUSTOMER',
+        meterInstaller: 'GRM_OPERATOR',
+        document: {
+          name: 'Договір № 125-8.docx',
+          size: 2,
+          uploadedAt: '2026-03-21T09:00:00.000Z',
+          uploadedBy: { id: owner.id, fullName: owner.fullName },
+        },
+      });
+      const current = stubCard([filled]);
+      const uploads: string[] = [];
+      server.use(
+        mock.patch(`${CONTRACTS}/:cid`, async ({ request }) => {
+          const body = (await request.json()) as Partial<ContractDto>;
+          current.rows = [{ ...filled, ...body, version: 2 }];
+          return HttpResponse.json(current.rows[0]);
+        }),
+        mock.put(`${CONTRACTS}/:cid/files/:kind`, ({ params }) => {
+          uploads.push(String(params.kind));
+          return HttpResponse.json(current.rows[0]);
+        }),
+      );
+      const { user } = renderApp(`/applications/${APP.id}/contracts/${filled.id}/edit`);
+
+      const basis = await screen.findByLabelText('підстава для підписання');
+      expect(screen.queryByText('Документ договору (DOCX)')).toBeNull();
+      await user.clear(basis);
+      await user.type(basis, 'довіреності № 5');
+      await user.click(screen.getByRole('button', { name: 'Зберегти' }));
+
+      expect(await screen.findByText('Договір № 125-8 збережено')).toBeInTheDocument();
+      expect(uploads).toEqual(['document']);
+      expect(made.documents).toEqual([
+        expect.objectContaining({
+          contract: expect.objectContaining({ customerBasis: 'довіреності № 5' }),
+        }),
+      ]);
+    });
   });
 });

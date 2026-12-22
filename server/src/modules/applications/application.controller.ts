@@ -1,5 +1,6 @@
 import {
   annulApplicationSchema,
+  assignApplicationSchema,
   applicationListQuerySchema,
   createApplicationSchema,
   deleteApplicationQuerySchema,
@@ -12,9 +13,15 @@ import {
 import type { RequestHandler } from 'express';
 import { ApiError } from '../../utils/ApiError';
 import { kyivToday } from '../../utils/kyivDate';
-import { departmentScope, isAdmin, registrationDepartment } from './application.access';
+import {
+  assignedScope,
+  departmentScope,
+  isAdmin,
+  registrationDepartment,
+} from './application.access';
 import { idParamsSchema, parseRequest } from '../../utils/parseRequest';
 import { requestContext } from '../audit/audit.service';
+import { assignEngineer } from './application.assignment.service';
 import { deleteApplication } from './application.delete.service';
 import { listApplications } from './application.list.service';
 import * as editService from './application.edit.service';
@@ -26,7 +33,8 @@ export const list: RequestHandler = async (req, res) => {
   const { query } = parseRequest(req, { query: applicationListQuerySchema });
   // A user's registry is always their own department, whatever the query asks for.
   const department = departmentScope(req.user!) ?? query.department;
-  res.json(await listApplications({ ...query, department }));
+  // A ВТВ engineer's registry is the applications assigned to them (2026-12-19).
+  res.json(await listApplications({ ...query, department }, assignedScope(req.user!)));
 };
 
 export const create: RequestHandler = async (req, res) => {
@@ -99,6 +107,14 @@ export const annul: RequestHandler = async (req, res) => {
     body: annulApplicationSchema,
   });
   res.json(await editService.annulApplication(params.id, body, req.user!, requestContext(req)));
+};
+
+export const assign: RequestHandler = async (req, res) => {
+  const { params, body } = parseRequest(req, {
+    params: idParamsSchema,
+    body: assignApplicationSchema,
+  });
+  res.json(await assignEngineer(params.id, body, req.user!, requestContext(req)));
 };
 
 export const restore: RequestHandler = async (req, res) => {

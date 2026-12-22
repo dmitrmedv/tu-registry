@@ -23,8 +23,9 @@ const detailsSchema = new Schema(
 );
 
 /**
- * «Договір субпідряду» (agreed 2026-12-01): one valid per application, after the valid TU and a
- * contract with the customer. Dates are calendar dates (midnight UTC); the sum is in kopecks.
+ * «Договір субпідряду» (agreed 2026-12-01): after the valid TU and a contract with the customer;
+ * one valid per calculation (its additional agreement, 2026-12-13), a standard connection's one
+ * per application. Dates are calendar dates (midnight UTC); the sum is in kopecks.
  */
 const subcontractSchema = new Schema(
   {
@@ -35,6 +36,9 @@ const subcontractSchema = new Schema(
       required: true,
     },
     connectionType: { type: String, enum: CONNECTION_TYPES, required: true },
+    // The calculation whose additional agreement it is made to (2026-12-13); none for a standard
+    // connection's and in the subcontracts before.
+    invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', default: null },
     // The application's department: whose numbering it is in.
     department: { type: String, required: true },
     contractNumber: { type: String, required: true, trim: true, maxlength: SUBCONTRACT_NUMBER_MAX },
@@ -53,7 +57,7 @@ const subcontractSchema = new Schema(
     scan: { type: scanRecordSchema, default: undefined },
     estimate: { type: scanRecordSchema, default: undefined },
     estimateScan: { type: scanRecordSchema, default: undefined },
-    // False once cancelled: one valid subcontract per application.
+    // False once cancelled: one valid subcontract per calculation.
     active: { type: Boolean, default: true, required: true },
     cancellation: { type: cancellationSchema, default: undefined },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -64,9 +68,11 @@ const subcontractSchema = new Schema(
 );
 
 subcontractSchema.index({ applicationId: 1, contractDate: 1, createdAt: 1 });
+// One valid per calculation (2026-12-13); without one (a standard connection, or one made before)
+// the key is null: one valid per application, as it was.
 subcontractSchema.index(
-  { applicationId: 1 },
-  { unique: true, partialFilterExpression: { active: true }, name: 'one_valid_per_application' },
+  { applicationId: 1, invoiceId: 1 },
+  { unique: true, partialFilterExpression: { active: true }, name: 'one_valid_per_calculation' },
 );
 // The next number is the department's largest + 1, cancelled ones included; no number twice.
 subcontractSchema.index(

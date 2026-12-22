@@ -14,6 +14,7 @@ import { RegistryPage } from '@/pages/RegistryPage';
 import { RouteErrorPage } from '@/pages/RouteErrorPage';
 import { FullPageSpinner } from '@/shared/ui';
 import { AppLayout } from './AppLayout';
+import { HomePage } from './HomePage';
 
 /** Pages opened less often are loaded on demand, keeping the initial bundle small. */
 function lazyPage(load: () => Promise<{ default: ComponentType }>) {
@@ -35,6 +36,9 @@ const editTechnicalConditionsPage = lazyPage(() =>
   import('@/pages/EditTechnicalConditionsPage').then((m) => ({
     default: m.EditTechnicalConditionsPage,
   })),
+);
+const tuDocumentPage = lazyPage(() =>
+  import('@/pages/TuDocumentPage').then((m) => ({ default: m.TuDocumentPage })),
 );
 const newTechnicalConditionsPage = lazyPage(() =>
   import('@/pages/EditTechnicalConditionsPage').then((m) => ({
@@ -71,6 +75,18 @@ const signersPage = lazyPage(() =>
 const calendarPage = lazyPage(() =>
   import('@/pages/CalendarPage').then((m) => ({ default: m.CalendarPage })),
 );
+const priceProtocolsPage = lazyPage(() =>
+  import('@/pages/PriceProtocolsPage').then((m) => ({ default: m.PriceProtocolsPage })),
+);
+const supplierPage = lazyPage(() =>
+  import('@/pages/SupplierPage').then((m) => ({ default: m.SupplierPage })),
+);
+const workloadPage = lazyPage(() =>
+  import('@/pages/WorkloadPage').then((m) => ({ default: m.WorkloadPage })),
+);
+const vtvDashboardPage = lazyPage(() =>
+  import('@/pages/VtvDashboardPage').then((m) => ({ default: m.VtvDashboardPage })),
+);
 const auditPage = lazyPage(() =>
   import('@/pages/AuditPage').then((m) => ({ default: m.AuditPage })),
 );
@@ -81,11 +97,14 @@ export const routes: RouteObject[] = [
     element: <ProtectedRoute />,
     errorElement: <RouteErrorPage />,
     children: [
+      // The conditions' Word document in a tab of its own, without the app's frame (2026-12-21).
+      { path: '/applications/:id/technical-conditions/:tid/document', element: tuDocumentPage },
       {
         element: <AppLayout />,
         children: [
-          { index: true, element: <RegistryPage /> },
-          { path: '/applications/new', element: <NewApplicationPage /> },
+          // The head of the ВТВ starts at the dashboard, the registry under «Реєстр» (2026-12-19).
+          { index: true, element: <HomePage dashboard={vtvDashboardPage} /> },
+          { path: '/registry', element: <RegistryPage /> },
           { path: '/applications/:id', element: applicationPage },
           { path: '/applications/:id/edit', element: editApplicationPage },
           {
@@ -99,9 +118,25 @@ export const routes: RouteObject[] = [
           { path: '/applications/:id/contracts/new', element: newContractPage },
           { path: '/applications/:id/contracts/:cid/edit', element: editContractPage },
           { path: CHANGE_PASSWORD_PATH, element: <ChangePasswordPage /> },
+          // The ВТВ's trackers (2026-12-19): the server scopes them to the user.
           {
             element: <RequireSignerRights />,
             children: [{ path: '/signers', element: signersPage }],
+          },
+          {
+            // «Трекери»: admins only (2026-12-19).
+            element: <RequireRole role="ADMIN" />,
+            children: [{ path: '/workload', element: workloadPage }],
+          },
+          {
+            // New applications: registrars and admins only (2026-12-19).
+            element: <RequireRole role={['USER', 'ADMIN']} />,
+            children: [{ path: '/applications/new', element: <NewApplicationPage /> }],
+          },
+          {
+            // The engineers' directory: the admin and the head of the ВТВ (2026-12-19).
+            element: <RequireRole role={['ADMIN', 'VTV_HEAD']} />,
+            children: [{ path: '/engineers', element: engineersPage }],
           },
           {
             element: <RequireRole role="ADMIN" />,
@@ -109,11 +144,12 @@ export const routes: RouteObject[] = [
               { path: '/users', element: usersPage },
               { path: '/audit', element: auditPage },
               { path: '/departments', element: departmentsPage },
-              { path: '/engineers', element: engineersPage },
               { path: '/subcontractors', element: subcontractorsPage },
               { path: '/design-organizations', element: designOrganizationsPage },
               { path: '/supervisors', element: supervisorsPage },
               { path: '/calendar', element: calendarPage },
+              { path: '/supplier', element: supplierPage },
+              { path: '/price-protocols', element: priceProtocolsPage },
             ],
           },
         ],

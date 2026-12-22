@@ -60,6 +60,8 @@ export function ProcessingTimeline({ events, onSelect }: Props) {
               <p className={styles.eventText}>{text}</p>
             )}
             {event.cancelled && <Badge tone="danger">скасовано</Badge>}
+            {/* Saved after its term by the head of the ВТВ (2026-12-19): why. */}
+            {event.overdueReason && <Badge tone="danger">прострочено: {event.overdueReason}</Badge>}
           </li>
         );
       })}

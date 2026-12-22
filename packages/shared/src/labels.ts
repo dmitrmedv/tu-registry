@@ -1,6 +1,7 @@
 import type {
   AgreementKind,
   AreaType,
+  SubmissionMethod,
   ConnectionPoint,
   ConnectionType,
   GasificationType,
@@ -11,6 +12,8 @@ import type {
   ProcessingStage,
   ResponsibilityField,
   ResponsibleParty,
+  PreTuStatus,
+  RegistryStage,
 } from './enums';
 
 // Names of enum values as people read them. Shared: the client shows them and the server
@@ -46,6 +49,11 @@ export const RESPONSIBILITY_FIELD_LABELS: Record<ResponsibilityField, string> = 
   equipmentSupplier: 'Поставка обладнання',
 };
 
+export const SUBMISSION_METHOD_LABELS: Record<SubmissionMethod, string> = {
+  IN_PERSON: 'Особисто',
+  SERVICE: 'Через сервіс',
+};
+
 export const AREA_TYPE_LABELS: Record<AreaType, string> = {
   URBAN: 'Міська',
   RURAL: 'Сільська',
@@ -75,11 +83,29 @@ export const INSTALLATION_KIND_LABELS: Record<InstallationKind, string> = {
   RECONSTRUCTION: 'Реконструкція',
 };
 
-/** The registry's «Стан»: an annulled application shows as annulled, whatever its stage. */
-export const REGISTRY_STAGE_LABELS = {
-  ...PROCESSING_STAGE_LABELS,
+export const PRE_TU_STATUS_LABELS: Record<PreTuStatus, string> = {
+  UNASSIGNED: 'Не розписано',
+  IN_WORK: 'В роботі',
+  AGREEMENT: 'На узгодженні',
+  OVERDUE: 'Прострочено',
+  CLARIFICATION: 'Уточнення даних',
+};
+
+/**
+ * The registry's «Стан»: an annulled application shows as annulled, whatever its stage; before
+ * the TU — the ВТВ's status, as on the dashboard (2026-12-20).
+ */
+export const REGISTRY_STAGE_LABELS: Record<RegistryStage, string> = {
+  ...PRE_TU_STATUS_LABELS,
+  TU_PREPARED: PROCESSING_STAGE_LABELS.TU_PREPARED,
+  CONTRACT_SIGNED: PROCESSING_STAGE_LABELS.CONTRACT_SIGNED,
+  PROJECT_APPROVED: PROCESSING_STAGE_LABELS.PROJECT_APPROVED,
+  BILL_ISSUED: PROCESSING_STAGE_LABELS.BILL_ISSUED,
+  PAID: PROCESSING_STAGE_LABELS.PAID,
+  INSTALLATION: PROCESSING_STAGE_LABELS.INSTALLATION,
+  TIED_IN: PROCESSING_STAGE_LABELS.TIED_IN,
   ANNULLED: 'Анульована',
-} as const;
+};
 
 export const CONNECTION_TYPE_LABELS: Record<ConnectionType, string> = {
   STANDARD: 'Стандартне',

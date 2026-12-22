@@ -20,6 +20,7 @@ test('every page fits a 375 px phone screen', async ({ page }, testInfo) => {
     settlement: 'с. Велика Димерка Броварського району Київської області',
     objectAddress: 'вул. Центральна, 125',
     areaType: 'RURAL',
+    submissionMethod: 'IN_PERSON',
     gasificationType: 'NEW',
     objectCategory: 'OTHER',
     objectCategoryOther: 'Модульна котельня багатоквартирного житлового комплексу',
@@ -45,7 +46,12 @@ test('every page fits a 375 px phone screen', async ({ page }, testInfo) => {
   const tu = await page.request.post(`/api/v1/applications/${id}/technical-conditions`, {
     headers,
     data: {
-      tuNumber: '00032/ТУ/2026-ДОВГИЙ-НОМЕР-ТЕХНІЧНИХ-УМОВ',
+      tuNumber: '123456789',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: today,
       engineer: ((await engineer.json()) as { id: string }).id,
       gasFlow: 99999.999,

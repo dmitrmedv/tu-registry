@@ -7,6 +7,7 @@ import {
   designOrganizationId,
   registerApplication,
   signedInWithAuth,
+  NON_STANDARD_CONTRACT_TERMS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -77,7 +78,12 @@ describe('additional agreements (2026-11-27)', () => {
       .post(appUrl('/technical-conditions'))
       .set(owner.auth)
       .send({
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: '2026-11-05',
         engineer: String(engineer._id),
         gasFlow: 2.5,
@@ -95,13 +101,17 @@ describe('additional agreements (2026-11-27)', () => {
       });
     invoiceId = await addInvoice();
     contractId = (
-      await request(app).post(appUrl('/contracts')).set(owner.auth).send({
-        contractNumber: '5476',
-        contractDate: '2026-11-16',
-        department: 'ODESA',
-        customer: 'ТОВ «Приклад»',
-        address: 'м. Одеса, вул. Інглезі, 14а',
-      })
+      await request(app)
+        .post(appUrl('/contracts'))
+        .set(owner.auth)
+        .send({
+          contractNumber: '5476',
+          contractDate: '2026-11-16',
+          department: 'ODESA',
+          customer: 'ТОВ «Приклад»',
+          address: 'м. Одеса, вул. Інглезі, 14а',
+          ...NON_STANDARD_CONTRACT_TERMS,
+        })
     ).body.id as string;
     await addBill(invoiceId);
   });

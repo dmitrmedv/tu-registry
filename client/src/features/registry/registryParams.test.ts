@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  countMoreFilters,
+  countActiveFilters,
   DEFAULT_PARAMS,
   readParams,
   toApiQuery,
@@ -66,19 +66,31 @@ describe('registry URL params', () => {
     expect(readParams(new URLSearchParams('customer=ТОВ&number=15'))).toEqual(DEFAULT_PARAMS);
   });
 
-  it('counts what is set behind «Ще фільтри»', () => {
-    expect(countMoreFilters(DEFAULT_PARAMS)).toBe(0);
+  it('reads the header filters, sends them, and leaves out an end before the start', () => {
+    const params = readParams(
+      new URLSearchParams(
+        'connection=NON_STANDARD&flowFrom=2,5&flowTo=16&tuFrom=2026-01-01&tuTo=2026-01-31' +
+          '&responseFrom=2026-02-01&responseTo=2026-02-28',
+      ),
+    );
+    expect(countActiveFilters(params)).toBe(7);
+    expect(toApiQuery(params, ME)).toMatchObject({
+      connectionType: 'NON_STANDARD',
+      gasFlowFrom: '2,5',
+      gasFlowTo: '16',
+      tuDateFrom: '2026-01-01',
+      tuDateTo: '2026-01-31',
+      responseDateFrom: '2026-02-01',
+      responseDateTo: '2026-02-28',
+    });
+    expect(writeParams(params).get('flowFrom')).toBe('2,5');
+    // 16 is more than 2,5 as a number (not as text): kept. Reversed ends: the end is left out.
+    const reversed = { ...params, flowFrom: '16', flowTo: '2,5', tuFrom: '2026-02-01' };
+    expect(toApiQuery(reversed, ME)).toMatchObject({ gasFlowTo: undefined, tuDateTo: undefined });
+    // Malformed values are dropped.
     expect(
-      countMoreFilters({
-        ...DEFAULT_PARAMS,
-        q: 'x',
-        from: '2026-01-01',
-        area: 'URBAN',
-        stage: 'RESPONDED',
-        engineer: 'cccccccccccccccccccccccc',
-        user: 'mine',
-      }),
-    ).toBe(4);
+      readParams(new URLSearchParams('connection=SIMPLE&flowFrom=багато&tuTo=31.01.2026')),
+    ).toEqual(DEFAULT_PARAMS);
   });
 
   it("sends an admin's department (Одеське by default, none for «all»); never a user's", () => {

@@ -34,6 +34,8 @@ const invoiceSchema = new Schema(
     invoiceNumber: { type: String, default: null, trim: true, maxlength: INVOICE_NUMBER_MAX },
     // The additional agreement it becomes (2026-11-22); none in the invoices before.
     agreementNumber: { type: Number, min: 1, default: null },
+    // The queue whose estimate it is made from (2026-12-13); none in the invoices before.
+    estimateQueue: { type: Number, min: 1, default: null },
     invoiceDate: { type: Date, required: true },
     comment: { type: String, default: null, trim: true, maxlength: INVOICE_COMMENT_MAX },
     works: {

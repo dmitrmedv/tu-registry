@@ -8,12 +8,19 @@ import {
   OBJECT_CATEGORY_LABELS,
   OBJECT_TYPE_LABELS,
   parseRegNumberSearch,
+  PRE_TU_STATUSES,
+  type PreTuStatus,
   type RegNumberSearch,
   REGISTRY_STAGE_LABELS,
+  SUBMISSION_METHOD_LABELS,
   type SortField,
 } from '@tu-registry/shared';
 import mongoose from 'mongoose';
 import { fromIsoDate } from '../../utils/kyivDate';
+import { tuPendingFilter } from '../processing/preTuStatus';
+
+export const isPreTuStatus = (stage: string): stage is PreTuStatus =>
+  (PRE_TU_STATUSES as readonly string[]).includes(stage);
 
 /** User text is matched literally: "ТОВ (Приклад)" must not become a regex group. */
 function escapeRegex(text: string) {
@@ -86,24 +93,44 @@ export function buildListFilter(query: ApplicationListQueryData, numberDepartmen
   if (query.objectType) filter.objectType = query.objectType;
   if (query.objectCategory) filter.objectCategory = query.objectCategory;
   if (query.areaType) filter.areaType = query.areaType;
+  if (query.submissionMethod) filter.submissionMethod = query.submissionMethod;
   if (query.gasificationType) filter.gasificationType = query.gasificationType;
   if (query.stage === 'ANNULLED') filter.status = 'ANNULLED';
+  // A status before the TU is counted now: the list service narrows these (2026-12-20).
+  else if (query.stage && isPreTuStatus(query.stage)) Object.assign(filter, tuPendingFilter());
   else if (query.stage) {
     filter.status = 'ACTIVE';
-    // An application without a summary yet (before `db:migrate`) has no documents: registered.
-    filter['processing.stage'] =
-      query.stage === 'REGISTERED' ? mongoose.trusted({ $in: ['REGISTERED', null] }) : query.stage;
+    filter['processing.stage'] = query.stage;
   }
   if (query.engineer) {
     filter['processing.engineerIds'] = new mongoose.Types.ObjectId(query.engineer);
   }
   if (query.createdBy) filter.createdBy = new mongoose.Types.ObjectId(query.createdBy);
-  if (query.dateFrom || query.dateTo) {
-    // Both ends inclusive: registration dates are stored as midnight UTC.
-    filter.regDate = mongoose.trusted({
-      ...(query.dateFrom && { $gte: fromIsoDate(query.dateFrom) }),
-      ...(query.dateTo && { $lte: fromIsoDate(query.dateTo) }),
+  if (query.assignee === 'none') filter.assignment = mongoose.trusted({ $exists: false });
+  else if (query.assignee) {
+    filter['assignment.engineerId'] = new mongoose.Types.ObjectId(query.assignee);
+  }
+  // Both ends inclusive: calendar dates are stored as midnight UTC.
+  const period = (from?: string, to?: string) =>
+    mongoose.trusted({
+      ...(from && { $gte: fromIsoDate(from) }),
+      ...(to && { $lte: fromIsoDate(to) }),
     });
+  if (query.dateFrom || query.dateTo) filter.regDate = period(query.dateFrom, query.dateTo);
+  // The registry's header filters (2026-12-13): an application without the value (no TU or no
+  // response yet) is left out by a range.
+  if (query.connectionType) filter['processing.connectionType'] = query.connectionType;
+  if (query.gasFlowFrom !== undefined || query.gasFlowTo !== undefined) {
+    filter['processing.gasFlow'] = mongoose.trusted({
+      ...(query.gasFlowFrom !== undefined && { $gte: query.gasFlowFrom }),
+      ...(query.gasFlowTo !== undefined && { $lte: query.gasFlowTo }),
+    });
+  }
+  if (query.tuDateFrom || query.tuDateTo) {
+    filter['processing.tuDate'] = period(query.tuDateFrom, query.tuDateTo);
+  }
+  if (query.responseDateFrom || query.responseDateTo) {
+    filter['processing.lastResponseDate'] = period(query.responseDateFrom, query.responseDateTo);
   }
   return filter;
 }
@@ -161,6 +188,7 @@ export const CODES_BY_NAME = {
   objectType: codesByLabel(OBJECT_TYPE_LABELS),
   objectCategory: codesByLabel(OBJECT_CATEGORY_LABELS),
   areaType: codesByLabel(AREA_TYPE_LABELS),
+  submissionMethod: codesByLabel(SUBMISSION_METHOD_LABELS),
   gasificationType: codesByLabel(GASIFICATION_TYPE_LABELS),
   connectionType: codesByLabel(CONNECTION_TYPE_LABELS),
   stage: codesByLabel(REGISTRY_STAGE_LABELS),

@@ -108,6 +108,20 @@ export function defaultInvoiceId(invoices: InvoiceDto[], bills: BillDto[], stand
   return (valid.findLast((invoice) => !taken.has(invoice.id)) ?? valid.at(-1))?.id ?? '';
 }
 
+/**
+ * Why a new bill cannot be added, or null (2026-12-13): a bill is made on a calculation, one
+ * valid per calculation — so there must be a valid calculation without a valid bill. The server
+ * checks the same (409 `NO_INVOICE` / `DOCUMENT_TAKEN`); the button only spares a dead end.
+ */
+export function noFreeInvoice(invoices: InvoiceDto[], bills: BillDto[]) {
+  const valid = choices(invoices);
+  if (valid.length === 0) return 'Спершу внесіть розрахунок: рахунок складається на його основі';
+  const taken = new Set(bills.filter((bill) => !bill.cancellation).map((bill) => bill.invoiceId));
+  return valid.some((invoice) => !taken.has(invoice.id))
+    ? null
+    : 'Рахунок уже виставлено за кожним розрахунком: новий рахунок — до нового розрахунку';
+}
+
 /** The contract of a new bill: the latest valid one by its date. */
 export function defaultContractId(contracts: ContractDto[]) {
   const valid = [...choices(contracts)].sort((a, b) =>

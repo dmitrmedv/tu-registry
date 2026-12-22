@@ -16,6 +16,7 @@ const body = {
   email: 'Office@Example.UA',
   settlement: 'м. Київ',
   areaType: 'URBAN',
+  submissionMethod: 'IN_PERSON',
   gasificationType: 'NEW',
   objectAddress: 'вул. Прикладна, 1',
   objectType: 'NON_DOMESTIC',

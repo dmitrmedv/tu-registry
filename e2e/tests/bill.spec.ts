@@ -4,6 +4,7 @@ import {
   apiLogin,
   createApplication,
   createDesignOrganization,
+  NON_STANDARD_CONTRACT_TERMS,
   signIn,
   uniqueName,
 } from '../support/api';
@@ -26,7 +27,12 @@ test('adds a bill to the latest agreement: the lines of the calculation, VAT, pa
   await page.request.post(`${base}/technical-conditions`, {
     headers,
     data: {
-      tuNumber: '0100/ТУ',
+      tuNumber: '101',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: today,
       engineer: engineer.id,
       gasFlow: 3,
@@ -47,6 +53,7 @@ test('adds a bill to the latest agreement: the lines of the calculation, VAT, pa
       department: 'ODESA',
       customer: 'Франко Іван Якович',
       address: 'м. Одеса, вул. Лесі Українки, 34',
+      ...NON_STANDARD_CONTRACT_TERMS,
     },
   });
   expect(contract.ok()).toBe(true);
@@ -125,7 +132,11 @@ test('adds a bill to the latest agreement: the lines of the calculation, VAT, pa
   // No scan yet: the cells are plain text. Scans chosen in the dialog are sent on «Зберегти»,
   // then the number and each payment open theirs (2026-12-01).
   const change = constructionRow.getByRole('button', { name: `Змінити оплату: ${work}` });
-  await expect(constructionRow.getByRole('button')).toHaveCount(1);
+  // Besides it, only «Сформувати рахунок» (2026-12-20).
+  await expect(constructionRow.getByRole('button')).toHaveCount(2);
+  await expect(
+    constructionRow.getByRole('button', { name: `Сформувати рахунок: ${work}` }),
+  ).toBeVisible();
   await bill.getByRole('button', { name: 'Редагувати' }).click();
   const edit = page.getByRole('dialog', { name: 'Рахунок до дод. угоди № 1' });
   await edit
@@ -146,11 +157,11 @@ test('adds a bill to the latest agreement: the lines of the calculation, VAT, pa
   await expect(
     constructionRow.getByRole('button', { name: `Відкрити скан квитанції: ${work}, оплата 2` }),
   ).toBeVisible();
-  await expect(constructionRow.getByRole('button')).toHaveCount(3);
+  await expect(constructionRow.getByRole('button')).toHaveCount(4);
 
-  // One valid bill per agreement: a second one is refused.
-  await page.getByRole('button', { name: 'Додати рахунок' }).click();
-  const second = page.getByRole('dialog', { name: 'Новий рахунок' });
-  await second.getByRole('button', { name: 'Додати', exact: true }).click();
-  await expect(page.getByText(/вже є чинний рахунок/)).toBeVisible();
+  // One valid bill per calculation: every one billed, ＋ is inactive and says why (2026-12-13;
+  // the server's refusal of a second one is checked in bill.routes.test).
+  const add = page.getByRole('button', { name: 'Додати рахунок' });
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAttribute('title', /Рахунок уже виставлено за кожним розрахунком/);
 });

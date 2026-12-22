@@ -6,6 +6,7 @@ import {
   type ApiSession,
   registerApplication,
   signedInWithAuth,
+  NON_STANDARD_CONTRACT_TERMS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -37,7 +38,12 @@ describe('tie-ins (2026-12-06)', () => {
       .post(`${base()}/technical-conditions`)
       .set(owner.auth)
       .send({
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: '2026-11-16',
         engineer: String(engineer!._id),
         gasFlow: '2,5',
@@ -57,6 +63,7 @@ describe('tie-ins (2026-12-06)', () => {
         department: 'ODESA',
         customer: 'Франко Іван Якович',
         address: 'м. Одеса, вул. Лесі Українки, 34',
+        ...NON_STANDARD_CONTRACT_TERMS,
       })
       .expect(201);
   }

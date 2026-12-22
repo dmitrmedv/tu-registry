@@ -12,6 +12,11 @@ import { workDaysField } from './subcontract';
  * The external networks (and a reconstruction) are a subcontractor's or the fitters', not both.
  * The term of the works is the date the project documents were handed over + the days for
  * them, in calendar days; 30 days unless typed otherwise.
+ *
+ * Queues of construction (2026-12-13): the external networks (and a reconstruction) are made to
+ * an additional agreement — its calculation (`invoiceId`), as the subcontract: one valid of a kind
+ * per calculation, and a subcontractor or the fitters per queue. The internal networks, and a
+ * standard connection (no agreements), stay the application's.
  */
 export const INSTALLATION_DEFAULT_DAYS = 30;
 
@@ -40,6 +45,16 @@ const fields = {
   /** From the register of the people responsible for the works. */
   supervisorId: objectId('Оберіть відповідальну особу'),
   workDays: workDaysField,
+  /**
+   * The calculation whose additional agreement the external networks are made to (2026-12-13);
+   * none for the internal ones and a standard connection (the server checks).
+   */
+  invoiceId: z
+    .preprocess(
+      (value) => (value === '' || value === undefined ? null : value),
+      objectId('Оберіть додаткову угоду').nullable(),
+    )
+    .default(null),
 };
 
 export const createInstallationSchema = z.object(fields).strict();
@@ -59,6 +74,9 @@ export type InstallationDto = {
   id: string;
   applicationId: string;
   kind: InstallationKind;
+  /** The calculation whose additional agreement it is made to (2026-12-13); none for the internal
+   * networks, a standard connection's and the ones before. */
+  invoiceId: string | null;
   /** The organization: the names as the installation was made (or last changed) with. */
   organization: { id: string; name: string; shortName: string };
   transferDate: string;

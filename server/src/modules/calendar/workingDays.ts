@@ -1,5 +1,5 @@
 import { type CalendarDayKind, type DeadlineDto, isWorkingDate } from '@tu-registry/shared';
-import { nextIsoDate } from '../../utils/kyivDate';
+import { nextIsoDate, toIsoDate } from '../../utils/kyivDate';
 
 /** The administrator's exceptions by date ("YYYY-MM-DD"). */
 export type CalendarExceptions = ReadonlyMap<string, CalendarDayKind>;
@@ -61,5 +61,65 @@ export function deadline(
     dueDate: addWorkingDays(input.regDate, input.norm, exceptions),
     overdueBy: Math.max(0, used - input.norm),
     done: input.doneOn !== null,
+    paused: false,
   };
 }
+
+/** A response in force, as the TU clock sees it: given on a date, documents back on another. */
+export type ClockPause = { responseDate: string; documentsReceivedAt: string | null };
+
+/**
+ * The TU term with pauses (decision 104, 2026-12-19): working days from the registration (not
+ * counted) to the TU's date, or to today. A response stops the clock — its own day still counts —
+ * until the customer brings the documents; the day they come is not counted either. TU without
+ * any response: no pause. While a response waits for documents, the end of the term is unknown.
+ */
+export function tuClock(
+  input: {
+    regDate: string;
+    responses: readonly ClockPause[];
+    doneOn: string | null;
+    norm: number;
+    today: string;
+  },
+  exceptions: CalendarExceptions,
+): DeadlineDto {
+  const end = input.doneOn ?? input.today;
+  const paused = (day: string) =>
+    input.responses.some(
+      (r) =>
+        r.responseDate < day && (r.documentsReceivedAt === null || day <= r.documentsReceivedAt),
+    );
+  const counts = (day: string) => isWorkingDay(day, exceptions) && !paused(day);
+  let used = 0;
+  let dueDate: string | null = null;
+  for (let day = nextIsoDate(input.regDate); day <= end; day = nextIsoDate(day)) {
+    if (!counts(day)) continue;
+    used += 1;
+    if (used === input.norm) dueDate = day;
+  }
+  const waiting =
+    input.doneOn === null && input.responses.some((r) => r.documentsReceivedAt === null);
+  if (dueDate === null && !waiting) {
+    // The rest of the term after today (or after the document) runs without pauses.
+    dueDate = addWorkingDays(end, input.norm - used, exceptions);
+  }
+  return {
+    norm: input.norm,
+    used,
+    remaining: input.norm - used,
+    dueDate,
+    overdueBy: Math.max(0, used - input.norm),
+    done: input.doneOn !== null,
+    paused: waiting,
+  };
+}
+
+/** The responses in force as pauses of the TU clock (2026-12-19). */
+export const clockPauses = (
+  responses: readonly { responseDate: Date; documentsReceivedAt?: Date | null }[],
+) =>
+  responses.map((r) => ({
+    responseDate: toIsoDate(r.responseDate),
+    documentsReceivedAt: r.documentsReceivedAt ? toIsoDate(r.documentsReceivedAt) : null,
+  }));

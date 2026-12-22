@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ScanDto } from '../scan';
 import { amountField, fromKopecks, toKopecks } from '../money';
+import { ESTIMATE_QUEUE_MAX } from './estimate';
 
 /**
  * «Розрахунок» (agreed 2026-11-21): the bill for the connection, made under the valid project. Its
@@ -77,6 +78,22 @@ const fields = {
       .int('№ додаткової угоди — ціле число')
       .min(1, '№ додаткової угоди — від 1')
       .max(INVOICE_AGREEMENT_MAX, `№ додаткової угоди — до ${INVOICE_AGREEMENT_MAX}`),
+  ),
+  /**
+   * The queue whose estimate it is made from (2026-12-13): bound to the queue, not to one
+   * estimate, so a recalculation of the queue is followed. Required once the project has
+   * estimates (the server checks); none in the calculations before.
+   */
+  estimateQueue: z.preprocess(
+    (value) =>
+      typeof value === 'string' ? (value.trim() === '' ? null : Number(value.trim())) : value,
+    z
+      .number('Оберіть кошторис черги')
+      .int('Оберіть кошторис черги')
+      .min(1, 'Оберіть кошторис черги')
+      .max(ESTIMATE_QUEUE_MAX, 'Оберіть кошторис черги')
+      .nullable()
+      .default(null),
   ),
   invoiceDate: z.iso.date('Вкажіть коректну дату'),
   /** Optional, as in the contract (2026-11-22). */
@@ -169,6 +186,8 @@ export type InvoiceDto = {
   invoiceNumber: string | null;
   /** None in the invoices entered before the field (2026-11-22). */
   agreementNumber: number | null;
+  /** The queue whose estimate it is made from (2026-12-13); none in the ones before. */
+  estimateQueue: number | null;
   invoiceDate: string;
   comment: string | null;
   works: { group: InvoiceWorkGroup; name: string; amount: number }[];

@@ -1,5 +1,6 @@
 import type {
   AnnulApplicationInput,
+  AssignApplicationInput,
   ApplicationChangeDto,
   ApplicationDto,
   CreateApplicationData,
@@ -37,6 +38,8 @@ export const applicationsApi = {
     http.get<ApplicationChangeDto[]>(`/applications/${id}/history`).then((r) => r.data),
   update: (id: string, data: UpdateApplicationInput) =>
     http.patch<ApplicationDto>(`/applications/${id}`, data).then((r) => r.data),
+  assign: (id: string, data: AssignApplicationInput) =>
+    http.put<ApplicationDto>(`/applications/${id}/assignment`, data).then((r) => r.data),
   annul: (id: string, data: AnnulApplicationInput) =>
     http.post<ApplicationDto>(`/applications/${id}/annul`, data).then((r) => r.data),
   restore: (id: string, version: number) =>

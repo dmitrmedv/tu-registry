@@ -56,7 +56,7 @@ describe('CalendarPage', () => {
       '07.11.2026, сб',
     ]);
     expect(rows[0]).toHaveTextContent('Неробочий');
-    expect(rows[0]).toHaveTextContent('Адмін Тестовий');
+    expect(rows[0]).toHaveTextContent('Адмін Т.');
     expect(years).toEqual(['2026']);
   });
 

@@ -17,7 +17,7 @@ import { AuditLog } from '../audit/auditLog.model';
 import { Engineer } from '../engineers/engineer.model';
 import { scanPath } from '../scans/scan.storage';
 import { Project } from '../projects/project.model';
-import { moveProjectEstimates } from './estimate.migration';
+import { giveEstimatesQueue, moveProjectEstimates } from './estimate.migration';
 import { Estimate } from './estimate.model';
 
 const app = createApp();
@@ -36,7 +36,10 @@ describe('estimates', () => {
   const base = () => `${APPLICATIONS}/${applicationId}`;
   const url = (path = '') => `${base()}/estimates${path}`;
   const create = (body: Record<string, unknown> = {}) =>
-    request(app).post(url()).set(owner.auth).send(body);
+    request(app)
+      .post(url())
+      .set(owner.auth)
+      .send({ queue: 1, ...body });
   const put = (id: string, kind: string, file: Buffer, name: string, type: string) =>
     request(app)
       .put(url(`/${id}/files/${kind}`))
@@ -60,7 +63,12 @@ describe('estimates', () => {
       .post(`${base()}/technical-conditions`)
       .set(owner.auth)
       .send({
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: '2026-11-16',
         engineer: String(engineer._id),
         gasFlow: '2,5',
@@ -265,6 +273,54 @@ describe('estimates', () => {
     expect(list).toEqual([expect.objectContaining({ id: first.id, superseded: null })]);
     expect(await AuditLog.exists({ action: 'ESTIMATE_DELETED' })).toBeTruthy();
   });
+  it('has one current estimate per queue: the next queue, or a recalculation of its own (2026-12-13)', async () => {
+    await addProject();
+    const first = (await create({ amount: '100' })).body;
+    expect(first.queue).toBe(1);
+    // The queues go without gaps.
+    const gap = await create({ queue: 3, amount: '300' });
+    expect(gap.status).toBe(400);
+    expect(gap.body.error.details.fieldErrors.queue).toEqual([
+      'Кошторис черги № 3 не можна внести: наступна черга — № 2',
+    ]);
+    const second = (await create({ queue: 2, amount: '200', subcontractAmount: '150' })).body;
+    expect(second).toMatchObject({ queue: 2, superseded: null });
+
+    // Recalculating the second queue leaves the first one current.
+    const recalculated = (await create({ queue: 2, amount: '250' })).body;
+    let list = (await request(app).get(url()).set(owner.auth)).body;
+    const state = (rows: { id: string; queue: number; superseded: unknown }[]) =>
+      rows.map((row) => [row.id, row.queue, row.superseded === null]);
+    expect(state(list)).toEqual([
+      [first.id, 1, true],
+      [second.id, 2, false],
+      [recalculated.id, 2, true],
+    ]);
+    const audit = await AuditLog.findOne({ action: 'ESTIMATE_CREATED' }).sort({ _id: -1 }).lean();
+    expect(audit!.details).toMatchObject({ queue: 2, recalculated: true });
+
+    // Deleting the recalculation brings back its own queue's estimate, not another one.
+    await request(app)
+      .delete(url(`/${recalculated.id}`))
+      .query({ version: 1 })
+      .set(admin.auth);
+    list = (await request(app).get(url()).set(owner.auth)).body;
+    expect(state(list)).toEqual([
+      [first.id, 1, true],
+      [second.id, 2, true],
+    ]);
+  });
+
+  it('gives the estimates entered before the first queue', async () => {
+    await addProject();
+    const { id } = (await create()).body;
+    await Estimate.collection.updateOne({}, { $unset: { queue: '' } });
+
+    expect(await giveEstimatesQueue()).toBe(1);
+    expect(await giveEstimatesQueue()).toBe(0);
+    expect((await Estimate.findById(id).lean())!.queue).toBe(1);
+  });
+
   it('moves the estimate out of a project entered before the split', async () => {
     await addProject();
     const fileId = 'a'.repeat(32);

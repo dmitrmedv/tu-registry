@@ -32,6 +32,12 @@ export default defineConfig({
             { name: 'pdfmake', test: /node_modules[\\/]pdfmake[\\/]/, priority: 3 },
             // Only for the additional agreement's Word document (2026-11-27).
             { name: 'docx', test: /node_modules[\\/]docx[\\/]/, priority: 3 },
+            // Only for looking at the conditions' Word document (2026-12-21).
+            {
+              name: 'docx-preview',
+              test: /node_modules[\\/](docx-preview|jszip)[\\/]/,
+              priority: 4,
+            },
             { name: 'vendor', test: /node_modules[\\/]/, priority: 1 },
           ],
         },

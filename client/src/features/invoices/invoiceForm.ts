@@ -1,6 +1,7 @@
 import {
   createInvoiceSchema,
   type CreateInvoiceData,
+  type EstimateDto,
   GEODESY_WORK,
   INVOICE_WORKS_MAX,
   type InvoiceDto,
@@ -27,6 +28,7 @@ export const formSchema = z
   .object({
     invoiceNumber: createInvoiceSchema.shape.invoiceNumber,
     agreementNumber: createInvoiceSchema.shape.agreementNumber,
+    estimateQueue: createInvoiceSchema.shape.estimateQueue,
     invoiceDate: createInvoiceSchema.shape.invoiceDate,
     comment: createInvoiceSchema.shape.comment,
     works: worksField,
@@ -100,17 +102,52 @@ export function nextInvoiceNumber(invoices: InvoiceDto[]) {
   return String(Math.max(0, ...numbers) + 1);
 }
 
-/** The saved invoice, or a new one without works (2026-11-22) under the next agreement and number. */
+/**
+ * The queues of construction (2026-12-13): the project's current estimates, by queue, each marked
+ * when another valid calculation is made from it. The first free one is a new calculation's.
+ */
+export function estimateQueues(
+  estimates: EstimateDto[],
+  projectId: string | undefined,
+  invoices: InvoiceDto[],
+  invoiceId?: string,
+) {
+  const taken = new Set(
+    invoices
+      .filter((invoice) => !invoice.cancellation && invoice.id !== invoiceId)
+      .map((invoice) => invoice.estimateQueue),
+  );
+  return estimates
+    .filter((estimate) => estimate.projectId === projectId && !estimate.superseded)
+    .sort((a, b) => a.queue - b.queue)
+    .map((estimate) => ({ estimate, taken: taken.has(estimate.queue) }));
+}
+export type EstimateQueue = ReturnType<typeof estimateQueues>[number];
+
+/**
+ * The saved invoice, or a new one without works (2026-11-22) under the next agreement and number;
+ * a new one is made from the first free queue's estimate, its agreement numbered as the queue
+ * when that number is free (2026-12-13).
+ */
 export function formDefaults(
   invoice: InvoiceDto | undefined,
   nextAgreement: number,
   nextNumber = '',
+  queues: EstimateQueue[] = [],
+  invoices: InvoiceDto[] = [],
 ): FormInput {
+  const queue = invoice
+    ? invoice.estimateQueue
+    : (queues.find((row) => !row.taken)?.estimate.queue ?? null);
+  const agreementTaken = invoices.some((row) => !row.cancellation && row.agreementNumber === queue);
+  const agreement =
+    invoice?.agreementNumber ?? (queue !== null && !agreementTaken ? queue : nextAgreement);
   const of = (...groups: InvoiceWorkGroup[]) =>
     (invoice?.works ?? []).filter((work) => groups.includes(work.group)).map(typedWork);
   return {
     invoiceNumber: invoice ? (invoice.invoiceNumber ?? '') : nextNumber,
-    agreementNumber: String(invoice?.agreementNumber ?? nextAgreement),
+    agreementNumber: String(agreement),
+    estimateQueue: queue === null ? '' : String(queue),
     invoiceDate: invoice?.invoiceDate ?? kyivCalendarDate(),
     comment: invoice?.comment ?? '',
     works: of('CONSTRUCTION', 'TIE_IN'),
@@ -124,6 +161,7 @@ export function toInput(values: FormData): CreateInvoiceData {
   return {
     invoiceNumber: values.invoiceNumber,
     agreementNumber: values.agreementNumber,
+    estimateQueue: values.estimateQueue,
     invoiceDate: values.invoiceDate,
     comment: values.comment,
     works: [

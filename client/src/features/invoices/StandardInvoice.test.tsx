@@ -23,6 +23,7 @@ const saved: InvoiceDto = {
   standard: true,
   invoiceNumber: null,
   agreementNumber: null,
+  estimateQueue: null,
   invoiceDate: '2026-03-25',
   comment: null,
   works: [{ group: 'CONSTRUCTION', name: 'Вартість стандартного приєднання', amount: 24000 }],

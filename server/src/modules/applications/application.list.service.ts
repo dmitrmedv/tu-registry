@@ -1,16 +1,22 @@
 import {
+  AFTER_TU_STAGES,
   type ApplicationListItemDto,
   type ApplicationListQueryData,
   codesByLabel,
   type Department,
   formatRegNumber,
   type Paginated,
+  type PreTuStatus,
+  type ProcessingStage,
+  type RegistryStage,
 } from '@tu-registry/shared';
-import type mongoose from 'mongoose';
+import mongoose from 'mongoose';
 import { toIsoDate } from '../../utils/kyivDate';
 import { departmentDirectory } from '../departments/department.service';
+import { preTuStatuses } from '../processing/preTuStatus';
 import {
   buildListFilter,
+  isPreTuStatus,
   searchedNumber,
   CODES_BY_NAME,
   type ComputedSortField,
@@ -32,6 +38,7 @@ type ListedApplication = {
   settlement?: string;
   objectAddress: string;
   areaType?: ApplicationListItemDto['areaType'];
+  submissionMethod?: ApplicationListItemDto['submissionMethod'];
   gasificationType?: ApplicationListItemDto['gasificationType'];
   objectType: ApplicationListItemDto['objectType'];
   objectCategory: ApplicationListItemDto['objectCategory'];
@@ -39,8 +46,9 @@ type ListedApplication = {
   registrationMode: ApplicationListItemDto['registrationMode'];
   status: ApplicationListItemDto['status'];
   createdBy: { _id: mongoose.Types.ObjectId; fullName: string } | null;
+  assignment?: { engineerName: string };
   processing?: {
-    stage: ApplicationListItemDto['stage'];
+    stage: ProcessingStage;
     lastResponseDate?: Date;
     lastResponseNumber?: string;
     tuDate?: Date;
@@ -63,6 +71,7 @@ const LIST_FIELDS = [
   'settlement',
   'objectAddress',
   'areaType',
+  'submissionMethod',
   'gasificationType',
   'objectType',
   'objectCategory',
@@ -71,6 +80,7 @@ const LIST_FIELDS = [
   'status',
   'createdBy',
   'processing',
+  'assignment',
 ] as const;
 
 type Page = { filter: Record<string, unknown>; skip: number; limit: number };
@@ -92,11 +102,12 @@ function findIndexed({ filter, skip, limit }: Page, sort: Extract<ListSort, { ki
 async function findComputed(
   { filter, skip, limit }: Page,
   { field, dir }: Extract<ListSort, { kind: 'computed' }>,
+  statuses: Map<string, PreTuStatus> | null,
 ) {
   const rows = await Application.aggregate<ListedApplication>(
     [
       { $match: filter },
-      ...(await sortKeyStages(field)),
+      ...(await sortKeyStages(field, statuses)),
       { $sort: { sortKey: dir, regYear: dir, regSeq: dir } },
       { $skip: skip },
       { $limit: limit },
@@ -126,20 +137,37 @@ const ENUM_KEYS = {
   objectType: '$objectType',
   objectCategory: '$objectCategory',
   areaType: '$areaType',
+  submissionMethod: '$submissionMethod',
   gasificationType: '$gasificationType',
   connectionType: '$processing.connectionType',
-  // As the registry shows it: annulled, else the stage (none yet: registered).
-  stage: {
-    $cond: [
-      { $eq: ['$status', 'ANNULLED'] },
-      'ANNULLED',
-      { $ifNull: ['$processing.stage', 'REGISTERED'] },
-    ],
-  },
+  // «Стан»: see `sortKeyStages`, counted now before the TU (2026-12-20).
 } as const;
 
 /** The stages that put `sortKey` on each row for `field`. */
-async function sortKeyStages(field: ComputedSortField) {
+async function sortKeyStages(field: ComputedSortField, statuses: Map<string, PreTuStatus> | null) {
+  if (field === 'stage') {
+    // Before the TU, the status counted now (2026-12-20): matched by id.
+    const byStatus = new Map<PreTuStatus, mongoose.Types.ObjectId[]>();
+    for (const [id, status] of statuses ?? []) {
+      byStatus.set(status, [...(byStatus.get(status) ?? []), new mongoose.Types.ObjectId(id)]);
+    }
+    const stage = {
+      $cond: [
+        { $eq: ['$status', 'ANNULLED'] },
+        'ANNULLED',
+        {
+          $switch: {
+            branches: [...byStatus].map(([status, ids]) => ({
+              case: { $in: ['$_id', ids] },
+              then: status,
+            })),
+            default: { $ifNull: ['$processing.stage', 'UNASSIGNED'] },
+          },
+        },
+      ],
+    };
+    return [{ $addFields: { sortKey: { $indexOfArray: [CODES_BY_NAME.stage, stage] } } }];
+  }
   if (field === 'createdBy') {
     return [
       {
@@ -173,9 +201,14 @@ async function sortKeyStages(field: ComputedSortField) {
   ];
 }
 
+const isAfterTu = (stage?: ProcessingStage): stage is (typeof AFTER_TU_STAGES)[number] =>
+  !!stage && (AFTER_TU_STAGES as readonly string[]).includes(stage);
+
 /** One page of the registry. Filtering, sorting and paging happen in the database. */
+/** `assignedTo`: a ВТВ engineer's engineers — only their applications (2026-12-19). */
 export async function listApplications(
   query: ApplicationListQueryData,
+  assignedTo?: string[],
 ): Promise<Paginated<ApplicationListItemDto>> {
   const departments = await departmentDirectory();
   const searchedCode = searchedNumber(query)?.departmentCode;
@@ -183,16 +216,42 @@ export async function listApplications(
     searchedCode === undefined
       ? undefined
       : ([...departments.values()].find((d) => d.code === searchedCode)?.id ?? null);
-  const page = {
-    filter: buildListFilter(query, numberDepartment),
+  const page: Page = {
+    filter: {
+      ...buildListFilter(query, numberDepartment),
+      ...(assignedTo && {
+        'assignment.engineerId': mongoose.trusted({
+          $in: assignedTo.map((id) => new mongoose.Types.ObjectId(id)),
+        }),
+      }),
+    },
     skip: (query.page - 1) * query.limit,
     limit: query.limit,
   };
   const sort = listSort(query.sort);
+  // The ВТВ's statuses before the TU are counted now (2026-12-20): for the «Стан» filter and
+  // sort of every application found, else for the page's rows only.
+  const wholeScope =
+    (query.stage && isPreTuStatus(query.stage)) ||
+    (sort.kind === 'computed' && sort.field === 'stage');
+  const statuses = wholeScope ? await preTuStatuses(page.filter) : null;
+  if (statuses && query.stage && isPreTuStatus(query.stage)) {
+    const ids = [...statuses].flatMap(([id, status]) =>
+      status === query.stage ? [new mongoose.Types.ObjectId(id)] : [],
+    );
+    page.filter = { ...page.filter, _id: mongoose.trusted({ $in: ids }) };
+  }
   const [rows, total] = await Promise.all([
-    sort.kind === 'indexed' ? findIndexed(page, sort) : findComputed(page, sort),
+    sort.kind === 'indexed' ? findIndexed(page, sort) : findComputed(page, sort, statuses),
     Application.countDocuments(page.filter),
   ]);
+  const rowStatuses =
+    statuses ?? (await preTuStatuses({ _id: mongoose.trusted({ $in: rows.map((r) => r._id) }) }));
+  const stageOf = (row: ListedApplication): RegistryStage =>
+    row.status === 'ANNULLED'
+      ? 'ANNULLED'
+      : (rowStatuses.get(String(row._id)) ??
+        (isAfterTu(row.processing?.stage) ? row.processing!.stage : 'UNASSIGNED'));
 
   return {
     data: rows.map((row) => ({
@@ -212,6 +271,7 @@ export async function listApplications(
       settlement: row.settlement ?? null,
       objectAddress: row.objectAddress,
       areaType: row.areaType ?? null,
+      submissionMethod: row.submissionMethod ?? null,
       gasificationType: row.gasificationType ?? null,
       objectType: row.objectType,
       objectCategory: row.objectCategory,
@@ -221,7 +281,7 @@ export async function listApplications(
       createdBy: row.createdBy
         ? { id: String(row.createdBy._id), fullName: row.createdBy.fullName }
         : { id: '', fullName: '—' },
-      stage: row.processing?.stage ?? 'REGISTERED',
+      stage: stageOf(row),
       lastResponseDate: row.processing?.lastResponseDate
         ? toIsoDate(row.processing.lastResponseDate)
         : null,
@@ -232,6 +292,7 @@ export async function listApplications(
       gasFlow: row.processing?.gasFlow ?? null,
       connectionType: row.processing?.connectionType ?? null,
       engineerName: row.processing?.engineerName ?? null,
+      assigneeName: row.assignment?.engineerName ?? null,
     })),
     meta: {
       page: query.page,

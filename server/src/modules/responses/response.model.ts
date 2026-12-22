@@ -1,4 +1,4 @@
-import { OUTGOING_NUMBER_MAX } from '@tu-registry/shared';
+import { OUTGOING_NUMBER_MAX, OVERDUE_REASON_MAX } from '@tu-registry/shared';
 import { type InferSchemaType, Schema, model } from 'mongoose';
 import { cancellationSchema } from '../documents/document.model';
 import { scanRecordSchema } from '../scans/scanRecord.schema';
@@ -26,6 +26,8 @@ const responseSchema = new Schema(
     // Replaced scans are kept: they were part of the processing.
     previousScans: { type: [scanRecordSchema], default: [] },
     cancellation: { type: cancellationSchema, default: undefined },
+    // Given after its term by the head of the ВТВ: why (2026-12-19).
+    overdueReason: { type: String, trim: true, maxlength: OVERDUE_REASON_MAX, default: undefined },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     version: { type: Number, default: 1, min: 1 },

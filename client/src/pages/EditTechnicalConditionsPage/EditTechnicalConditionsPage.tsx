@@ -1,16 +1,11 @@
 import { useNavigate, useParams } from 'react-router';
-import {
-  canManageDocuments,
-  ScanPanel,
-  scanChangeMessage,
-  useApplication,
-} from '@/features/applications';
+import { canManageDocuments, ScanPanel, useApplication } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
 import {
-  openTechnicalConditionsScan,
+  downloadTechnicalConditionsDocument,
   TechnicalConditionsForm,
   useTechnicalConditions,
-  useTechnicalConditionsScanChange,
+  useTechnicalConditionsDocumentChange,
 } from '@/features/technicalConditions';
 import { notifySuccess } from '@/shared/lib/notify';
 import { LinkButton, LoadFailed, Spinner } from '@/shared/ui';
@@ -26,7 +21,7 @@ export function EditTechnicalConditionsPage() {
   const navigate = useNavigate();
   const application = useApplication(id);
   const list = useTechnicalConditions(id);
-  const scanChange = useTechnicalConditionsScanChange(id, tid);
+  const documentChange = useTechnicalConditionsDocumentChange(id, tid);
   const tabPath = `/applications/${id}?tab=tu`;
 
   if (application.isPending || list.isPending) return <Spinner label="Завантаження ТУ…" />;
@@ -68,36 +63,43 @@ export function EditTechnicalConditionsPage() {
     <section className={pageStyles.wide}>
       {/* The mock-up shows no title; the page keeps its h1 for screen readers. */}
       <h1 className="visually-hidden">
-        Редагування ТУ № {tu.tuNumber} · заява {app.regNumber}
+        Редагування ТУ{tu.tuNumber ? ` № ${tu.tuNumber}` : ''} · заява {app.regNumber}
       </h1>
       <TechnicalConditionsForm
         // A new version (saved fields, then a failed scan) rebuilds the form from fresh data.
         key={tu.version}
         app={app}
         technicalConditions={tu}
-        scanChanged={scanChange.changed}
-        applyScan={scanChange.apply}
+        documentChanged={documentChange.changed}
+        applyDocument={documentChange.apply}
         cancelTo={tabPath}
         onSaved={({ fields }) => {
           notifySuccess(
-            fields
-              ? `Технічні умови № ${tu.tuNumber} збережено`
-              : scanChangeMessage(scanChange.change, tu.scan !== null),
+            fields || !documentChange.changed
+              ? tu.tuNumber
+                ? `Технічні умови № ${tu.tuNumber} збережено`
+                : 'Технічні умови збережено'
+              : documentChange.change.kind === 'remove'
+                ? 'Документ ТУ видалено'
+                : 'Документ ТУ збережено',
           );
           navigate(tabPath, { replace: true });
         }}
-        scan={
+        document={
           <ScanPanel
-            // Whether a scan is there once saved: the stored one kept, or a new one chosen.
+            // Optional (2026-12-19): added, replaced or removed on «Зберегти».
             title={
-              scanChange.change.kind === 'replace' || (tu.scan && scanChange.change.kind === 'keep')
-                ? 'Скан додано'
-                : 'Додати скан'
+              tu.document || documentChange.changed
+                ? 'Документ ТУ додано'
+                : 'Додати документ ТУ (.docx)'
             }
-            scan={tu.scan}
-            scanChange={scanChange}
-            onView={() => openTechnicalConditionsScan(app.id, tu)}
+            fileType="docx"
+            scan={tu.document}
+            scanChange={documentChange}
+            onView={() => downloadTechnicalConditionsDocument(app.id, tu)}
             wordy
+            noReplace
+            trashIcon
           />
         }
       />

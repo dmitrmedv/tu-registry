@@ -16,6 +16,42 @@ const paymentSchema = new Schema({
 });
 
 /**
+ * The bill the registry made for a line (agreed 2026-12-20): what its printed form and QR code
+ * say, kept as it was. `seq` — the number given by the registry's own numbering, one for the
+ * whole company a year; none when the line already had a number from the accounts department.
+ */
+export const issueSchema = new Schema(
+  {
+    year: { type: Number, required: true },
+    seq: { type: Number, default: undefined, min: 1 },
+    amountKopecks: { type: Number, required: true, min: 1 },
+    vatKopecks: { type: Number, required: true, min: 0 },
+    service: { type: String, required: true },
+    buyer: { type: String, required: true },
+    contractNumber: { type: String, default: null },
+    purpose: { type: String, required: true },
+    supplier: {
+      type: new Schema(
+        {
+          name: String,
+          iban: String,
+          bank: String,
+          edrpou: String,
+          taxNumber: String,
+          address: String,
+        },
+        { _id: false },
+      ),
+      required: true,
+    },
+    issuedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    issuedByName: { type: String, required: true },
+    issuedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+/**
  * What was entered for one line; its sum is the calculation's, never stored (2026-11-23).
  * Payments in kopecks; dates are calendar dates (midnight UTC).
  */
@@ -30,6 +66,8 @@ const lineSchema = new Schema(
       default: [],
       validate: (payments: unknown[]) => payments.length <= BILL_PAYMENTS_MAX,
     },
+    // The bill made by the registry (2026-12-20); its number and date are then fixed.
+    issue: { type: issueSchema, default: undefined },
   },
   { _id: false },
 );

@@ -47,10 +47,17 @@ export async function deleteApplication(
   const code = await departmentCode(current.department);
   // Every document of the application, for their files (all versions) after the commit.
   const byApplication = { applicationId: current._id };
+  const conditions = await TechnicalConditions.find(byApplication)
+    .select('scan previousScans document')
+    .lean();
   const documents = [
     ...(await ApplicationResponse.find(byApplication).select('scan previousScans').lean()),
-    ...(await TechnicalConditions.find(byApplication).select('scan previousScans').lean()),
+    ...conditions,
   ];
+  // The conditions' Word documents (2026-12-19).
+  const tuDocuments = conditions.flatMap((tu) =>
+    tu.document ? [{ fileId: tu.document.fileId, type: 'docx' as const }] : [],
+  );
   const payments = await TuPayment.find(byApplication).select(PAYMENT_FILE_FIELDS).lean();
   const contracts = await Contract.find(byApplication).select('document scan').lean();
   const projects = await Project.find(byApplication)
@@ -101,6 +108,7 @@ export async function deleteApplication(
   await Promise.all([
     ...files.map(deleteScanFile),
     ...[
+      ...tuDocuments,
       ...paymentFiles(payments),
       ...contractFiles(contracts),
       ...projectFiles(projects),

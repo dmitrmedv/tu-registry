@@ -155,3 +155,10 @@
 .left dd {
   color: var(--color-danger);
 }
+
+// A bill made by the registry whose calculation changed since (2026-12-20).
+.warning {
+  display: block;
+  color: var(--color-warning);
+  font-size: var(--text-sm);
+}

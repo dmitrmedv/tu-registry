@@ -26,7 +26,12 @@ test('adds an invoice under the valid project: works by group, their sums and th
   await page.request.post(`/api/v1/applications/${id}/technical-conditions`, {
     headers,
     data: {
-      tuNumber: '0099/ТУ',
+      tuNumber: '99',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: today,
       engineer: engineer.id,
       gasFlow: 3,

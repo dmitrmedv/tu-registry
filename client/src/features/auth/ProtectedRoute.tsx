@@ -25,9 +25,10 @@ export function ProtectedRoute() {
 }
 
 /** Hides a section from other roles. Convenience only: the server enforces access. */
-export function RequireRole({ role }: { role: Role }) {
+export function RequireRole({ role }: { role: Role | readonly Role[] }) {
   const { user } = useAuth();
-  return user?.role === role ? <Outlet /> : <ForbiddenPage />;
+  const roles: readonly Role[] = typeof role === 'string' ? [role] : role;
+  return user && roles.includes(user.role) ? <Outlet /> : <ForbiddenPage />;
 }
 
 /** The signers' page (2026-12-01): an admin or a user allowed to change signers. */

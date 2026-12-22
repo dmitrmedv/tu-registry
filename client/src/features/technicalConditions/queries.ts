@@ -57,3 +57,20 @@ export const useUploadTechnicalConditionsScan = (applicationId: string) =>
   useTuMutation(({ id, file }: { id: string; file: File }) =>
     api.uploadScan(applicationId, id, file),
   );
+
+/** The conditions' Word document (2026-12-19). */
+export const useUploadTechnicalConditionsDocument = (applicationId: string) =>
+  useTuMutation(({ id, file }: { id: string; file: File }) =>
+    api.uploadDocument(applicationId, id, file),
+  );
+
+export const useRemoveTechnicalConditionsDocument = (applicationId: string) =>
+  useTuMutation((id: string) => api.removeDocument(applicationId, id));
+
+/** «Реєстрація ТУ»: asked on the click, never cached — another set may take the number. */
+export function useNextTechnicalConditionsNumber(applicationId: string) {
+  return useMutation({
+    mutationFn: ({ date, tuId }: { date: string; tuId?: string }) =>
+      api.nextNumber(applicationId, date, tuId),
+  });
+}

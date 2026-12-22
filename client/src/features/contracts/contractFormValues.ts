@@ -25,6 +25,14 @@ export function formDefaults(source: ContractDraftDto | ContractDto): FormInput 
     signedDate: 'signedDate' in source ? (source.signedDate ?? '') : '',
     representative: 'representative' in source ? (source.representative ?? '') : '',
     comment: 'comment' in source ? (source.comment ?? '') : '',
+    // A non-standard contract's (2026-12-16): who does what from the TU, the rest typed.
+    customerPerson: 'customerPerson' in source ? (source.customerPerson ?? '') : '',
+    customerBasis: 'customerBasis' in source ? (source.customerBasis ?? '') : '',
+    capacityLocation: 'capacityLocation' in source ? (source.capacityLocation ?? '') : '',
+    connectionLocation: 'connectionLocation' in source ? (source.connectionLocation ?? '') : '',
+    meteringLocation: 'meteringLocation' in source ? (source.meteringLocation ?? '') : '',
+    projectDeveloper: source.projectDeveloper ?? null,
+    meterInstaller: source.meterInstaller ?? null,
   };
 }
 

@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { ADMIN } from '../support/accounts';
-import { apiLogin, createApplication, signIn, uniqueName } from '../support/api';
+import {
+  apiLogin,
+  createApplication,
+  createDesignOrganization,
+  NON_STANDARD_CONTRACT_TERMS,
+  signIn,
+  uniqueName,
+} from '../support/api';
 
 const pdf = (text: string) => Buffer.from(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 
@@ -46,7 +53,12 @@ test('a subcontract: the next number, the term, the files and its Word document 
   await page.request.post(`${base}/technical-conditions`, {
     headers,
     data: {
-      tuNumber: '0121/ТУ',
+      tuNumber: '121',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: today,
       engineer: engineer.id,
       gasFlow: 3,
@@ -66,9 +78,55 @@ test('a subcontract: the next number, the term, the files and its Word document 
       department: 'ODESA',
       customer: 'Франко Іван Якович',
       address: 'м. Одеса, вул. Лесі Українки, 34',
+      ...NON_STANDARD_CONTRACT_TERMS,
     },
   });
   expect(contract.ok(), await contract.text()).toBe(true);
+  // Queues of construction (2026-12-13): the subcontract is made to an additional agreement —
+  // the project, the queue's estimate with its subcontract sum, the calculation, its bill and
+  // agreement.
+  await page.request.post(`${base}/projects`, {
+    headers,
+    data: {
+      approvalNumber: '88',
+      approvalDate: today,
+      designOrganizationId: (await createDesignOrganization(page.request, headers)).id,
+    },
+  });
+  const estimate = await page.request.post(`${base}/estimates`, {
+    headers,
+    data: { queue: 1, amount: '40 000', subcontractAmount: '30 673,42' },
+  });
+  expect(estimate.ok(), await estimate.text()).toBe(true);
+  const invoice = await page.request.post(`${base}/invoices`, {
+    headers,
+    data: {
+      agreementNumber: 1,
+      estimateQueue: 1,
+      invoiceDate: today,
+      works: [{ group: 'CONSTRUCTION', name: 'Будівельно-монтажні роботи', amount: 1000 }],
+    },
+  });
+  expect(invoice.ok(), await invoice.text()).toBe(true);
+  const invoiceId = ((await invoice.json()) as { id: string }).id;
+  const contractId = ((await contract.json()) as { id: string }).id;
+  const bill = await page.request.post(`${base}/bills`, {
+    headers,
+    data: { invoiceId, contractId, lines: [] },
+  });
+  expect(bill.ok(), await bill.text()).toBe(true);
+  const agreement = await page.request.post(`${base}/agreements`, {
+    headers,
+    data: {
+      kind: 'REGULAR',
+      contractId,
+      invoiceId,
+      agreementNumber: 1,
+      agreementDate: today,
+      amount: 1000,
+    },
+  });
+  expect(agreement.ok(), await agreement.text()).toBe(true);
   const draft = (await (
     await page.request.get(`${base}/subcontracts/draft`, { headers })
   ).json()) as { contractNumber: string };
@@ -83,7 +141,9 @@ test('a subcontract: the next number, the term, the files and its Word document 
   const dialog = page.getByRole('dialog', { name: 'Новий договір субпідряду' });
   await expect(dialog.getByLabel('№ договору')).toHaveValue(draft.contractNumber);
   await expect(dialog.getByLabel('Дата договору')).toHaveValue(today);
-  await dialog.getByLabel('Сума договору, грн').fill('30673,42');
+  // The only agreement, the sum from its queue's estimate.
+  await expect(dialog.getByLabel('До додаткової угоди')).toHaveValue(invoiceId);
+  await expect(dialog.getByLabel('Сума договору, грн')).toHaveValue(/^30\s673,42$/);
   await dialog.getByLabel('Кількість днів на виконання робіт').fill('60');
   await dialog.getByLabel('Субпідрядник').selectOption({ label: subcontractorName });
   await dialog
@@ -97,6 +157,9 @@ test('a subcontract: the next number, the term, the files and its Word document 
   await expect(frame).toContainText(subcontractorName);
   await expect(frame).toContainText('єдиний податок');
   await expect(frame).toContainText(signerName);
+  await expect(frame).toContainText('Дод. угода № 1 від');
+  // Its one agreement taken: ＋ is inactive.
+  await expect(page.getByRole('button', { name: 'Додати договір субпідряду' })).toBeDisabled();
   await expect(
     frame.getByRole('button', { name: 'Переглянути скан договору субпідряду' }),
   ).toBeVisible();

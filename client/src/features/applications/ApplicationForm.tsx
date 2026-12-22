@@ -79,6 +79,7 @@ const EMPTY_VALUES: FormValues = {
   extraEmails: [],
   objectAddress: '',
   areaType: '' as FormValues['areaType'],
+  submissionMethod: '' as FormValues['submissionMethod'],
   gasificationType: '' as FormValues['gasificationType'],
   objectType: '' as FormValues['objectType'],
   objectCategory: '' as FormValues['objectCategory'],

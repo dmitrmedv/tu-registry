@@ -61,7 +61,12 @@ describe('invoices', () => {
       .post(`${APPLICATIONS}/${applicationId}/technical-conditions`)
       .set(owner.auth)
       .send({
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: '2026-11-05',
         engineer: String(engineer._id),
         gasFlow: 2.5,
@@ -202,7 +207,7 @@ describe('invoices', () => {
     const estimate = await request(app)
       .post(`${APPLICATIONS}/${applicationId}/estimates`)
       .set(owner.auth)
-      .send({ amount: '1 000' });
+      .send({ queue: 1, amount: '1 000' });
     expect(estimate.status).toBe(409);
     expect(estimate.body.error.code).toBe('STANDARD_CONNECTION');
 
@@ -385,6 +390,69 @@ describe('invoices', () => {
     expect(row).not.toHaveProperty('scan');
     expect(row.basis).toMatchObject({ name: 'п.pdf' });
     expect(await dropInvoiceScans()).toBe(0);
+  });
+
+  it("is made from a queue's estimate, one valid per queue (2026-12-13)", async () => {
+    await addProject();
+    const estimate = (queue: number) =>
+      request(app)
+        .post(`${APPLICATIONS}/${applicationId}/estimates`)
+        .set(owner.auth)
+        .send({ queue, amount: '1 000' });
+    // No estimates yet: the calculation needs none (as before).
+    const before = await create();
+    expect(before.body.estimateQueue).toBeNull();
+
+    await estimate(1);
+    await estimate(2);
+    const fields = async (body: Record<string, unknown>) =>
+      (await create(body)).body.error.details.fieldErrors;
+    expect(await fields({ agreementNumber: 2 })).toEqual({
+      estimateQueue: ['Оберіть кошторис черги'],
+    });
+    expect(await fields({ agreementNumber: 2, estimateQueue: 3 })).toEqual({
+      estimateQueue: ['Кошторису черги № 3 немає в проєкті'],
+    });
+    const second = await create({ agreementNumber: 2, estimateQueue: '2' });
+    expect(second.status).toBe(201);
+    expect(second.body.estimateQueue).toBe(2);
+    const taken = await create({ agreementNumber: 3, estimateQueue: 2 });
+    expect(taken.body.error.code).toBe('DOCUMENT_TAKEN');
+
+    // The calculation before the queues gets one when it is changed; not a taken one.
+    const change = (estimateQueue: number | null) =>
+      request(app)
+        .patch(url(`/${before.body.id}`))
+        .set(owner.auth)
+        .send({
+          invoiceNumber: '6442/1',
+          agreementNumber: 1,
+          invoiceDate: '2026-11-20',
+          works,
+          estimateQueue,
+          version: 1,
+        });
+    expect((await change(null)).body.error.details.fieldErrors.estimateQueue).toEqual([
+      'Оберіть кошторис черги',
+    ]);
+    expect((await change(2)).body.error.code).toBe('DOCUMENT_TAKEN');
+    const changed = await change(1);
+    expect(changed.body).toMatchObject({ estimateQueue: 1, version: 2 });
+    expect(
+      await ApplicationChange.exists({ 'changes.field': 'estimateQueue', 'changes.to': 1 }),
+    ).toBeTruthy();
+
+    // Cancelled, the queue is free; the cancelled one is not restored while another stands.
+    await request(app)
+      .post(url(`/${second.body.id}/cancel`))
+      .set(owner.auth)
+      .send({ reason: 'Помилка', version: 1 });
+    expect((await create({ agreementNumber: 2, estimateQueue: 2 })).status).toBe(201);
+    const restored = await request(app)
+      .post(url(`/${second.body.id}/restore`))
+      .set(admin.auth)
+      .send({ version: 2 });
+    expect(restored.body.error.code).toBe('DOCUMENT_TAKEN');
   });
 
   it('is cancelled with a reason, restored and deleted by an admin only, and goes with its application', async () => {

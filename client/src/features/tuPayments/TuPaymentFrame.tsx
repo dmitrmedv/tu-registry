@@ -1,7 +1,9 @@
 import {
   type ApplicationDto,
+  entersTuInvoices,
   formatHryvnias,
   formatMonth,
+  kyivCalendarDate,
   type TechnicalConditionsDto,
   type TuPaymentScanKind,
 } from '@tu-registry/shared';
@@ -9,6 +11,7 @@ import clsx from 'clsx';
 import { type ReactNode, useState } from 'react';
 import { canDeleteDocument, canManageDocuments } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
+import { usePriceProtocolInForce } from '@/features/priceProtocols';
 import { DocumentFrame, documentStyles as styles } from '@/features/documents';
 import { toApiError } from '@/shared/api/apiError';
 import { formatCalendarDate } from '@/shared/lib/format';
@@ -18,8 +21,9 @@ import { Button, ConfirmDialog, DataList, DataRow, IconButton } from '@/shared/u
 import frameStyles from './TuPaymentFrame.module.scss';
 import { tuPaymentApi } from './api';
 import { SCAN_FIELDS } from './scanFields';
-import { useDeleteTuPayment } from './queries';
+import { useDeleteTuPayment, useIssueTuPayment } from './queries';
 import { TuPaymentDialog, type TuPaymentStep } from './TuPaymentDialog';
+import { TuPriceDialog } from './TuPriceDialog';
 
 const date = (value: string | null) => (value ? formatCalendarDate(value) : null);
 
@@ -36,10 +40,19 @@ type Props = {
 export function TuPaymentFrame({ app, tu }: Props) {
   const user = useCurrentUser();
   const remove = useDeleteTuPayment(app.id, tu.id);
-  const [dialog, setDialog] = useState<'none' | TuPaymentStep | 'delete'>('none');
+  const issue = useIssueTuPayment(app.id, tu.id);
+  const [dialog, setDialog] = useState<'none' | TuPaymentStep | 'delete' | 'price'>('none');
   const close = () => setDialog('none');
   const payment = tu.payment;
   const manage = canManageDocuments(app, user) && !tu.cancellation;
+  // «Вартість ТУ» (2026-12-21): the item of the price protocol in force on the conditions' date
+  // comes first, the invoice's sum is its price; without a protocol the invoice is entered as
+  // before. Not changed once paid.
+  const protocol = usePriceProtocolInForce(tu.preparedDate ?? kyivCalendarDate());
+  const priceFirst = !tu.price && !!protocol.data;
+  const changePrice = manage && !payment?.paidDate;
+  // The invoice is someone else's (2026-12-21): the ВТВ engineer sees the price only.
+  const showsInvoice = entersTuInvoices(user.role);
 
   const openScan = async (kind: TuPaymentScanKind, name: string) => {
     try {
@@ -50,6 +63,22 @@ export function TuPaymentFrame({ app, tu }: Props) {
       notifyError(toApiError(error).message);
     }
   };
+  /**
+   * «Сформувати рахунок» (2026-12-20): the bill on payment with the NBU QR code, made once and
+   * kept; then it is printed again as made. Once the payment or the conditions change so that
+   * the bill says other, it is made again with the changes (the same number and date). The tab
+   * opens at the click, the PDF follows.
+   */
+  const toForm = !!payment && (!payment.issue || (payment.issueOutdated && manage));
+  const openIssued = () =>
+    openPdf(
+      async () => {
+        const made = toForm ? (await issue.mutateAsync()).payment?.issue : payment?.issue;
+        if (!made) throw new Error('Рахунок не сформовано');
+        return (await import('@/features/bills/billPdf')).billPdf(made);
+      },
+      `Рахунок ${payment?.invoiceNumber ?? ''}.pdf`,
+    ).catch((error: unknown) => notifyError(toApiError(error).message));
   const confirmDelete = async () => {
     if (!payment) return;
     try {
@@ -98,6 +127,36 @@ export function TuPaymentFrame({ app, tu }: Props) {
       )}
     </section>
   );
+  const price = tu.price && (
+    <section
+      aria-label="Вартість ТУ"
+      className={clsx(
+        frameStyles.price,
+        showsInvoice ? frameStyles.priceAbove : frameStyles.priceAlone,
+      )}
+    >
+      <DataList labels="fixed">
+        <DataRow label="Протокол цін">
+          № {tu.price.protocolNumber} від {formatCalendarDate(tu.price.protocolDate)}
+        </DataRow>
+        <DataRow label="Пункт">п. {tu.price.code}</DataRow>
+        <DataRow label="Назва">{tu.price.name}</DataRow>
+        <DataRow label="Вартість">{formatHryvnias(tu.price.amount)}</DataRow>
+      </DataList>
+      {changePrice && (
+        <div className={styles.frameFooter}>
+          <div className={styles.frameScans} />
+          <div className={styles.frameActions}>
+            <IconButton
+              icon="pencil"
+              label="Змінити вартість ТУ"
+              onClick={() => setDialog('price')}
+            />
+          </div>
+        </div>
+      )}
+    </section>
+  );
   const hasContract =
     payment &&
     (payment.contractNumber !== null || payment.contractDocument || payment.contractScan);
@@ -106,30 +165,58 @@ export function TuPaymentFrame({ app, tu }: Props) {
     // The invoice, the payment and the act one under the other (2026-12-11), each with its own
     // buttons; the act only once paid (the server's rule too).
     <DocumentFrame title="Оплата за технічні умови" hideTitle>
-      {payment ? (
+      {price}
+      {!showsInvoice ? (
+        !tu.price && (
+          <div className={styles.frameEmpty}>
+            {protocol.isPending ? null : manage && priceFirst ? (
+              <Button onClick={() => setDialog('price')}>Вартість ТУ</Button>
+            ) : (
+              <p className={styles.muted}>Вартість ТУ ще не визначено.</p>
+            )}
+          </div>
+        )
+      ) : payment ? (
         <div className={frameStyles.blocks}>
           {block(
             'Рахунок',
-            <DataList labels="fixed">
-              <DataRow label="Рахунок">
-                № {payment.invoiceNumber} від {formatCalendarDate(payment.invoiceDate)}
-              </DataRow>
-              {hasContract && (
-                <DataRow label="Договір">
-                  {payment.contractNumber !== null && payment.contractDate
-                    ? `№ ${payment.contractNumber} від ${formatCalendarDate(payment.contractDate)}`
-                    : '—'}
+            <>
+              <DataList labels="fixed">
+                <DataRow label="Рахунок">
+                  № {payment.invoiceNumber} від {formatCalendarDate(payment.invoiceDate)}
                 </DataRow>
+                {hasContract && (
+                  <DataRow label="Договір">
+                    {payment.contractNumber !== null && payment.contractDate
+                      ? `№ ${payment.contractNumber} від ${formatCalendarDate(payment.contractDate)}`
+                      : '—'}
+                  </DataRow>
+                )}
+                <DataRow label="Сума">{formatHryvnias(payment.amount)}</DataRow>
+              </DataList>
+              {payment.issueOutdated && (
+                <p className={frameStyles.warning}>
+                  Дані змінились після формування рахунку
+                  {manage ? ': сформуйте його заново' : ''}
+                </p>
               )}
-              <DataRow label="Сума">{formatHryvnias(payment.amount)}</DataRow>
-            </DataList>,
+            </>,
             [
               fileButton('invoice', 'Переглянути скан рахунку'),
               fileButton('contractDocument', 'Завантажити договір (DOCX)'),
               fileButton('contract', 'Переглянути скан договору'),
             ],
-            (manage || canDeleteDocument(app, user)) && (
+            (manage || canDeleteDocument(app, user) || payment.issue) && (
               <>
+                {(payment.issue || manage) && (
+                  <Button
+                    variant="ghost"
+                    loading={issue.isPending}
+                    onClick={() => void openIssued()}
+                  >
+                    {toForm ? 'Сформувати рахунок' : 'Рахунок PDF'}
+                  </Button>
+                )}
                 {manage && (
                   <IconButton
                     icon="pencil"
@@ -190,10 +277,16 @@ export function TuPaymentFrame({ app, tu }: Props) {
         </div>
       ) : (
         <div className={styles.frameEmpty}>
-          {manage ? (
-            <Button onClick={() => setDialog('invoice')}>Додати рахунок</Button>
+          {protocol.isPending && !tu.price ? null : manage ? (
+            priceFirst ? (
+              <Button onClick={() => setDialog('price')}>Вартість ТУ</Button>
+            ) : (
+              <Button onClick={() => setDialog('invoice')}>Додати рахунок</Button>
+            )
           ) : (
-            <p className={styles.muted}>Рахунок ще не внесено.</p>
+            <p className={styles.muted}>
+              {priceFirst ? 'Вартість ТУ ще не визначено.' : 'Рахунок ще не внесено.'}
+            </p>
           )}
         </div>
       )}
@@ -213,6 +306,17 @@ export function TuPaymentFrame({ app, tu }: Props) {
                   ? `Акт до рахунку № ${saved.invoiceNumber} збережено`
                   : `Рахунок № ${saved.invoiceNumber} збережено`,
             );
+          }}
+        />
+      )}
+      {dialog === 'price' && (
+        <TuPriceDialog
+          applicationId={app.id}
+          tu={tu}
+          onClose={close}
+          onSaved={(saved) => {
+            close();
+            notifySuccess(`Вартість ТУ: п. ${saved.code}, ${formatHryvnias(saved.amount)}`);
           }}
         />
       )}

@@ -45,6 +45,10 @@ export function ResponseStatus({ response }: { response: ResponseDto }) {
       <DataRow label="Документи надійшли">
         {response.documentsReceivedAt && formatCalendarDate(response.documentsReceivedAt)}
       </DataRow>
+      {/* Given after its term (2026-12-19). */}
+      {response.overdueReason && (
+        <DataRow label="Причина прострочення">{response.overdueReason}</DataRow>
+      )}
     </DataList>
   );
 }

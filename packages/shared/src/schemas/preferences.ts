@@ -5,7 +5,8 @@ import { z } from 'zod';
  * so it follows them to any computer and browser (agreed 2026-11-19). A new table with
  * configurable columns adds its name here.
  */
-export const PREFERENCE_TABLES = ['registry'] as const;
+// «vtvBoard»: the head of the ВТВ's dashboard, columns moved and resized (2026-12-19).
+export const PREFERENCE_TABLES = ['registry', 'vtvBoard'] as const;
 export type PreferenceTable = (typeof PREFERENCE_TABLES)[number];
 
 /** Column ids are our own names (`objectAddress`): letters only, so safe as stored keys. */

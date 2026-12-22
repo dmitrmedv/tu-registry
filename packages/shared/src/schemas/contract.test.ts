@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatContractNumber, parseContractNumber, saveContractSchema } from './contract';
+import {
+  contractFormSchema,
+  formatContractNumber,
+  isNonStandardContract,
+  parseContractNumber,
+  saveContractSchema,
+} from './contract';
 
 describe('contract number', () => {
   it('writes the sequence and «Р» for a reconstruction, without the department code', () => {
@@ -35,6 +41,14 @@ describe('saveContractSchema', () => {
       signedDate: null,
       representative: null,
       comment: null,
+      // A non-standard contract's (2026-12-16): none here.
+      customerPerson: null,
+      customerBasis: null,
+      capacityLocation: null,
+      connectionLocation: null,
+      meteringLocation: null,
+      projectDeveloper: null,
+      meterInstaller: null,
     });
   });
 
@@ -60,5 +74,70 @@ describe('saveContractSchema', () => {
       saveContractSchema.parse({ ...valid, address: 'м. Одеса,\r\nвул. Лесі Українки, 34' })
         .address,
     ).toBe('м. Одеса, вул. Лесі Українки, 34');
+  });
+});
+
+describe('the non-standard connection’s contract (2026-12-16)', () => {
+  const valid = {
+    contractNumber: '6668',
+    contractDate: '2026-09-14',
+    department: 'ODESA',
+    customer: 'Козлова Тетяна Володимирівна',
+    address: 'м. Одеса, вул. Докова, 14, кв. 1',
+  };
+  const terms = {
+    customerPerson: ' Козлової Тетяни Володимирівни ',
+    customerBasis: 'права власності',
+    capacityLocation: 'діючому газопроводі\nнизького тиску',
+    connectionLocation: 'газопроводі-вводі',
+    meteringLocation: 'на межі балансової належності',
+    projectDeveloper: 'CUSTOMER',
+    meterInstaller: 'GRM_OPERATOR',
+  };
+
+  it('knows its types', () => {
+    expect(isNonStandardContract('NON_STANDARD')).toBe(true);
+    expect(isNonStandardContract('NON_STANDARD_CAPACITY')).toBe(true);
+    expect(isNonStandardContract('STANDARD')).toBe(false);
+    expect(isNonStandardContract('RECONSTRUCTION')).toBe(false);
+  });
+
+  it('trims its fields and keeps a place on one line', () => {
+    expect(contractFormSchema('NON_STANDARD').parse({ ...valid, ...terms })).toMatchObject({
+      customerPerson: 'Козлової Тетяни Володимирівни',
+      capacityLocation: 'діючому газопроводі низького тиску',
+      projectDeveloper: 'CUSTOMER',
+    });
+  });
+
+  it('asks a non-standard contract for every one of them, all at once', () => {
+    const result = contractFormSchema('NON_STANDARD_CAPACITY').safeParse({
+      ...valid,
+      contractNumber: '',
+      projectDeveloper: '',
+    });
+    expect(result.error?.issues.map((issue) => issue.path[0])).toEqual([
+      'contractNumber',
+      'customerPerson',
+      'customerBasis',
+      'capacityLocation',
+      'connectionLocation',
+      'meteringLocation',
+      'projectDeveloper',
+      'meterInstaller',
+    ]);
+  });
+
+  it('asks the other types for none of them', () => {
+    expect(contractFormSchema('STANDARD').safeParse(valid).success).toBe(true);
+    expect(saveContractSchema.parse(valid)).toMatchObject({
+      customerPerson: null,
+      projectDeveloper: null,
+    });
+  });
+
+  it('refuses a party it does not know', () => {
+    const result = saveContractSchema.safeParse({ ...valid, meterInstaller: 'NOBODY' });
+    expect(result.error?.issues[0]?.path).toEqual(['meterInstaller']);
   });
 });

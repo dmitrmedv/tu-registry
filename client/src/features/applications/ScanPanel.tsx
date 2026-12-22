@@ -18,6 +18,9 @@ type Props = {
   className?: string;
   /** See `ScanDropzone`. */
   wordy?: boolean;
+  /** See `ScanDropzone`. */
+  noReplace?: boolean;
+  trashIcon?: boolean;
 };
 
 /**
@@ -33,6 +36,8 @@ export function ScanPanel({
   fileType,
   className,
   wordy,
+  noReplace,
+  trashIcon,
 }: Props) {
   const { change, choose, keep, progress } = scanChange;
   const busy = disabled || progress !== null;
@@ -60,6 +65,8 @@ export function ScanPanel({
         disabled={busy}
         fileType={fileType}
         wordy={wordy}
+        noReplace={noReplace}
+        trashIcon={trashIcon}
       >
         {progress !== null && (
           <p role="status" className={styles.limits}>

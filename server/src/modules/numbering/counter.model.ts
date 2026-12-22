@@ -18,3 +18,9 @@ export type CounterData = InferSchemaType<typeof counterSchema>;
 export const Counter = model('Counter', counterSchema);
 
 export const counterId = (year: number, department: Department) => `${year}:${department}`;
+
+/**
+ * The registry's bill numbers (agreed 2026-12-20): one sequence for the whole company, from 1
+ * each calendar year ("bill:2026").
+ */
+export const billCounterId = (year: number) => `bill:${year}`;

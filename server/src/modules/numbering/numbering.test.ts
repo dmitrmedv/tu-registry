@@ -22,6 +22,7 @@ const input = {
   extraEmails: [],
   settlement: 'м. Київ',
   areaType: 'URBAN' as const,
+  submissionMethod: 'IN_PERSON' as const,
   gasificationType: 'NEW' as const,
   objectAddress: 'вул. Прикладна, 1',
   objectType: 'DOMESTIC' as const,

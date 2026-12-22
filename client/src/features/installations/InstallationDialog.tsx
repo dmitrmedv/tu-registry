@@ -10,6 +10,7 @@ import {
   type InstallationOrganizationDto,
   installationDueDate,
   installationKindsFor,
+  kindExcludesSubcontract,
   kyivCalendarDate,
   type SupervisorDto,
 } from '@tu-registry/shared';
@@ -18,7 +19,12 @@ import { type FieldPath, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { useDayOff } from '@/features/calendar';
 import { documentStyles } from '@/features/documents';
-import { useSubcontracts } from '@/features/subcontracts';
+import {
+  type AgreementChoice,
+  choiceLabel,
+  useAgreementSources,
+  useSubcontracts,
+} from '@/features/subcontracts';
 import { useInstallationOrganizations, useSupervisors } from '@/features/supervisors';
 import { useTechnicalConditions } from '@/features/technicalConditions';
 import { toApiError } from '@/shared/api/apiError';
@@ -46,6 +52,9 @@ type Props = {
  * when the project documents were handed over, who answers for the works and the days for them
  * (30 unless typed otherwise); the term follows (calendar days). The kinds follow the valid TU's
  * connection; the external networks are not offered while a subcontract is in force.
+ * Queues of construction (2026-12-13): the external networks (a reconstruction) are made to an
+ * additional agreement whose queue has neither a subcontractor nor fitters yet; the internal ones
+ * and a standard connection's take none.
  */
 export function InstallationDialog(props: Props) {
   const organizations = useInstallationOrganizations();
@@ -53,11 +62,13 @@ export function InstallationDialog(props: Props) {
   const technicalConditions = useTechnicalConditions(props.app.id);
   const subcontracts = useSubcontracts(props.app.id);
   const installations = useInstallations(props.app.id);
+  const sources = useAgreementSources(props.app.id);
   const title = props.installation ? 'Монтаж' : 'Новий монтаж';
   const queries = [organizations, supervisors, technicalConditions, subcontracts, installations];
-  const failed = queries.find((query) => query.isError);
+  const failed = queries.find((query) => query.isError) ?? sources.failed;
   if (
     failed ||
+    sources.isPending ||
     !organizations.data ||
     !supervisors.data ||
     !technicalConditions.data ||
@@ -75,10 +86,23 @@ export function InstallationDialog(props: Props) {
     );
   }
   const connectionType = technicalConditions.data.find((row) => !row.cancellation)?.connectionType;
-  const subcontractInForce = subcontracts.data.some((row) => !row.cancellation);
-  // One valid of each kind: the kinds of the others in force are not offered.
+  // With agreements, the external networks are taken per queue (2026-12-13).
+  const agreements =
+    connectionType && connectionType !== 'STANDARD'
+      ? sources.choices(subcontracts.data, props.installation?.id)
+      : null;
+  const subcontractInForce = agreements
+    ? !agreements.some((choice) => !choice.takenBy)
+    : subcontracts.data.some((row) => !row.cancellation);
+  // One valid of each kind: the kinds of the others in force are not offered; the external
+  // networks of a queued connection while an agreement is free.
   const takenKinds = installations.data
-    .filter((row) => !row.cancellation && row.id !== props.installation?.id)
+    .filter(
+      (row) =>
+        !row.cancellation &&
+        row.id !== props.installation?.id &&
+        !(agreements && kindExcludesSubcontract(row.kind)),
+    )
     .map((row) => row.kind);
   return (
     <InstallationForm
@@ -89,6 +113,7 @@ export function InstallationDialog(props: Props) {
       connectionType={connectionType ?? 'STANDARD'}
       subcontractInForce={subcontractInForce}
       takenKinds={takenKinds}
+      agreements={agreements}
     />
   );
 }
@@ -122,10 +147,13 @@ function InstallationForm({
   connectionType,
   subcontractInForce,
   takenKinds,
+  agreements,
   onClose,
   onSaved,
 }: Props & {
   takenKinds: InstallationKind[];
+  /** The agreements to choose from; null for a standard connection (2026-12-13). */
+  agreements: AgreementChoice[] | null;
   title: string;
   organizations: InstallationOrganizationDto[];
   supervisors: SupervisorDto[];
@@ -155,10 +183,17 @@ function InstallationForm({
       transferDate: installation?.transferDate ?? kyivCalendarDate(),
       supervisorId: installation?.supervisor.id ?? '',
       workDays: String(installation?.workDays ?? INSTALLATION_DEFAULT_DAYS),
+      invoiceId: installation
+        ? (installation.invoiceId ?? '')
+        : (agreements?.find((choice) => !choice.takenBy)?.invoiceId ?? ''),
     },
   });
+  // The agreement only for the external networks (a reconstruction).
+  const kind = watch('kind');
+  const toAgreement = Boolean(agreements) && !!kind && kindExcludesSubcontract(kind);
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = handleSubmit(async (typed) => {
+    const values = { ...typed, invoiceId: toAgreement ? typed.invoiceId : null };
     try {
       const saved = installation
         ? await update.mutateAsync({
@@ -246,17 +281,40 @@ function InstallationForm({
           ]}
           hint={
             subcontractInForce && connectionType !== 'RECONSTRUCTION'
-              ? 'Зовнішні мережі виконує субпідрядник за чинним договором субпідряду'
+              ? agreements
+                ? agreements.length === 0
+                  ? 'Зовнішні мережі — до додаткової угоди: спершу внесіть її'
+                  : 'Зовнішні мережі кожної додаткової угоди вже доручено'
+                : 'Зовнішні мережі виконує субпідрядник за чинним договором субпідряду'
               : undefined
           }
           error={
             errors.kind?.message ??
             (kinds.length === 0
-              ? 'Реконструкцію вже доручено субпідряднику: спершу скасуйте договір субпідряду'
+              ? agreements
+                ? agreements.length === 0
+                  ? 'Реконструкція — до додаткової угоди: спершу внесіть її'
+                  : 'Реконструкцію кожної додаткової угоди вже доручено'
+                : 'Реконструкцію вже доручено субпідряднику: спершу скасуйте договір субпідряду'
               : undefined)
           }
           {...register('kind')}
         />
+        {toAgreement && agreements && (
+          <SelectField
+            label="До додаткової угоди"
+            error={errors.invoiceId?.message}
+            options={[
+              { value: '', label: 'Оберіть додаткову угоду', disabled: true },
+              ...agreements.map((choice) => ({
+                value: choice.invoiceId,
+                label: choiceLabel(choice),
+                disabled: !!choice.takenBy,
+              })),
+            ]}
+            {...register('invoiceId')}
+          />
+        )}
         <SelectField
           label="Монтажна організація"
           options={organizationOptions}

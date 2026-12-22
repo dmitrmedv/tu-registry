@@ -1,5 +1,6 @@
 import type {
   AnnulApplicationInput,
+  AssignApplicationInput,
   Department,
   UpdateApplicationInput,
 } from '@tu-registry/shared';
@@ -60,6 +61,8 @@ export const useUpdateApplication = (id: string) =>
   useApplicationsMutation((data: UpdateApplicationInput) => applicationsApi.update(id, data));
 export const useAnnulApplication = (id: string) =>
   useApplicationsMutation((data: AnnulApplicationInput) => applicationsApi.annul(id, data));
+export const useAssignApplication = (id: string) =>
+  useApplicationsMutation((data: AssignApplicationInput) => applicationsApi.assign(id, data));
 export const useRestoreApplication = (id: string) =>
   useApplicationsMutation((version: number) => applicationsApi.restore(id, version));
 

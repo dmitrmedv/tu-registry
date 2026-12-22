@@ -3,11 +3,15 @@ import {
   CONTRACT_ADDRESS_MAX,
   CONTRACT_COMMENT_MAX,
   CONTRACT_CUSTOMER_MAX,
+  CONTRACT_CUSTOMER_PERSON_MAX,
+  CONTRACT_LOCATION_MAX,
   CONTRACT_NUMBER_MAX,
   CONTRACT_REPRESENTATIVE_MAX,
+  RESPONSIBLE_PARTIES,
 } from '@tu-registry/shared';
 import { type InferSchemaType, Schema, model } from 'mongoose';
 import { cancellationSchema } from '../documents/document.model';
+import { signerSchema } from '../documents/signer.schema';
 import { scanRecordSchema } from '../scans/scanRecord.schema';
 
 /**
@@ -41,6 +45,31 @@ const contractSchema = new Schema(
       maxlength: CONTRACT_REPRESENTATIVE_MAX,
     },
     comment: { type: String, default: null, trim: true, maxlength: CONTRACT_COMMENT_MAX },
+    // A non-standard connection's contract (2026-12-16); null for the other types.
+    customerPerson: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: CONTRACT_CUSTOMER_PERSON_MAX,
+    },
+    customerBasis: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: CONTRACT_CUSTOMER_PERSON_MAX,
+    },
+    capacityLocation: { type: String, default: null, trim: true, maxlength: CONTRACT_LOCATION_MAX },
+    connectionLocation: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: CONTRACT_LOCATION_MAX,
+    },
+    meteringLocation: { type: String, default: null, trim: true, maxlength: CONTRACT_LOCATION_MAX },
+    projectDeveloper: { type: String, enum: [...RESPONSIBLE_PARTIES, null], default: null },
+    meterInstaller: { type: String, enum: [...RESPONSIBLE_PARTIES, null], default: null },
+    // The operator's signer of a non-standard contract: a copy of the department's (2026-12-16).
+    signer: { type: signerSchema, default: undefined },
     // The Word document of the contract; the scan of the signed one.
     document: { type: scanRecordSchema, default: undefined },
     scan: { type: scanRecordSchema, default: undefined },

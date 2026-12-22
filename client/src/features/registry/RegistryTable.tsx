@@ -10,6 +10,8 @@ import clsx from 'clsx';
 import { type MouseEvent, type ReactNode, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useDepartments } from '@/features/departments';
+import { ColumnFilter } from './ColumnFilter';
+import type { ColumnFilters } from './columnFilters';
 import { Badge, type ColumnWidths, DataTable, type DataTableColumn, Highlight } from '@/shared/ui';
 import { REGISTRY_COLUMNS, type RegistryColumn } from './registryColumns';
 import styles from './registry.module.scss';
@@ -29,6 +31,8 @@ type Props = {
   onColumnMove: (id: RegistryColumn['id'], targetId: RegistryColumn['id']) => void;
   /** The search box's text: the found pieces are marked (2026-12-12). */
   query?: string;
+  /** The columns' header filters (2026-12-13). */
+  filters?: ColumnFilters;
 };
 
 const contains = (text: string | null, needle: string) =>
@@ -74,6 +78,7 @@ function sortable(
   field: SortField,
   label: string,
   { sort, onSort }: Pick<Props, 'sort' | 'onSort'>,
+  title?: string,
 ): Pick<DataTableColumn<Row>, 'header' | 'headerProps'> {
   const direction = sort === field ? 'ascending' : sort === `-${field}` ? 'descending' : undefined;
   const firstClick: ApplicationSort = NEWEST_FIRST.includes(field) ? `-${field}` : field;
@@ -82,8 +87,13 @@ function sortable(
   return {
     headerProps: { 'aria-sort': direction ?? 'none' },
     header: (
-      <button type="button" className={styles.sortButton} onClick={() => onSort(next)}>
-        {label}
+      <button
+        type="button"
+        className={styles.sortButton}
+        title={title}
+        onClick={() => onSort(next)}
+      >
+        <span className={styles.sortLabel}>{label}</span>
         <span aria-hidden="true" className={styles.sortIcon}>
           {direction === 'ascending' ? '▲' : direction === 'descending' ? '▼' : '↕'}
         </span>
@@ -97,7 +107,7 @@ function sortable(
  * new tab. Mouse only: keyboard and screen-reader users get the link on the number. Clicks on
  * that link, and clicks that end a text selection, are left alone.
  */
-function useRowOpener(registrySearch: string) {
+function useRowOpener(registrySearch: string, registryPath: string) {
   const navigate = useNavigate();
   return (event: MouseEvent<HTMLTableRowElement>, to: string) => {
     if ((event.target as HTMLElement).closest('a, button')) return;
@@ -106,7 +116,7 @@ function useRowOpener(registrySearch: string) {
       window.open(to, '_blank', 'noopener');
       return;
     }
-    if (event.button === 0) navigate(to, { state: { registrySearch } });
+    if (event.button === 0) navigate(to, { state: { registrySearch, registryPath } });
   };
 }
 
@@ -120,10 +130,11 @@ export function RegistryTable({
   onWidthsChange,
   onColumnMove,
   query = '',
+  filters = {},
 }: Props) {
   // The card's "back to registry" link returns to exactly these filters.
-  const { search } = useLocation();
-  const openRow = useRowOpener(search);
+  const { search, pathname } = useLocation();
+  const openRow = useRowOpener(search, pathname);
   const { nameOf } = useDepartments();
 
   const tableColumns = useMemo<DataTableColumn<Row>[]>(() => {
@@ -138,7 +149,7 @@ export function RegistryTable({
     const rowLink = (row: Row, content: ReactNode, label?: string) => (
       <Link
         to={`/applications/${row.id}`}
-        state={{ registrySearch: search }}
+        state={{ registrySearch: search, registryPath: pathname }}
         className={styles.rowLink}
         aria-label={label}
       >
@@ -181,27 +192,43 @@ export function RegistryTable({
             },
           ]
         : []),
-      ...columns.map((column, index) => ({
-        id: column.id,
-        label: column.label,
-        size: column.size,
-        wrap: column.wrap,
-        ...sortable(column.id, column.label, { sort, onSort }),
-        // «№» hidden (2026-11-22): the first column carries the link (the keyboard way to the
-        // card) and «Анульовано».
-        cell:
-          showNumber || index > 0
-            ? (row: Row) => column.cell(row, nameOf, query)
-            : (row: Row) => (
-                <>
-                  {rowLink(row, column.cell(row, nameOf, query), `Заява ${row.regNumber}`)}
-                  {annulled(row)}
-                  {hint(row)}
-                </>
-              ),
-      })),
+      ...columns.map((column, index) => {
+        const sorting = sortable(column.id, column.label, { sort, onSort }, column.title);
+        const filter = filters[column.id];
+        return {
+          id: column.id,
+          label: column.label,
+          size: column.size,
+          wrap: column.wrap,
+          align: column.align,
+          minSize: column.minSize,
+          ...sorting,
+          header: filter ? (
+            <span className={styles.headerCell}>
+              {sorting.header}
+              <ColumnFilter label={column.title ?? column.label} active={filter.active}>
+                {filter.render}
+              </ColumnFilter>
+            </span>
+          ) : (
+            sorting.header
+          ),
+          // «№» hidden (2026-11-22): the first column carries the link (the keyboard way to the
+          // card) and «Анульовано».
+          cell:
+            showNumber || index > 0
+              ? (row: Row) => column.cell(row, nameOf, query)
+              : (row: Row) => (
+                  <>
+                    {rowLink(row, column.cell(row, nameOf, query), `Заява ${row.regNumber}`)}
+                    {annulled(row)}
+                    {hint(row)}
+                  </>
+                ),
+        };
+      }),
     ];
-  }, [columns, sort, onSort, search, nameOf, showNumber, query]);
+  }, [columns, sort, onSort, search, pathname, nameOf, showNumber, query, filters]);
 
   return (
     <DataTable

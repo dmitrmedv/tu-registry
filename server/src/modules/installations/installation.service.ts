@@ -11,7 +11,7 @@ import {
   kindExcludesSubcontract,
   type UpdateInstallationData,
 } from '@tu-registry/shared';
-import { type ClientSession, Types } from 'mongoose';
+import mongoose, { type ClientSession, Types } from 'mongoose';
 import { ApiError } from '../../utils/ApiError';
 import { clock } from '../../utils/clock';
 import { isDuplicateKey } from '../../utils/db';
@@ -21,6 +21,11 @@ import type { ApplicationDocument } from '../applications/application.dto';
 import { loadApplication, loadEditableApplication } from '../applications/application.edit.service';
 import { type FieldChange, recordDocumentChange } from '../applications/applicationChange.service';
 import { type RequestContext, recordAudit } from '../audit/audit.service';
+import {
+  agreementText,
+  assertAgreement,
+  calculationAgreementText,
+} from '../agreements/agreement.rules';
 import { Contract } from '../contracts/contract.model';
 import { changeDocuments } from '../documents/document.service';
 import { assertDocumentDate, regNumberOf } from '../documents/document.rules';
@@ -38,6 +43,7 @@ export type InstallationRecord = {
   _id: Types.ObjectId;
   applicationId: Types.ObjectId;
   kind: InstallationKind;
+  invoiceId?: Types.ObjectId | null;
   organizationId: Types.ObjectId;
   organizationName: string;
   organizationShortName: string;
@@ -59,13 +65,33 @@ const conflict = () =>
     'Монтаж щойно змінив інший користувач. Завантажте актуальні дані й повторіть зміни.',
   );
 const notFound = () => ApiError.notFound('Монтаж не знайдено');
-/** One valid installation of each kind (2026-12-02): the external and the internal networks. */
-const alreadyValid = (kind: InstallationKind) =>
+/**
+ * One valid installation of each kind (2026-12-02): the external and the internal networks; the
+ * external ones per calculation (2026-12-13).
+ */
+const alreadyValid = (kind: InstallationKind, invoiceId: unknown) =>
   new ApiError(
     409,
     'DOCUMENT_TAKEN',
-    `У заяви вже є чинний монтаж виду «${INSTALLATION_KIND_LABELS[kind]}». Новий такого виду можна внести лише після скасування попереднього.`,
+    `${invoiceId ? 'До цієї додаткової угоди' : 'У заяви'} вже є чинний монтаж виду «${INSTALLATION_KIND_LABELS[kind]}». Новий такого виду можна внести лише після скасування попереднього.`,
   );
+/** A valid installation of the kind for the calculation (none: the application's), not `exceptId`. */
+const validInstallation = (
+  applicationId: Types.ObjectId,
+  kind: InstallationKind,
+  invoiceId: string | Types.ObjectId | null,
+  exceptId?: Types.ObjectId,
+) =>
+  Installation.exists({
+    applicationId,
+    active: true,
+    kind,
+    invoiceId: invoiceId ?? null,
+    ...(exceptId && { _id: mongoose.trusted({ $ne: exceptId }) }),
+  });
+/** A valid subcontract for the calculation (none: one without, as before 2026-12-13). */
+const subcontractFor = (applicationId: Types.ObjectId, invoiceId: string | Types.ObjectId | null) =>
+  Subcontract.exists({ applicationId, active: true, invoiceId: invoiceId ?? null });
 /**
  * The external networks (or a reconstruction): own fitters or a subcontractor, not both
  * (2026-12-02). The internal ones go with a subcontract.
@@ -74,7 +100,7 @@ export const subcontractInForce = () =>
   new ApiError(
     409,
     'SUBCONTRACT_IN_FORCE',
-    'Зовнішні мережі вже доручено субпідряднику: власними силами — лише внутрішні мережі, інакше спершу скасуйте договір субпідряду.',
+    'Зовнішні мережі цієї черги вже доручено субпідряднику: власними силами — лише внутрішні мережі, інакше спершу скасуйте договір субпідряду.',
   );
 const invalidField = (field: string, message: string) =>
   new ApiError(400, 'VALIDATION_ERROR', message, {
@@ -159,6 +185,7 @@ async function toDtos(rows: InstallationRecord[]): Promise<InstallationDto[]> {
       id: String(row._id),
       applicationId: String(row.applicationId),
       kind: row.kind,
+      invoiceId: row.invoiceId ? String(row.invoiceId) : null,
       organization: {
         id: String(row.organizationId),
         name: row.organizationName,
@@ -215,9 +242,15 @@ async function chosenSupervisor(id: string, organizationId: string) {
 
 /**
  * The kind fits the valid TU's connection (a reconstruction's is a reconstruction), and the
- * external networks are not a subcontractor's already (2026-12-02).
+ * external networks are not a subcontractor's already (2026-12-02). Queues (2026-12-13): the
+ * external networks are made to an additional agreement, and that queue's are checked; the
+ * internal ones take none. Returns the agreement's number (for the journal) or null.
  */
-async function assertKind(app: ApplicationDocument, kind: InstallationKind) {
+async function assertKind(
+  app: ApplicationDocument,
+  kind: InstallationKind,
+  invoiceId: string | null,
+) {
   const tu = await TechnicalConditions.findOne({ applicationId: app._id, active: true })
     .select('connectionType')
     .lean<{ connectionType: Parameters<typeof installationKindsFor>[0] }>();
@@ -229,12 +262,13 @@ async function assertKind(app: ApplicationDocument, kind: InstallationKind) {
     );
   }
   if (!installationKindsFor(tu.connectionType, false).includes(kind)) throw kindNotForConnection();
-  if (
-    kindExcludesSubcontract(kind) &&
-    (await Subcontract.exists({ applicationId: app._id, active: true }))
-  ) {
-    throw subcontractInForce();
+  if (!kindExcludesSubcontract(kind)) {
+    if (invoiceId) throw invalidField('invoiceId', 'Внутрішні мережі — без додаткової угоди');
+    return null;
   }
+  const agreementNumber = await assertAgreement(app, tu.connectionType, invoiceId);
+  if (await subcontractFor(app._id, invoiceId)) throw subcontractInForce();
+  return agreementNumber;
 }
 
 /** Every installation of a visible application, cancelled ones too, in the order made. */
@@ -253,7 +287,7 @@ export async function createInstallation(
   context: RequestContext,
 ) {
   const app = await loadEditableApplication(applicationId, actor);
-  await assertKind(app, input.kind);
+  const agreementNumber = await assertKind(app, input.kind, input.invoiceId);
   if (!(await Contract.exists({ applicationId: app._id, cancellation: null }))) {
     throw new ApiError(
       409,
@@ -261,8 +295,8 @@ export async function createInstallation(
       'Монтаж вносять після договору на приєднання: спершу внесіть договір.',
     );
   }
-  if (await Installation.exists({ applicationId: app._id, active: true, kind: input.kind })) {
-    throw alreadyValid(input.kind);
+  if (await validInstallation(app._id, input.kind, input.invoiceId)) {
+    throw alreadyValid(input.kind, input.invoiceId);
   }
   await assertDocumentDate(
     app,
@@ -280,6 +314,7 @@ export async function createInstallation(
           {
             applicationId: app._id,
             kind: input.kind,
+            invoiceId: input.invoiceId,
             organizationId: organization._id,
             organizationName: organization.name,
             organizationShortName: organization.shortName,
@@ -295,11 +330,12 @@ export async function createInstallation(
     );
   } catch (error) {
     // Two users adding at once: the index lets one through.
-    if (isDuplicateKey(error)) throw alreadyValid(input.kind);
+    if (isDuplicateKey(error)) throw alreadyValid(input.kind, input.invoiceId);
     throw error;
   }
   await auditInstallation('INSTALLATION_CREATED', actor, app, created!, context, {
     transferDate: input.transferDate,
+    ...(agreementNumber !== null && { agreement: agreementText(agreementNumber) }),
   });
   return installationDto(app, String(created!._id));
 }
@@ -356,13 +392,21 @@ export async function updateInstallation(
     changes.push({ field, from, to });
     Object.assign($set, set);
   };
-  if (input.kind !== installation.kind) {
-    await assertKind(app, input.kind);
-    if (await Installation.exists({ applicationId: app._id, active: true, kind: input.kind })) {
-      throw alreadyValid(input.kind);
+  // Checked on every save: the external networks made before 2026-12-13 get an agreement too.
+  const agreementNumber = await assertKind(app, input.kind, input.invoiceId);
+  const invoiceBefore = installation.invoiceId ? String(installation.invoiceId) : null;
+  if (input.kind !== installation.kind || input.invoiceId !== invoiceBefore) {
+    if (await validInstallation(app._id, input.kind, input.invoiceId, installation._id)) {
+      throw alreadyValid(input.kind, input.invoiceId);
     }
   }
   compare('kind', installation.kind, input.kind, { kind: input.kind });
+  compare(
+    'agreement',
+    await calculationAgreementText(invoiceBefore),
+    agreementNumber === null ? null : agreementText(agreementNumber),
+    { invoiceId: input.invoiceId },
+  );
   const organizationChanged = input.organizationId !== String(installation.organizationId);
   let shortName = installation.organizationShortName;
   if (organizationChanged) {
@@ -438,7 +482,7 @@ export async function restoreInstallation(
   if (version !== installation.version) throw conflict();
   if (
     kindExcludesSubcontract(installation.kind) &&
-    (await Subcontract.exists({ applicationId: app._id, active: true }))
+    (await subcontractFor(app._id, installation.invoiceId ?? null))
   ) {
     throw subcontractInForce();
   }
@@ -453,7 +497,7 @@ export async function restoreInstallation(
       throw new ApiError(
         409,
         'DOCUMENT_TAKEN',
-        `У заяви вже є інший чинний монтаж виду «${INSTALLATION_KIND_LABELS[installation.kind]}»: спершу скасуйте його.`,
+        `${installation.invoiceId ? 'До цієї додаткової угоди' : 'У заяви'} вже є інший чинний монтаж виду «${INSTALLATION_KIND_LABELS[installation.kind]}»: спершу скасуйте його.`,
       );
     }
     throw error;

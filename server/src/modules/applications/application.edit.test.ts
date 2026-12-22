@@ -438,8 +438,8 @@ describe('application card, editing, annulment and history', () => {
       (await request(app).get(BASE).query(query).set(owner.auth)).body.meta.total as number;
 
     expect(await total({ stage: 'ANNULLED' })).toBe(1);
-    // An annulled application is not «registered» any more, whatever its documents.
-    expect(await total({ stage: 'REGISTERED' })).toBe(1);
+    // An annulled application is not «unassigned» any more, whatever its documents.
+    expect(await total({ stage: 'UNASSIGNED' })).toBe(1);
     expect(await total({})).toBe(2);
   });
 

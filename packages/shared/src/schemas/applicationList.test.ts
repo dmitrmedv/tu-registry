@@ -28,6 +28,16 @@ describe('applicationListQuerySchema', () => {
     });
   });
 
+  it('filters by the submission method (2026-12-17)', () => {
+    expect(applicationListQuerySchema.parse({ submissionMethod: 'SERVICE' }).submissionMethod).toBe(
+      'SERVICE',
+    );
+    expect(applicationListQuerySchema.parse({ submissionMethod: '' }).submissionMethod).toBe(
+      undefined,
+    );
+    expect(applicationListQuerySchema.safeParse({ submissionMethod: 'MAIL' }).success).toBe(false);
+  });
+
   it('filters by «Стан» and engineer, sorts by the documents', () => {
     expect(
       applicationListQuerySchema.parse({
@@ -45,6 +55,30 @@ describe('applicationListQuerySchema', () => {
     expect(applicationListQuerySchema.parse({ objectCategory: 'LAND_PLOT' }).objectCategory).toBe(
       'LAND_PLOT',
     );
+  });
+
+  it('takes the header filters: connection type, gas flow and the TU and response dates', () => {
+    expect(
+      applicationListQuerySchema.parse({
+        connectionType: 'NON_STANDARD',
+        gasFlowFrom: '2,5',
+        gasFlowTo: '16',
+        tuDateFrom: '2026-01-01',
+        tuDateTo: '2026-01-31',
+        responseDateFrom: '2026-02-01',
+        responseDateTo: '',
+      }),
+    ).toMatchObject({
+      connectionType: 'NON_STANDARD',
+      gasFlowFrom: 2.5,
+      gasFlowTo: 16,
+      tuDateFrom: '2026-01-01',
+      tuDateTo: '2026-01-31',
+      responseDateFrom: '2026-02-01',
+      responseDateTo: undefined,
+    });
+    // One end alone; zero is a bound, not "not set".
+    expect(applicationListQuerySchema.parse({ gasFlowFrom: '0' }).gasFlowFrom).toBe(0);
   });
 
   it('coerces paging values from strings', () => {
@@ -68,6 +102,13 @@ describe('applicationListQuerySchema', () => {
     { engineer: 'Бойко' },
     { dateFrom: '2026-02-30' },
     { dateFrom: '2026-03-10', dateTo: '2026-03-01' },
+    { connectionType: 'SIMPLE' },
+    { gasFlowFrom: 'багато' },
+    { gasFlowFrom: '-1' },
+    { gasFlowFrom: '10', gasFlowTo: '2' },
+    { tuDateFrom: '2026-13-01' },
+    { tuDateFrom: '2026-03-10', tuDateTo: '2026-03-01' },
+    { responseDateFrom: '2026-03-10', responseDateTo: '2026-03-01' },
   ])('rejects %j', (query) => {
     expect(applicationListQuerySchema.safeParse(query).success).toBe(false);
   });

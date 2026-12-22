@@ -1,5 +1,5 @@
 import type { PreviousScanDto } from '@tu-registry/shared';
-import { formatDateTime } from '@/shared/lib/format';
+import { formatDateTime, shortName } from '@/shared/lib/format';
 import { IconButton } from '@/shared/ui';
 import styles from './documents.module.scss';
 import { PreviousScans } from './PreviousScans';
@@ -30,7 +30,7 @@ export function CancellationNote({
   return (
     <p className={styles.cancellationNote}>
       <span className="visually-hidden">Скасував: </span>
-      {cancellation.by.fullName}
+      {shortName(cancellation.by.fullName)}
       <br />
       <span className="visually-hidden">Коли: </span>
       {formatDateTime(cancellation.at)}
@@ -55,7 +55,7 @@ export function DocumentNotes({
     <>
       {cancellation && (
         <p className={styles.muted}>
-          Скасовано {formatDateTime(cancellation.at)}, {cancellation.by.fullName}:{' '}
+          Скасовано {formatDateTime(cancellation.at)}, {shortName(cancellation.by.fullName)}:{' '}
           {cancellation.reason}
         </p>
       )}

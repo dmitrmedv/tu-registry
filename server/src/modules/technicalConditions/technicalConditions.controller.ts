@@ -2,8 +2,10 @@ import {
   cancelDocumentSchema,
   createTechnicalConditionsSchema,
   deleteDocumentQuerySchema,
+  nextTuNumberQuerySchema,
   documentScanQuerySchema,
   restoreDocumentSchema,
+  setTuPriceSchema,
   updateTechnicalConditionsSchema,
 } from '@tu-registry/shared';
 import type { RequestHandler } from 'express';
@@ -25,6 +27,20 @@ export const list: RequestHandler = async (req, res) => {
   res.json(await service.listTechnicalConditions(params.id, req.user!));
 };
 
+/** «Реєстрація ТУ»: `?date=` the TU date, `&tu=` the set being edited (its own number free). */
+export const nextNumber: RequestHandler = async (req, res) => {
+  const { params, query } = parseRequest(req, {
+    params: idParamsSchema,
+    query: nextTuNumberQuerySchema.extend({
+      tu: z
+        .string()
+        .regex(/^[a-f\d]{24}$/i, 'Некоректний ідентифікатор')
+        .optional(),
+    }),
+  });
+  res.json(await service.nextTechnicalConditionsNumber(params.id, query.date, query.tu, req.user!));
+};
+
 export const create: RequestHandler = async (req, res) => {
   const { params, body } = parseRequest(req, {
     params: idParamsSchema,
@@ -42,6 +58,19 @@ export const update: RequestHandler = async (req, res) => {
   });
   res.json(
     await service.updateTechnicalConditions(
+      params.id,
+      params.tid,
+      body,
+      req.user!,
+      requestContext(req),
+    ),
+  );
+};
+
+export const setPrice: RequestHandler = async (req, res) => {
+  const { params, body } = parseRequest(req, { params: paramsSchema, body: setTuPriceSchema });
+  res.json(
+    await service.setTechnicalConditionsPrice(
       params.id,
       params.tid,
       body,
@@ -120,4 +149,29 @@ export const downloadScan: RequestHandler = async (req, res, next) => {
     query: documentScanQuerySchema,
   });
   sendScanFile(res, next, await scanService.scanFile(params.id, params.tid, query.file, req.user!));
+};
+
+/** The conditions' Word document (2026-12-19), optional: added, replaced or removed. */
+export const uploadDocument: RequestHandler = async (req, res) => {
+  const { params } = parseRequest(req, { params: paramsSchema });
+  if (!req.file) throw ApiError.badRequest('Оберіть файл .docx');
+  res.json(
+    await scanService.attachDocument(
+      params.id,
+      params.tid,
+      req.file,
+      req.user!,
+      requestContext(req),
+    ),
+  );
+};
+
+export const downloadDocument: RequestHandler = async (req, res, next) => {
+  const { params } = parseRequest(req, { params: paramsSchema });
+  sendScanFile(res, next, await scanService.documentFile(params.id, params.tid, req.user!));
+};
+
+export const removeDocument: RequestHandler = async (req, res) => {
+  const { params } = parseRequest(req, { params: paramsSchema });
+  res.json(await scanService.removeDocument(params.id, params.tid, req.user!, requestContext(req)));
 };

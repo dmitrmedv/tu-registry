@@ -60,7 +60,7 @@ describe('registry: stage, documents, engineers', () => {
       .patch(`${APPLICATIONS}/${ids.resumed}/responses/${resumed.body.id}`)
       .set(owner.auth)
       .send({ version: 1, documentsReceivedAt: '2026-11-06' });
-    await prepareTu(ids.prepared, '0032/ТУ', '2026-11-12', 2.5, 'STANDARD');
+    await prepareTu(ids.prepared, '3217', '2026-11-12', 2.5, 'STANDARD');
     await request(app)
       .post(`${APPLICATIONS}/${ids.annulled}/annul`)
       .set(owner.auth)
@@ -87,6 +87,11 @@ describe('registry: stage, documents, engineers', () => {
       connectionType,
       gasPressure: 'LOW',
       connectionPoint: 'UNDERGROUND',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
     });
   }
   const rows = async (query: Record<string, string>, who = owner) =>
@@ -102,37 +107,64 @@ describe('registry: stage, documents, engineers', () => {
   it('shows the stage and the documents of each application in its row', async () => {
     const byCustomer = Object.fromEntries((await rows({})).map((row) => [row.customer, row]));
 
+    // Before the TU, the ВТВ's status counted now (2026-12-20): 10 working days from 02.11 are
+    // past on 20.11, unless the clock waits for the customer.
     expect(byCustomer['Без документів']).toMatchObject({
-      stage: 'REGISTERED',
+      stage: 'OVERDUE',
       lastResponseDate: null,
       tuNumber: null,
       engineerName: null,
     });
     expect(byCustomer['З відповіддю']).toMatchObject({
-      stage: 'RESPONDED',
+      stage: 'CLARIFICATION',
       lastResponseDate: '2026-11-04',
       lastResponseNumber: '125/01-15',
       engineerName: 'Ткач Ярослав',
     });
-    expect(byCustomer['Документи надійшли']).toMatchObject({ stage: 'IN_PROGRESS' });
+    expect(byCustomer['Документи надійшли']).toMatchObject({ stage: 'OVERDUE' });
     expect(byCustomer['З ТУ']).toMatchObject({
       stage: 'TU_PREPARED',
       tuDate: '2026-11-12',
-      tuNumber: '0032/ТУ',
+      tuNumber: '3217',
       gasFlow: 2.5,
       connectionType: 'STANDARD',
       engineerName: 'Бойко Андрій',
     });
-    expect(byCustomer['Анульована']).toMatchObject({ status: 'ANNULLED' });
+    expect(byCustomer['Анульована']).toMatchObject({ status: 'ANNULLED', stage: 'ANNULLED' });
   });
 
-  it('filters by «Стан», counting an application without a summary as registered', async () => {
+  it('filters and sorts by «Стан»: the ВТВ’s statuses before the TU, as the dashboard (2026-12-20)', async () => {
+    // No summary yet: no documents, counted as the others.
     await Application.updateOne({ _id: ids.plain }, { $unset: { processing: 1 } });
+    // Registered today: within the term.
+    const fresh = async (customer: string) =>
+      (await registerApplication(app, owner, { ...applicationFields, customer })).id;
+    await fresh('Нова');
+    const assigned = await fresh('Розписана');
+    const head = await signedInWithAuth(app, { login: 'head', role: 'VTV_HEAD' });
+    await request(app)
+      .put(`${APPLICATIONS}/${assigned}/assignment`)
+      .set(head.auth)
+      .send({ engineerId: boiko, version: 1 })
+      .expect(200);
+    const agreed = await fresh('На узгодженні');
+    expect((await prepareTu(agreed, '', '', 2.5, 'STANDARD')).status).toBe(201);
 
-    expect(await customers({ stage: 'REGISTERED' })).toEqual(['Без документів']);
-    expect(await customers({ stage: 'RESPONDED' })).toEqual(['З відповіддю']);
-    expect(await customers({ stage: 'IN_PROGRESS' })).toEqual(['Документи надійшли']);
+    expect(await customers({ stage: 'UNASSIGNED' })).toEqual(['Нова']);
+    expect(await customers({ stage: 'IN_WORK' })).toEqual(['Розписана']);
+    expect(await customers({ stage: 'AGREEMENT' })).toEqual(['На узгодженні']);
+    expect((await customers({ stage: 'OVERDUE' })).sort()).toEqual([
+      'Без документів',
+      'Документи надійшли',
+    ]);
+    expect(await customers({ stage: 'CLARIFICATION' })).toEqual(['З відповіддю']);
     expect(await customers({ stage: 'TU_PREPARED' })).toEqual(['З ТУ']);
+    // The stages before the TU are no filter any more.
+    expect(
+      (await request(app).get(APPLICATIONS).query({ stage: 'REGISTERED' }).set(owner.auth)).status,
+    ).toBe(400);
+    // Sorted by the names, as the column shows them: «Анульована», «В роботі», …
+    expect((await customers({ sort: 'stage' })).slice(0, 2)).toEqual(['Анульована', 'Розписана']);
     expect(await customers({ stage: 'ANNULLED' })).toEqual(['Анульована']);
     expect(
       (await request(app).get(APPLICATIONS).query({ stage: 'DONE' }).set(owner.auth)).status,
@@ -158,7 +190,7 @@ describe('registry: stage, documents, engineers', () => {
   });
 
   it('finds by a TU or response number in the search box, not by cancelled ones', async () => {
-    expect(await customers({ q: '0032/ту' })).toEqual(['З ТУ']);
+    expect(await customers({ q: '3217' })).toEqual(['З ТУ']);
     expect(await customers({ q: '125/01' })).toEqual(['З відповіддю']);
 
     const tu = (
@@ -168,11 +200,11 @@ describe('registry: stage, documents, engineers', () => {
       .post(`${APPLICATIONS}/${ids.prepared}/technical-conditions/${tu.id}/cancel`)
       .set(owner.auth)
       .send({ version: 1, reason: 'Помилка' });
-    expect(await customers({ q: '0032/ту' })).toEqual([]);
+    expect(await customers({ q: '3217' })).toEqual([]);
   });
 
   it('sorts by the response date and the TU date, the ones without at the end going up', async () => {
-    await prepareTu(ids.answered, '0040/ТУ', '2026-11-10', 12, 'RECONSTRUCTION', tkach);
+    await prepareTu(ids.answered, '40', '2026-11-10', 12, 'RECONSTRUCTION', tkach);
 
     expect((await customers({ sort: 'tuDate' })).slice(-2)).toEqual(['З відповіддю', 'З ТУ']);
     expect((await customers({ sort: '-tuDate' })).slice(0, 2)).toEqual(['З ТУ', 'З відповіддю']);
@@ -183,7 +215,7 @@ describe('registry: stage, documents, engineers', () => {
   });
 
   it('sorts by stage name, document numbers, gas flow, connection type and engineer', async () => {
-    await prepareTu(ids.answered, '0040/ТУ', '2026-11-10', 12, 'RECONSTRUCTION', tkach);
+    await prepareTu(ids.answered, '40', '2026-11-10', 12, 'RECONSTRUCTION', tkach);
 
     // Анульована < Документи… (На опрацюванні) < Зареєстрована < ТУ підготовлені (×2).
     expect(await customers({ sort: 'stage' })).toEqual([

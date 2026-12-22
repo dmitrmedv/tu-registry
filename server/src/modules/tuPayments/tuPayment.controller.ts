@@ -44,6 +44,11 @@ export const remove: RequestHandler = async (req, res) => {
   );
 };
 
+export const issue: RequestHandler = async (req, res) => {
+  const { params } = parseRequest(req, { params: paramsSchema });
+  res.json(await service.issueTuPayment(params.id, params.tid, req.user!, requestContext(req)));
+};
+
 export const nextContractNumber: RequestHandler = async (req, res) => {
   const { params } = parseRequest(req, { params: paramsSchema });
   res.json(await service.nextContractNumber(params.id, params.tid, req.user!));

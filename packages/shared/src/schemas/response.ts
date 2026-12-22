@@ -18,11 +18,28 @@ const documentDateField = z.iso.date('Вкажіть коректну дату')
 const engineerField = z.string('Оберіть інженера').regex(/^[a-f\d]{24}$/i, 'Оберіть інженера');
 const versionField = z.number('Відсутня версія документа').int().min(1);
 
+/**
+ * Why a document is dated after its term (2026-12-19): asked of the head of the ВТВ (and of
+ * others but an engineer, who cannot save it) when the date is past the deadline; ignored
+ * otherwise. Blank is "not given".
+ */
+export const OVERDUE_REASON_MAX = 500;
+export const overdueReasonField = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+  z
+    .string()
+    .trim()
+    .min(3, 'Вкажіть причину прострочення')
+    .max(OVERDUE_REASON_MAX, `Причина: не більше ${OVERDUE_REASON_MAX} символів`)
+    .nullish(),
+);
+
 export const createResponseSchema = z
   .object({
     outgoingNumber: outgoingNumberField,
     responseDate: documentDateField,
     engineer: engineerField,
+    overdueReason: overdueReasonField,
   })
   .strict();
 
@@ -48,6 +65,7 @@ export const updateResponseSchema = z
     /** Given with `emailSentAt`; cleared with it. */
     emailSentTo: deliveryEmailField.optional(),
     handedOverAt: documentDateField.nullable().optional(),
+    overdueReason: overdueReasonField,
   })
   .strict()
   .refine((data) => Object.keys(data).some((key) => key !== 'version'), 'Немає змін для збереження')
@@ -111,6 +129,8 @@ export type ResponseDto = {
   handedOverAt: string | null;
   /** Working days from the registration date (not counted) to the response date. */
   workingDays: number;
+  /** Why it was given after its term (2026-12-19). */
+  overdueReason: string | null;
   scan: ScanDto | null;
   previousScans: PreviousScanDto[];
   cancellation: { reason: string; at: string; by: Person } | null;

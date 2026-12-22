@@ -25,3 +25,8 @@ export const update: RequestHandler = async (req, res) => {
   });
   res.json(await engineerService.updateEngineer(params.id, body, req.user!, requestContext(req)));
 };
+
+/** Accounts for the engineer's «Користувач» (2026-12-19). */
+export const linkableUsers: RequestHandler = async (_req, res) => {
+  res.json(await engineerService.listLinkableUsers());
+};

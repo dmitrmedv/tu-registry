@@ -22,6 +22,8 @@ type Props = {
   installations: InstallationDto[];
   /** ＋ for another kind, in the last frame's footer. */
   addButton?: ReactNode;
+  /** The additional agreement it is made to, by name (2026-12-13). */
+  agreementOf?: (installation: InstallationDto) => string | undefined;
   onEdit: (installation: InstallationDto) => void;
   onCancel: (installation: InstallationDto) => void;
   onDelete: (installation: InstallationDto) => void;
@@ -36,6 +38,7 @@ export function InstallationFrame({
   kind,
   installations,
   addButton,
+  agreementOf,
   onEdit,
   onCancel,
   onDelete,
@@ -120,6 +123,7 @@ export function InstallationFrame({
         </span>
       )}
       <DataList labels="fixed">
+        <DataRow label="До додаткової угоди">{agreementOf?.(shown)}</DataRow>
         <DataRow label="Монтажна організація">{shown.organization.name}</DataRow>
         <DataRow label="Передано проєктну документацію">
           {formatCalendarDate(shown.transferDate)}

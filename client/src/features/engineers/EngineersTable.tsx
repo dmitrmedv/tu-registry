@@ -2,6 +2,7 @@ import type { EngineerDto } from '@tu-registry/shared';
 import { useDepartments } from '@/features/departments';
 import { Badge, IconButton, Table } from '@/shared/ui';
 import styles from './engineers.module.scss';
+import { shortName } from '@/shared/lib/format';
 
 type Props = {
   engineers: EngineerDto[];
@@ -18,6 +19,7 @@ export function EngineersTable({ engineers, onEdit, onDeactivate, onActivate }: 
         <tr>
           <th scope="col">ПІБ</th>
           <th scope="col">Управління</th>
+          <th scope="col">Користувач</th>
           <th scope="col">Статус</th>
           <th scope="col">
             <span className="visually-hidden">Дії</span>
@@ -29,6 +31,7 @@ export function EngineersTable({ engineers, onEdit, onDeactivate, onActivate }: 
           <tr key={engineer.id} className={engineer.isActive ? undefined : styles.inactiveRow}>
             <td>{engineer.fullName}</td>
             <td>{nameOf(engineer.department)}</td>
+            <td>{engineer.user ? shortName(engineer.user.fullName) : '—'}</td>
             <td>{engineer.isActive ? 'Активний' : <Badge>Неактивний</Badge>}</td>
             <td>
               <div className={styles.actions}>

@@ -24,6 +24,7 @@ import {
   updateSeen,
   versionConflict,
 } from '../documents/document.service';
+import { overdueReasonFor } from '../processing/overdue';
 import { deleteScanFile } from '../scans/scan.storage';
 import { ApplicationResponse } from './response.model';
 
@@ -116,6 +117,14 @@ export async function createResponse(
   } = input as Required<Pick<CreateResponseInput, 'outgoingNumber' | 'responseDate' | 'engineer'>>;
   await assertDocumentDate(app, 'responseDate', responseDate, 'Дата відповіді');
   const engineer = await resolveEngineer(app, engineerId);
+  // Past its term: not by an engineer, by the head with the reason (2026-12-19).
+  const overdueReason = await overdueReasonFor(
+    app,
+    'response',
+    responseDate,
+    input.overdueReason as string | null | undefined,
+    actor,
+  );
   const [created] = await changeDocuments(app, (session) =>
     ApplicationResponse.create(
       [
@@ -125,6 +134,7 @@ export async function createResponse(
           responseDate: fromIsoDate(responseDate),
           engineer: engineer._id,
           engineerName: engineer.fullName,
+          ...(overdueReason && { overdueReason }),
           createdBy: actor.id,
         },
       ],
@@ -155,6 +165,7 @@ export async function updateResponse(
     emailSentAt: isoOrNull(current.emailSentAt),
     emailSentTo: current.emailSentAt ? (current.emailSentTo ?? null) : null,
     handedOverAt: isoOrNull(current.handedOverAt),
+    overdueReason: current.overdueReason ?? null,
   };
   const given = <T>(value: T | undefined, before: T) => (value === undefined ? before : value);
   const next = {
@@ -167,6 +178,7 @@ export async function updateResponse(
     emailSentTo:
       input.emailSentAt === null ? null : given(input.emailSentTo ?? undefined, was.emailSentTo),
     handedOverAt: given(input.handedOverAt, was.handedOverAt),
+    overdueReason: was.overdueReason,
   };
 
   if (next.responseDate !== was.responseDate) {
@@ -181,6 +193,17 @@ export async function updateResponse(
     if (date < next.responseDate) {
       throw fieldError(input[field] ? field : 'responseDate', RESPONSE_DATES[field].early);
     }
+  }
+  if (next.responseDate !== was.responseDate) {
+    // A new date is judged again against the term (2026-12-19).
+    next.overdueReason = await overdueReasonFor(
+      app,
+      'response',
+      next.responseDate,
+      input.overdueReason as string | null | undefined,
+      actor,
+      responseId,
+    );
   }
   // Only to an address the application has (the main or the other one) at the time.
   if (next.emailSentTo && next.emailSentTo !== was.emailSentTo) {
@@ -212,6 +235,8 @@ export async function updateResponse(
   }
   if (next.emailSentTo) $set.emailSentTo = next.emailSentTo;
   else $unset.emailSentTo = 1;
+  if (next.overdueReason) $set.overdueReason = next.overdueReason;
+  else $unset.overdueReason = 1;
   const update: Record<string, unknown> = { $set, $inc: { version: 1 } };
   if (Object.keys($unset).length > 0) update.$unset = $unset;
 

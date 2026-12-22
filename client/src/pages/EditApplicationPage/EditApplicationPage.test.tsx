@@ -202,6 +202,27 @@ describe('EditApplicationPage', () => {
     expect(sent).toEqual([{ phone: '+380501112233', areaType: 'URBAN', version: 3 }]);
   });
 
+  it('asks an older record without a submission method for it; shows it in the card (2026-12-17)', async () => {
+    const sent = captureUpdates();
+    const { user } = openEdit(owner, [makeApplication({ submissionMethod: null })]);
+
+    const phone = await screen.findByLabelText('Телефон');
+    await user.clear(phone);
+    await user.type(phone, '050 111 22 33');
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }));
+    expect(await screen.findByText('Оберіть спосіб надання заяви')).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+
+    await user.click(
+      within(screen.getByRole('group', { name: 'Спосіб надання заяви' })).getByRole('radio', {
+        name: 'Через сервіс',
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Зберегти' }));
+    await screen.findByText('Зміни збережено');
+    expect(sent).toEqual([{ phone: '+380501112233', submissionMethod: 'SERVICE', version: 3 }]);
+  });
+
   it('lets an admin move the application to another department, confirming the new number', async () => {
     const sent = captureUpdates();
     const { user } = openEdit(makeUser({ id: 'admin000000000000000001', role: 'ADMIN' }));

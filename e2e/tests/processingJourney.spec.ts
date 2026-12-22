@@ -1,6 +1,14 @@
 import { expect, type APIRequestContext, test } from '@playwright/test';
 import { ADMIN } from '../support/accounts';
-import { addModule, apiLogin, createApplication, signIn, uniqueName } from '../support/api';
+import {
+  addModule,
+  apiLogin,
+  assignEngineer,
+  createApplication,
+  fillTuPointsAndDocument,
+  signIn,
+  uniqueName,
+} from '../support/api';
 
 /**
  * The checks of §13 of the processing module's specification, end to end (stage 17.7).
@@ -10,7 +18,9 @@ import { addModule, apiLogin, createApplication, signIn, uniqueName } from '../s
  *   Mon 03.11 registered (by hand, back-dated)    Wed 05.11 a day off (calendar)
  *   Fri 07.11 response 1 → 3 working days of 5    Sat 08.11 a working day (calendar)
  *   Mon 10.11 documents came → 5 days              Tue 11.11 response 2 → 6 of 5, overdue by 1
- *   Mon 17.11 technical conditions → 10 of 10 (5 since the documents came)
+ *   Mon 17.11 technical conditions → 10 working days from the registration (5 since the
+ *   documents came). The TU clock (2026-12-19) stops on each response: 03–07.11 (3 days), 11.11
+ *   (1 day), then response 2 still waits for documents — 4 of 10, not overdue.
  */
 const REG_DATE = '2025-11-03';
 const DAY_OFF = '2025-11-05';
@@ -56,7 +66,7 @@ test('a back-dated application through responses to technical conditions, by the
     fullName: leaving,
     department: 'ODESA',
   });
-  await post(page.request, headers, '/api/v1/engineers', {
+  const second = await post(page.request, headers, '/api/v1/engineers', {
     fullName: staying,
     department: 'ODESA',
   });
@@ -66,6 +76,7 @@ test('a back-dated application through responses to technical conditions, by the
     phone: '+380671234567',
     settlement: 'м. Київ',
     areaType: 'URBAN',
+    submissionMethod: 'IN_PERSON',
     gasificationType: 'NEW',
     objectAddress: 'вул. Календарна, 3',
     objectType: 'DOMESTIC',
@@ -100,7 +111,8 @@ test('a back-dated application through responses to technical conditions, by the
     engineer: first.id,
   });
 
-  // Technical conditions through the card.
+  // Technical conditions through the card, written to the executor (2026-12-19).
+  await assignEngineer(page.request, headers, app.id, second.id);
   await signIn(page, ADMIN, `/applications/${app.id}`);
   // The responses have their tab; the title shows no stage (the registry does).
   await expect(page.getByRole('tab', { name: 'Відповідь' })).toBeVisible();
@@ -108,15 +120,17 @@ test('a back-dated application through responses to technical conditions, by the
     'Відповідь надана',
   );
   await addModule(page, 'Технічні умови');
-  await page.getByLabel('Номер ТУ').fill('0032/ТУ');
+  await page.getByLabel('Номер ТУ').fill('34');
   await page.getByLabel('Дата ТУ').fill('2025-11-17');
-  await page.getByLabel('Виконавець').selectOption({ label: staying });
-  await page.getByLabel('Потужність, м³/год').fill('2,5');
-  await page.getByRole('radio', { name: 'Стандартне', exact: true }).check();
+  await page.getByLabel('Назва', { exact: true }).fill('Житловий будинок');
+  await page.getByLabel('Функціональне призначення').fill('Опалення');
+  await page.getByLabel('Q, м³/год').fill('2,5');
+  await page.getByRole('radio', { name: 'Стандарт', exact: true }).check();
   await page.getByRole('radio', { name: 'Низький' }).check();
   await page.getByRole('radio', { name: 'Підземний' }).check();
+  await fillTuPointsAndDocument(page);
   await page.getByRole('button', { name: 'Внести ТУ' }).click();
-  await expect(page.getByText('Технічні умови № 0032/ТУ додано')).toBeVisible();
+  await expect(page.getByText('Технічні умови № 34 додано')).toBeVisible();
 
   // The timeline in the card: a document and its date per line.
   const history = page.getByRole('region', { name: 'Історія опрацювання' });
@@ -124,7 +138,7 @@ test('a back-dated application through responses to technical conditions, by the
   await expect(events).toHaveCount(5);
   await expect(events.nth(0)).toContainText('від 03.11.2025');
   await expect(events.nth(2)).toContainText('Документи надійшли');
-  await expect(events.nth(4)).toContainText('Технічні умови № 0032/ТУ');
+  await expect(events.nth(4)).toContainText('Технічні умови № 34');
 
   // The deadlines are counted by the server (the card does not show them for now): the first
   // response counts; the working Saturday makes up for the day off.
@@ -137,7 +151,7 @@ test('a back-dated application through responses to technical conditions, by the
   };
   const counted = await processing();
   expect(counted.deadlines.response).toMatchObject({ used: 3, norm: 5, overdueBy: 0, done: true });
-  expect(counted.deadlines.tu).toMatchObject({ used: 10, norm: 10, overdueBy: 0, done: true });
+  expect(counted.deadlines.tu).toMatchObject({ used: 4, norm: 10, overdueBy: 0, done: true });
   expect(
     counted.events.map((event) => [
       event.type,
@@ -153,14 +167,17 @@ test('a back-dated application through responses to technical conditions, by the
     ['TECHNICAL_CONDITIONS', 10, 0, 5],
   ]);
 
-  // Without the working Saturday the same conditions take 9 working days; with it, 10 again.
+  // Without the working Saturday the same conditions take 9 working days from the
+  // registration; with it, 10 again.
+  const tuDays = async () =>
+    (await processing()).events.find((event) => event.type === 'TECHNICAL_CONDITIONS')!.workingDays;
   const calendarDay = await page.request.delete(`/api/v1/calendar/${WORKING_SATURDAY}`, {
     headers: await apiLogin(page.request, ADMIN),
   });
   expect(calendarDay.status()).toBe(204);
-  expect((await processing()).deadlines.tu.used).toBe(9);
+  expect(await tuDays()).toBe(9);
   await addCalendarDay(page.request, await apiLogin(page.request, ADMIN), WORKING_SATURDAY);
-  expect((await processing()).deadlines.tu.used).toBe(10);
+  expect(await tuDays()).toBe(10);
 
   // The registry: the stage and the TU; the search finds the response number.
   await page.goto(`/?q=${encodeURIComponent(`${answerNumber}-2`)}`);
@@ -168,7 +185,7 @@ test('a back-dated application through responses to technical conditions, by the
   await expect(row).toContainText(customer);
   await expect(row).toContainText('ТУ підготовлені');
   await expect(row).toContainText('17.11.2025');
-  await expect(row).toContainText('0032/ТУ');
+  await expect(row).toContainText('34');
 
   // Deactivating an engineer keeps their name in history and removes them from new choices.
   await page.goto('/engineers?department=ODESA');
@@ -239,7 +256,12 @@ test('technical conditions without any response: no response was due', async ({ 
   const { id } = await createApplication(page.request, headers);
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' });
   await post(page.request, headers, `/api/v1/applications/${id}/technical-conditions`, {
-    tuNumber: '0050/ТУ',
+    tuNumber: '50',
+    objectName: 'Житловий будинок',
+    functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+    capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+    objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+    meteringPoint: 'Лічильник на фасаді будинку',
     preparedDate: today,
     engineer: engineer.id,
     gasFlow: 1,
@@ -250,7 +272,7 @@ test('technical conditions without any response: no response was due', async ({ 
 
   await signIn(page, ADMIN, `/applications/${id}`);
   await expect(
-    page.getByRole('region', { name: 'Історія опрацювання' }).getByText('Технічні умови № 0050/ТУ'),
+    page.getByRole('region', { name: 'Історія опрацювання' }).getByText('Технічні умови № 50'),
   ).toBeVisible();
   const processing = await page.request.get(`/api/v1/applications/${id}/processing`, {
     headers: await apiLogin(page.request, ADMIN),

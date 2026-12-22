@@ -25,9 +25,28 @@ applicationRouter.use(requireAuth);
 
 applicationRouter.get('/', controller.list);
 applicationRouter.get('/next-number', controller.nextNumber);
-applicationRouter.post('/', controller.create);
-applicationRouter.get('/manual/check', requireRegistrationRights, controller.checkManualNumber);
-applicationRouter.post('/manual', requireRegistrationRights, controller.createManual);
+// The ВТВ's trackers (2026-12-19), scoped as the registry is.
+applicationRouter.get('/workload', processingController.workload);
+// The ВТВ's dashboard (2026-12-19): its head and admins see all, an engineer their own.
+applicationRouter.get(
+  '/vtv-board',
+  requireRole('ADMIN', 'VTV_HEAD', 'ENGINEER'),
+  processingController.vtvBoard,
+);
+// Registered by registrars and admins only (2026-12-19).
+applicationRouter.post('/', requireRole('USER', 'ADMIN'), controller.create);
+applicationRouter.get(
+  '/manual/check',
+  requireRole('USER', 'ADMIN'),
+  requireRegistrationRights,
+  controller.checkManualNumber,
+);
+applicationRouter.post(
+  '/manual',
+  requireRole('USER', 'ADMIN'),
+  requireRegistrationRights,
+  controller.createManual,
+);
 
 // Field- and owner-level rules are checked in the service; restoring and deleting are admin-only.
 applicationRouter.get('/:id', controller.getOne);
@@ -40,6 +59,8 @@ applicationRouter.put('/:id/scan', controller.checkScanEditable, uploadScan, con
 applicationRouter.delete('/:id/scan', controller.deleteScan);
 applicationRouter.get('/:id/scan', controller.downloadScan);
 applicationRouter.post('/:id/annul', controller.annul);
+// The head of the ВТВ chooses the engineer (2026-12-19); the role is checked in the service.
+applicationRouter.put('/:id/assignment', controller.assign);
 applicationRouter.post('/:id/restore', requireRole('ADMIN'), controller.restore);
 applicationRouter.use('/:id/responses', responseRouter);
 applicationRouter.use('/:id/technical-conditions', technicalConditionsRouter);

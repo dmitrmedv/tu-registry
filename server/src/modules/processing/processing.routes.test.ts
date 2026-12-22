@@ -80,7 +80,12 @@ describe('processing of an application: stage, deadlines, timeline', () => {
         .post(at('/technical-conditions'))
         .set(owner.auth)
         .send({
-          tuNumber: '0032/ТУ',
+          tuNumber: '32',
+          objectName: 'Житловий будинок',
+          functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+          capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+          objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+          meteringPoint: 'Лічильник на фасаді будинку',
           preparedDate: '2026-11-12',
           engineer: engineerId,
           gasFlow: 2.5,
@@ -130,11 +135,11 @@ describe('processing of an application: stage, deadlines, timeline', () => {
       lastResponseDate: new Date('2026-11-04T00:00:00Z'),
       lastResponseNumber: '125/01-15',
       tuDate: new Date('2026-11-12T00:00:00Z'),
-      tuNumber: '0032/ТУ',
+      tuNumber: '32',
       gasFlow: 2.5,
       connectionType: 'STANDARD',
       engineerName: 'Бойко Андрій',
-      documentNumbers: ['125/01-15', '0032/ТУ'],
+      documentNumbers: ['125/01-15', '32'],
     });
     expect(stored!.processing!.engineerIds.map(String)).toEqual([engineerId]);
     // The summary never conflicts with an edit of the application's fields.
@@ -166,9 +171,19 @@ describe('processing of an application: stage, deadlines, timeline', () => {
         dueDate: '2026-11-09',
         overdueBy: 0,
         done: true,
+        paused: false,
       },
-      // Awaited: counted to today, Thursday 05.11.
-      tu: { norm: 10, used: 3, remaining: 7, dueDate: '2026-11-16', overdueBy: 0, done: false },
+      // Awaited: counted to the response (04.11); paused since, the documents have not come
+      // (2026-12-19), so the end of the term is not known yet.
+      tu: {
+        norm: 10,
+        used: 2,
+        remaining: 8,
+        dueDate: null,
+        overdueBy: 0,
+        done: false,
+        paused: true,
+      },
     });
   });
 
@@ -200,6 +215,7 @@ describe('processing of an application: stage, deadlines, timeline', () => {
       phone: '+380671234567',
       settlement: 'м. Київ',
       areaType: 'URBAN',
+      submissionMethod: 'IN_PERSON',
       gasificationType: 'NEW',
       objectAddress: 'вул. Стара, 1',
       objectType: 'DOMESTIC',
@@ -250,7 +266,7 @@ describe('processing of an application: stage, deadlines, timeline', () => {
       // Same day: the response that was given comes before the documents that came.
       ['RESPONSE', '2026-11-05', 'помилкова', 3, true],
       ['DOCUMENTS_RECEIVED', '2026-11-05', null, 3, false],
-      ['TECHNICAL_CONDITIONS', '2026-11-12', '0032/ТУ', 8, false],
+      ['TECHNICAL_CONDITIONS', '2026-11-12', '32', 8, false],
     ]);
     expect(events[0]!.person).toBe(owner.user.fullName);
     expect(events[1]).toMatchObject({ person: 'Бойко Андрій', norm: 5 });

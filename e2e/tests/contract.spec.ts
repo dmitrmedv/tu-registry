@@ -23,7 +23,12 @@ test('a contract after the TU: numbered by the department, signed later, annulle
   await page.request.post(`/api/v1/applications/${id}/technical-conditions`, {
     headers,
     data: {
-      tuNumber: '0078/ТУ',
+      tuNumber: '78',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: today,
       engineer: engineer.id,
       gasFlow: 3,
@@ -79,4 +84,86 @@ test('a contract after the TU: numbered by the department, signed later, annulle
   // «126-Р» → «127-Р»: no department code since 2026-11-26.
   const sequence = Number(contractNumber.split('-')[0]);
   await expect(page.getByLabel('№ договору')).toHaveValue(`${sequence + 1}-Р`);
+});
+
+test('a non-standard connection’s contract: the mock-up’s fields, its Word document on saving', async ({
+  page,
+}) => {
+  const headers = await apiLogin(page.request, ADMIN);
+  const engineer = (await (
+    await page.request.post('/api/v1/engineers', {
+      headers,
+      data: { fullName: uniqueName('Інженер договору'), department: 'ODESA' },
+    })
+  ).json()) as { id: string };
+  const { id } = await createApplication(page.request, headers, { department: 'ODESA' });
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' });
+  const customer = uniqueName('Козлова Тетяна');
+  await page.request.post(`/api/v1/applications/${id}/technical-conditions`, {
+    headers,
+    data: {
+      tuNumber: '1342',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
+      preparedDate: today,
+      engineer: engineer.id,
+      gasFlow: '5,2',
+      connectionType: 'NON_STANDARD',
+      gasPressure: 'LOW',
+      connectionPoint: 'UNDERGROUND',
+      customer,
+      address: 'м. Одеса, вул. Докова, 14, кв. 1',
+      projectDeveloper: 'CUSTOMER',
+      meterInstaller: 'GRM_OPERATOR',
+    },
+  });
+  await signIn(page, ADMIN, `/applications/${id}`);
+
+  await addModule(page, 'Договір');
+  await expect(
+    page.getByRole('heading', { name: 'Договір на нестандартне приєднання' }),
+  ).toBeVisible();
+  const contractNumber = await page.getByLabel('№ договору').inputValue();
+  await expect(page.getByLabel('Адреса', { exact: true })).toHaveValue(
+    'м. Одеса, вул. Докова, 14, кв. 1',
+  );
+  // The document is made, not chosen; who does what comes from the TU.
+  await expect(page.getByLabel('Файл DOCX')).toHaveCount(0);
+  const developer = page.getByRole('group', { name: 'Розробник проєкту' });
+  await expect(developer.getByRole('radio', { name: 'Замовник' })).toBeChecked();
+
+  // Its own fields are required.
+  await page.getByRole('button', { name: 'Додати договір' }).click();
+  await expect(page.getByText('Вкажіть, в особі кого діє замовник')).toBeVisible();
+
+  await page.getByLabel('в особі', { exact: true }).fill('Козлової Тетяни Володимирівни');
+  await page.getByLabel('підстава для підписання').fill('права власності');
+  await page
+    .getByLabel('Місце забезпечення потужності')
+    .fill('діючому сталевому розподільчому газопроводі низького тиску');
+  await page.getByLabel('Точка приєднання обʼєкта').fill('діючому газопроводі-вводі');
+  await page
+    .getByLabel('Прогнозована точка вимірювання')
+    .fill('встановити на межі балансової належності');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Додати договір' }).click();
+
+  await expect(page.getByText(`Договір № ${contractNumber} додано`)).toBeVisible();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe(`Договір № ${contractNumber}.docx`);
+  const frame = page.getByRole('region', { name: `Договір № ${contractNumber}` });
+  await expect(frame.getByRole('button', { name: 'Завантажити документ договору' })).toBeVisible();
+
+  // The server keeps the fields and the document it was given.
+  const [saved] = (await (
+    await page.request.get(`/api/v1/applications/${id}/contracts`, { headers })
+  ).json()) as { customerPerson: string; projectDeveloper: string; document: { name: string } }[];
+  expect(saved).toMatchObject({
+    customerPerson: 'Козлової Тетяни Володимирівни',
+    projectDeveloper: 'CUSTOMER',
+    document: { name: `Договір № ${contractNumber}.docx` },
+  });
 });

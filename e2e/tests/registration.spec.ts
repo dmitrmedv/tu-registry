@@ -14,6 +14,7 @@ test('registers an application under the next number and finds it in the registr
   await page.getByLabel('Адреса', { exact: true }).fill('м. Київ, вул. Тестова, 1');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
+  await page.getByRole('radio', { name: 'Особисто' }).check();
   await page.getByRole('radio', { name: 'Побутовий', exact: true }).check();
   await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Житловий будинок' });
   await chooseResponsibleParties(page);
@@ -35,13 +36,15 @@ test('registers an application under the next number and finds it in the registr
   await expect(table.getByRole('link', { name: regNumber })).toBeVisible();
   await expect(table.getByRole('cell', { name: 'Побутовий' })).toBeVisible();
   await expect(table.getByRole('cell', { name: 'м. Київ' })).toBeVisible();
-  await expect(table.getByRole('cell', { name: 'Зареєстрована' })).toBeVisible();
+  await expect(table.getByRole('cell', { name: 'Не розписано' })).toBeVisible();
 
   // The same box finds it by number; a click anywhere on the row opens the card.
   await page.getByRole('searchbox', { name: 'Пошук' }).fill(regNumber);
   await expect(table.getByRole('row')).toHaveCount(2);
   await table.getByRole('cell', { name: customer }).click();
   await expect(page.getByRole('heading', { name: `Заява ${regNumber}` })).toBeVisible();
+  // How it came in (2026-12-17).
+  await expect(page.getByText('Спосіб наданняОсобисто')).toBeVisible();
 });
 
 test('enters a back-dated application under the number typed by hand', async ({ page }) => {
@@ -52,6 +55,7 @@ test('enters a back-dated application under the number typed by hand', async ({ 
   await page.getByLabel('Адреса', { exact: true }).fill('м. Одеса, вул. Архівна, 7');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
+  await page.getByRole('radio', { name: 'Особисто' }).check();
   await page.getByRole('radio', { name: 'Непобутовий' }).check();
   await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Інше' });
   await chooseResponsibleParties(page);
@@ -85,6 +89,7 @@ test('registers an application with a scan of the documents and opens it from th
   await page.getByLabel('Адреса', { exact: true }).fill('м. Київ, вул. Сканова, 1');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
+  await page.getByRole('radio', { name: 'Особисто' }).check();
   await page.getByRole('radio', { name: 'Побутовий', exact: true }).check();
   await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Квартира' });
   await chooseResponsibleParties(page);

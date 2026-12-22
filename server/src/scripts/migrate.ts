@@ -20,10 +20,13 @@ import {
   moveCadastralNumberIntoAddress,
   moveCountersToDefaultDepartment,
 } from '../modules/applications/application.migration';
-import { moveProjectEstimates } from '../modules/estimates/estimate.migration';
+import { giveEstimatesQueue, moveProjectEstimates } from '../modules/estimates/estimate.migration';
 import { moveDesignOrganizationsToRegister } from '../modules/designOrganizations/designOrganization.migration';
 import { dropInvoiceScans } from '../modules/invoices/invoice.migration';
+import { dropSubcontractApplicationIndex } from '../modules/subcontracts/subcontract.migration';
+import { dropInstallationKindIndex } from '../modules/installations/installation.migration';
 import { dropBillAgreementIndex, moveBillPaymentsToList } from '../modules/bills/bill.migration';
+import { ensureInitialSupplier } from '../modules/supplier/supplier.service';
 
 /** Data changes required by new schema rules. Safe to run repeatedly (and on every deploy). */
 async function main() {
@@ -80,6 +83,19 @@ async function main() {
     // The design organizations typed in the projects (2026-12-12): into the register, linked.
     const designOrganizations = await moveDesignOrganizationsToRegister();
     logger.info(designOrganizations, 'Design organizations of the projects put in the register');
+    // Queues of construction (2026-12-13): the estimates before are the first queue's.
+    const estimateQueues = await giveEstimatesQueue();
+    logger.info({ estimateQueues }, 'Estimates given their queue; one current per queue');
+    const subcontractIndex = await dropSubcontractApplicationIndex();
+    logger.info(
+      { subcontractIndex },
+      'Subcontracts: one valid per calculation, not per application',
+    );
+    const installationIndex = await dropInstallationKindIndex();
+    logger.info({ installationIndex }, 'Installations: one valid of a kind per calculation');
+    // The supplier's details on the bills the registry makes (2026-12-20): into an empty record.
+    const supplier = await ensureInitialSupplier();
+    logger.info({ supplier }, 'Supplier details put in');
   } finally {
     await disconnectDb();
   }

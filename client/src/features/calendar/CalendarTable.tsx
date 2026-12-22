@@ -1,5 +1,5 @@
 import type { CalendarDayDto } from '@tu-registry/shared';
-import { formatCalendarDate, formatDateTime } from '@/shared/lib/format';
+import { formatCalendarDate, formatDateTime, shortName } from '@/shared/lib/format';
 import { CALENDAR_DAY_KIND_LABELS } from '@/shared/lib/labels';
 import { Badge, IconButton, Table } from '@/shared/ui';
 import styles from './calendar.module.scss';
@@ -42,7 +42,7 @@ export function CalendarTable({ days, onEdit, onDelete }: Props) {
               </td>
               <td>{day.description}</td>
               <td>
-                {day.updatedBy?.fullName ?? '—'}
+                {day.updatedBy ? shortName(day.updatedBy.fullName) : '—'}
                 <br />
                 <span className={styles.muted}>{formatDateTime(day.updatedAt)}</span>
               </td>

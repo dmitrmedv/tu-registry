@@ -23,12 +23,23 @@ import { formatAmountInput, tidyAmount, typedAmount } from '@/shared/lib/format'
 import { formatCalendarDate } from '@/shared/lib/format';
 import { notifySuccess } from '@/shared/lib/notify';
 import { openPdf } from '@/shared/lib/pdf';
-import { Button, Dialog, Icon, IconButton, Spinner, TextAreaField, TextField } from '@/shared/ui';
+import {
+  Button,
+  Dialog,
+  Icon,
+  IconButton,
+  SelectField,
+  Spinner,
+  TextAreaField,
+  TextField,
+} from '@/shared/ui';
 import { invoicesApi } from './api';
 import {
   CONSTRUCTION_SUGGESTIONS,
   EARTHWORKS_SUGGESTIONS,
   type FormData,
+  type EstimateQueue,
+  estimateQueues,
   formDefaults,
   type FormInput,
   formSchema,
@@ -133,14 +144,17 @@ export function InvoiceDialog(props: Props) {
     ? projects.data?.find((row) => row.id === props.invoice!.projectId)
     : projects.data?.find((row) => !row.cancellation);
   const tu = tus.data?.find((row) => row.id === project?.technicalConditionsId);
-  const estimate = estimates.data?.find((row) => row.projectId === project?.id && !row.superseded);
   return (
     <InvoiceForm
       {...props}
       project={project}
-      nextAgreement={nextAgreementNumber(invoices.data ?? [])}
-      nextNumber={nextInvoiceNumber(invoices.data ?? [])}
-      estimateAmount={estimate?.amount ?? null}
+      invoices={invoices.data ?? []}
+      queues={estimateQueues(
+        estimates.data ?? [],
+        project?.id,
+        invoices.data ?? [],
+        props.invoice?.id,
+      )}
       underground={tu?.connectionPoint === EARTHWORKS_CONNECTION_POINT}
     />
   );
@@ -150,18 +164,16 @@ function InvoiceForm({
   app,
   invoice: initial,
   project,
-  nextAgreement,
-  nextNumber,
-  estimateAmount,
+  invoices,
+  queues,
   underground,
   onClose,
   onSaved,
 }: Props & {
   project?: ProjectDto;
-  nextAgreement: number;
-  nextNumber: string;
-  /** The current estimate's sum: for «…за кошторисом» when it is chosen. */
-  estimateAmount: number | null;
+  invoices: InvoiceDto[];
+  /** The project's current estimates, one per queue (2026-12-13). */
+  queues: EstimateQueue[];
   underground: boolean;
 }) {
   const [invoice, setInvoice] = useState(initial);
@@ -178,7 +190,13 @@ function InvoiceForm({
     remove: () => removeFile.mutateAsync({ id: idRef.current!, kind }),
   });
   const basis = useScanChange(fileChange('basis'));
-  const defaults = formDefaults(initial, nextAgreement, nextNumber);
+  const defaults = formDefaults(
+    initial,
+    nextAgreementNumber(invoices),
+    nextInvoiceNumber(invoices),
+    queues,
+    invoices,
+  );
   // The permits only underground; an invoice that has some keeps the list, to clear it.
   const shown = (Object.keys(LISTS) as ListName[]).filter(
     (name) => name !== 'earthworks' || underground || defaults.earthworks.length > 0,
@@ -230,6 +248,10 @@ function InvoiceForm({
       : undefined,
   );
   const note = dateNote(date, project, term.data?.workingDays, dateOff, counted);
+  // The chosen queue's estimate: its sum is «…за кошторисом»'s by default (2026-12-13).
+  const estimateAmount =
+    queues.find((row) => String(row.estimate.queue) === String(typed.estimateQueue ?? ''))?.estimate
+      .amount ?? null;
 
   const save = (values: FormData) => {
     const input = toInput(values);
@@ -270,7 +292,7 @@ function InvoiceForm({
         setValue(name, tidyAmount(event.target.value)),
     });
 
-  /** «…за кошторисом» chosen with no sum yet: the current estimate's sum by default. */
+  /** «…за кошторисом» chosen with no sum yet: the chosen queue's estimate's sum by default. */
   const fillFromEstimate = (name: ListName, index: number, work: string) => {
     if (name !== 'works' || estimateAmount === null || !isByEstimate(work)) return;
     if (String(getValues(`works.${index}.amount`) ?? '').trim() !== '') return;
@@ -367,6 +389,26 @@ function InvoiceForm({
               error={errors.agreementNumber?.message}
               {...register('agreementNumber')}
             />
+            {(queues.length > 0 || defaults.estimateQueue !== '') && (
+              <SelectField
+                label="Кошторис"
+                className={styles.agreement}
+                error={errors.estimateQueue?.message}
+                options={[
+                  ...(defaults.estimateQueue === ''
+                    ? [{ value: '', label: 'Оберіть чергу', disabled: true }]
+                    : []),
+                  ...queues.map(({ estimate, taken }) => ({
+                    value: String(estimate.queue),
+                    label: `Черга № ${estimate.queue}${
+                      estimate.amount === null ? '' : ` — ${formatHryvnias(estimate.amount)}`
+                    }${taken ? ' (є розрахунок)' : ''}`,
+                    disabled: taken,
+                  })),
+                ]}
+                {...register('estimateQueue')}
+              />
+            )}
             <p className={styles.total}>
               <span>Загальна вартість</span>
               <span className={styles.totalSum}>{formatHryvnias(total / 100)}</span>

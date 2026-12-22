@@ -1,7 +1,14 @@
-import { type ConnectionType, type ContractDto, type ScanDto } from '@tu-registry/shared';
+import {
+  type AgreementSigner,
+  type ConnectionType,
+  type ContractDto,
+  type ResponsibleParty,
+  type ScanDto,
+} from '@tu-registry/shared';
 import type { Types } from 'mongoose';
 import { toIsoDate } from '../../utils/kyivDate';
 import type { ScanRecord } from '../documents/document.dto';
+import { signerFields } from '../signers/signer.service';
 import { findUserSummaries } from '../users/user.service';
 
 export type ContractRecord = {
@@ -18,6 +25,15 @@ export type ContractRecord = {
   signedDate: Date | null;
   representative: string | null;
   comment: string | null;
+  // Absent in contracts saved before 2026-12-16.
+  customerPerson?: string | null;
+  customerBasis?: string | null;
+  capacityLocation?: string | null;
+  connectionLocation?: string | null;
+  meteringLocation?: string | null;
+  projectDeveloper?: ResponsibleParty | null;
+  meterInstaller?: ResponsibleParty | null;
+  signer?: Partial<AgreementSigner> | null;
   document?: ScanRecord | null;
   scan?: ScanRecord | null;
   cancellation?: { reason: string; at: Date; by: Types.ObjectId } | null;
@@ -59,6 +75,7 @@ export async function contractDtos(rows: ContractRecord[]): Promise<ContractDto[
   return rows.map((row) => ({
     id: String(row._id),
     applicationId: String(row.applicationId),
+    technicalConditionsId: String(row.technicalConditionsId),
     connectionType: row.connectionType,
     contractNumber: row.contractNumber,
     contractDate: toIsoDate(row.contractDate),
@@ -68,6 +85,14 @@ export async function contractDtos(rows: ContractRecord[]): Promise<ContractDto[
     signedDate: row.signedDate ? toIsoDate(row.signedDate) : null,
     representative: row.representative,
     comment: row.comment,
+    customerPerson: row.customerPerson ?? null,
+    customerBasis: row.customerBasis ?? null,
+    capacityLocation: row.capacityLocation ?? null,
+    connectionLocation: row.connectionLocation ?? null,
+    meteringLocation: row.meteringLocation ?? null,
+    projectDeveloper: row.projectDeveloper ?? null,
+    meterInstaller: row.meterInstaller ?? null,
+    signer: row.signer ? signerFields(row.signer) : null,
     document: file(row.document),
     scan: file(row.scan),
     cancellation: row.cancellation

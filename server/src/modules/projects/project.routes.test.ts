@@ -42,7 +42,12 @@ describe('projects', () => {
       .post(`${APPLICATIONS}/${applicationId}/technical-conditions`)
       .set(owner.auth)
       .send({
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: '2026-11-16',
         engineer: tuEngineerId,
         gasFlow: '2,5',
@@ -82,7 +87,10 @@ describe('projects', () => {
   /** An estimate of the valid project with its IMD file: the file's id. */
   const addEstimateWithImd = async () => {
     const { id } = (
-      await request(app).post(`${APPLICATIONS}/${applicationId}/estimates`).set(owner.auth).send({})
+      await request(app)
+        .post(`${APPLICATIONS}/${applicationId}/estimates`)
+        .set(owner.auth)
+        .send({ queue: 1 })
     ).body;
     await request(app)
       .put(`${APPLICATIONS}/${applicationId}/estimates/${id}/files/imd`)
@@ -144,9 +152,7 @@ describe('projects', () => {
     // A day off by the calendar is refused (2026-11-22); a Saturday worked is not.
     const saturday = await create({ approvalDate: '2026-11-14' });
     expect(saturday.status).toBe(400);
-    expect(saturday.body.error.details.fieldErrors.approvalDate).toEqual([
-      'Неробочий день за календарем (14.11.2026) — оберіть робочий',
-    ]);
+    expect(saturday.body.error.details.fieldErrors.approvalDate).toEqual(['Неробочий день!']);
     await CalendarDay.create({
       _id: '2026-11-14',
       kind: 'WORKING',

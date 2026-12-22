@@ -1,4 +1,5 @@
 export { AnnulDialog } from './AnnulDialog';
+export { AssignDialog } from './AssignDialog';
 export { ApplicationDetails } from './ApplicationDetails';
 export { CommentBlock } from './CommentBlock';
 export { PartyTag } from './PartyTag';
@@ -15,6 +16,7 @@ export { ScanPanel } from './ScanPanel';
 export { scanChangeMessage, type ScanChangeState, useScanChange } from './useScanChange';
 export {
   canAnnul,
+  canAssign,
   canChangeDepartment,
   canDelete,
   canEdit,

@@ -42,6 +42,11 @@
   overflow-wrap: anywhere;
 }
 
+// Under .table to outweigh the shared `.table td` (left).
+.table .alignCenter {
+  text-align: center;
+}
+
 // The header's right edge: wide enough to grab, a thin line on hover, focus or drag.
 .resizer {
   position: absolute;

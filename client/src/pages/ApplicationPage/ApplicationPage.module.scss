@@ -223,3 +223,17 @@ $gap: var(--space-4);
   display: flex;
   align-items: center;
 }
+
+// The TU's term on the right of the title (mock-up of 2026-12-19); empty when nothing to say.
+.notice {
+  padding: 0 var(--space-6);
+
+  &:empty {
+    display: none;
+  }
+
+  @include up(lg) {
+    flex: 0 1 340px;
+    margin-left: auto;
+  }
+}

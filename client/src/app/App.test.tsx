@@ -10,7 +10,7 @@ describe('App', () => {
     renderApp('/');
 
     expect(await screen.findByRole('heading', { name: 'Реєстр заяв' })).toBeInTheDocument();
-    expect(screen.getByText('Олена Коваль')).toBeInTheDocument();
+    expect(screen.getByText('Олена К.')).toBeInTheDocument();
   });
 
   it('shows the not-found page for unknown paths', async () => {

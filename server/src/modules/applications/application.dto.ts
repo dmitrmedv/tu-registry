@@ -11,9 +11,14 @@ type Author = { id: string; fullName: string };
 export function toApplicationDto(
   app: ApplicationDocument,
   departmentCode: number,
-  people: { author: Author; annulledBy?: Author | null; scanUploader?: Author | null },
+  people: {
+    author: Author;
+    annulledBy?: Author | null;
+    scanUploader?: Author | null;
+    assigner?: Author | null;
+  },
 ): ApplicationDto {
-  const { author, annulledBy, scanUploader } = people;
+  const { author, annulledBy, scanUploader, assigner } = people;
   return {
     id: app.id as string,
     regNumber: formatRegNumber(app.regYear, app.regSeq, departmentCode),
@@ -32,6 +37,7 @@ export function toApplicationDto(
     settlement: app.settlement ?? null,
     objectAddress: app.objectAddress,
     areaType: app.areaType ?? null,
+    submissionMethod: app.submissionMethod ?? null,
     gasificationType: app.gasificationType ?? null,
     objectType: app.objectType,
     objectCategory: app.objectCategory,
@@ -63,6 +69,14 @@ export function toApplicationDto(
         : null,
     stage: app.processing?.stage ?? 'REGISTERED',
     deadlinesTracked: deadlinesTracked(app.regDate),
+    assignment: app.assignment
+      ? {
+          engineerId: String(app.assignment.engineerId),
+          engineerName: app.assignment.engineerName,
+          assignedAt: app.assignment.assignedAt.toISOString(),
+          assignedBy: assigner ?? { id: String(app.assignment.assignedBy), fullName: '—' },
+        }
+      : null,
     createdAt: (app.get('createdAt') as Date).toISOString(),
     updatedAt: (app.get('updatedAt') as Date).toISOString(),
     version: app.version,

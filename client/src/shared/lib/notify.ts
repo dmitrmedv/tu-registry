@@ -4,7 +4,8 @@ import { Notify } from 'notiflix/build/notiflix-notify-aio';
 export const NOTIFY_TIMEOUT_MS = 5000;
 
 Notify.init({
-  position: 'right-top',
+  // position: 'right-top',
+  position: 'center-top',
   distance: '16px',
   timeout: NOTIFY_TIMEOUT_MS,
   clickToClose: true,
@@ -14,7 +15,8 @@ Notify.init({
   fontFamily: 'inherit',
   fontSize: '15px',
   width: '360px',
-  cssAnimationStyle: 'from-right',
+  // cssAnimationStyle: 'from-right',
+  cssAnimationStyle: 'from-top',
 });
 
 /**

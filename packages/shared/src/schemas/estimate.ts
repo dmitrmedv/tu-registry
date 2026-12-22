@@ -8,7 +8,12 @@ import { amountField } from '../money';
  * without the project being approved again: a new estimate replaces the current one, which stays
  * in the card as «Перераховано» with its files. Only the current estimate of the valid project
  * is changed. Each has the date it was checked, its sum, its scan (PDF) and the IMD check file.
+ *
+ * Queues of construction (2026-12-13): one project, several estimates added one by one — each
+ * queue (1, 2, …) has its own, current at once; a recalculation replaces the estimate of its own
+ * queue. A calculation is made from a queue's estimate (`InvoiceDto.estimateQueue`).
  */
+export const ESTIMATE_QUEUE_MAX = 99;
 export const ESTIMATE_FILE_KINDS = ['scan', 'imd'] as const;
 export type EstimateFileKind = (typeof ESTIMATE_FILE_KINDS)[number];
 
@@ -27,8 +32,20 @@ const estimateFields = {
   subcontractAmount: z.preprocess(emptyToNull, amountField.nullable()).default(null),
 };
 
-/** A new estimate: the first one, or a recalculation that replaces the current one. */
-export const createEstimateSchema = z.object(estimateFields).strict();
+/**
+ * A new estimate: of the next queue, or a recalculation that replaces the current one of its
+ * queue. The form sends the queue as a number.
+ */
+export const createEstimateSchema = z
+  .object({
+    ...estimateFields,
+    queue: z
+      .number('Вкажіть № черги')
+      .int('№ черги — ціле число')
+      .min(1, '№ черги — від 1')
+      .max(ESTIMATE_QUEUE_MAX, `№ черги — до ${ESTIMATE_QUEUE_MAX}`),
+  })
+  .strict();
 
 /** Saves the whole form of the estimate the user saw (`version`). */
 export const updateEstimateSchema = z
@@ -46,6 +63,8 @@ export type EstimateDto = {
   id: string;
   applicationId: string;
   projectId: string;
+  /** The queue of construction it is for (2026-12-13); 1 in the estimates before. */
+  queue: number;
   checkDate: string | null;
   /** Hryvnias. */
   amount: number | null;

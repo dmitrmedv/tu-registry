@@ -89,6 +89,150 @@ describe('ApplicationPage', () => {
     expect(heading.closest('header')).toHaveTextContent('інв. №75032');
   });
 
+  it('lets the head of the ВТВ assign with a button per engineer, by name (2026-12-19)', async () => {
+    const head = makeUser({ id: 'head0000000000000000001', role: 'VTV_HEAD', department: 'RENI' });
+    const app = makeApplication();
+    const sent: unknown[] = [];
+    const { user } = openCard(head, app);
+    server.use(
+      mock.get('*/api/v1/engineers', () =>
+        HttpResponse.json([
+          {
+            id: 'e2',
+            fullName: 'Окс Дмитро Миколайович',
+            department: 'ODESA',
+            isActive: true,
+            user: null,
+          },
+          {
+            id: 'e1',
+            fullName: 'Гук Олена Василівна',
+            department: 'ODESA',
+            isActive: true,
+            user: null,
+          },
+          { id: 'e3', fullName: 'Архипов Ілля', department: 'ODESA', isActive: false, user: null },
+        ]),
+      ),
+      mock.put(`*/api/v1/applications/${app.id}/assignment`, async ({ request }) => {
+        const body = (await request.json()) as { engineerId: string | null };
+        sent.push(body);
+        return HttpResponse.json({
+          ...app,
+          version: app.version + 1,
+          assignment: body.engineerId
+            ? {
+                engineerId: body.engineerId,
+                engineerName: 'Гук Олена Василівна',
+                assignedAt: '2026-12-19T10:00:00.000Z',
+                assignedBy: { id: head.id, fullName: head.fullName },
+              }
+            : null,
+        });
+      }),
+    );
+
+    const group = await screen.findByRole('group', { name: 'Виконавець' });
+    // Active ones only, by name, short.
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Гук О.В.', 'Окс Д.М.']);
+    await user.click(within(group).getByRole('button', { name: 'Гук О.В.' }));
+    expect(await screen.findByText('Виконавця призначено: Гук О.В.')).toBeVisible();
+    expect(sent).toEqual([{ engineerId: 'e1', version: app.version }]);
+  });
+
+  it('takes the assignment off by a click on the chosen engineer', async () => {
+    const head = makeUser({ id: 'head0000000000000000001', role: 'VTV_HEAD', department: 'RENI' });
+    const app = makeApplication({
+      assignment: {
+        engineerId: 'e1',
+        engineerName: 'Гук Олена Василівна',
+        assignedAt: '2026-12-19T10:00:00.000Z',
+        assignedBy: { id: head.id, fullName: head.fullName },
+      },
+    });
+    const sent: unknown[] = [];
+    const { user } = openCard(head, app);
+    server.use(
+      mock.get('*/api/v1/engineers', () =>
+        HttpResponse.json([
+          {
+            id: 'e1',
+            fullName: 'Гук Олена Василівна',
+            department: 'ODESA',
+            isActive: true,
+            user: null,
+          },
+        ]),
+      ),
+      mock.put(`*/api/v1/applications/${app.id}/assignment`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ ...app, version: app.version + 1, assignment: null });
+      }),
+    );
+
+    const chosen = await screen.findByRole('button', { name: 'Гук О.В.' });
+    expect(chosen).toHaveAttribute('aria-pressed', 'true');
+    await user.click(chosen);
+    expect(await screen.findByText('Виконавця знято')).toBeVisible();
+    expect(sent).toEqual([{ engineerId: null, version: app.version }]);
+  });
+
+  it('tells the head where to add engineers when the department has none (2026-12-19)', async () => {
+    const head = makeUser({ id: 'head0000000000000000001', role: 'VTV_HEAD', department: 'RENI' });
+    const app = makeApplication();
+    openCard(head, app);
+    server.use(mock.get('*/api/v1/engineers', () => HttpResponse.json([])));
+
+    expect(
+      await screen.findByText(/В управлінні заяви \(Одеське\) ще немає інженерів/),
+    ).toHaveTextContent(
+      'В управлінні заяви (Одеське) ще немає інженерів — додайте їх у розділі «Інженери».',
+    );
+    expect(screen.getByRole('link', { name: '«Інженери»' })).toHaveAttribute(
+      'href',
+      `/engineers?department=${app.department}`,
+    );
+  });
+
+  it('offers the head of the ВТВ no editing or annulment of the application (2026-12-19)', async () => {
+    const head = makeUser({ id: 'head0000000000000000001', role: 'VTV_HEAD', department: 'RENI' });
+    openCard(head, makeApplication());
+    server.use(mock.get('*/api/v1/engineers', () => HttpResponse.json([])));
+    await screen.findByRole('heading', { name: 'Заява 14т/26-8' });
+    expect(screen.queryByRole('link', { name: 'Редагувати' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Анулювати' })).toBeNull();
+    // Nor «Фактично внесено» (mock-up of 2026-12-19); «Зареєстрував» stays.
+    expect(screen.getByText('Зареєстрував')).toBeVisible();
+    expect(screen.queryByText('Фактично внесено')).toBeNull();
+  });
+
+  it('leaves editing, annulment and «Фактично внесено» to those who register (2026-12-19)', async () => {
+    const engineer = makeUser({ id: 'eng00000000000000000001', role: 'ENGINEER' });
+    openCard(engineer, makeApplication());
+    await screen.findByRole('heading', { name: 'Заява 14т/26-8' });
+    expect(screen.queryByRole('link', { name: 'Редагувати' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Анулювати' })).toBeNull();
+    expect(screen.queryByText('Фактично внесено')).toBeNull();
+  });
+
+  it('gives a registrar editing, annulment and «Фактично внесено»', async () => {
+    openCard(owner, makeApplication());
+    await screen.findByRole('heading', { name: 'Заява 14т/26-8' });
+    expect(screen.getByRole('link', { name: 'Редагувати' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Анулювати' })).toBeVisible();
+    expect(screen.getByText('Фактично внесено')).toBeVisible();
+  });
+
+  it('offers no assignment to a registrar', async () => {
+    openCard(owner, makeApplication());
+    expect(await screen.findByText('Не призначено')).toBeVisible();
+    expect(screen.queryByRole('group', { name: 'Виконавець' })).toBeNull();
+  });
+
   it('shows no inventory column without the number', async () => {
     openCard();
     const heading = await screen.findByRole('heading', { name: 'Заява 14т/26-8' });
@@ -115,7 +259,7 @@ describe('ApplicationPage', () => {
     // Its number only, as in the mock-up.
     const contract = await screen.findByText('Договір № 5994');
     // Then the valid TU with its date, then its connection, in the same block.
-    const tu = await screen.findByText('ТУ № 0032/ТУ від 20.03.2026');
+    const tu = await screen.findByText('ТУ № 32 від 20.03.2026');
     const connection = await screen.findByText('Нестандартне приєднання');
     // The TU as the title, then the connection and the contract (2026-12-10).
     expect(tu.nextElementSibling).toBe(connection);
@@ -187,14 +331,14 @@ describe('ApplicationPage', () => {
           makeChange({
             id: 'c4',
             action: 'CANCELLED',
-            document: doc('TECHNICAL_CONDITIONS', '0033/ТУ'),
+            document: doc('TECHNICAL_CONDITIONS', '33'),
           }),
           makeChange({
             id: 'c3',
             action: 'UPDATED',
-            document: doc('TECHNICAL_CONDITIONS', '0033/ТУ'),
+            document: doc('TECHNICAL_CONDITIONS', '33'),
             changes: [
-              { field: 'tuNumber', oldValue: '0032/ТУ', newValue: '0033/ТУ' },
+              { field: 'tuNumber', oldValue: '32', newValue: '33' },
               { field: 'gasPressure', oldValue: 'LOW', newValue: 'MEDIUM' },
             ],
           }),
@@ -224,15 +368,15 @@ describe('ApplicationPage', () => {
       .filter((li) => li.parentElement === history);
     expect(entries.map((entry) => entry.querySelector('strong')!.textContent)).toEqual([
       'Договір № 6441 — змінено',
-      'Технічні умови № 0033/ТУ — скасовано',
-      'Технічні умови № 0033/ТУ — змінено',
+      'Технічні умови № 33 — скасовано',
+      'Технічні умови № 33 — змінено',
       'Відповідь № 126/01 — змінено',
       'Відповідь № 125/01 — додано',
       'Зареєстровано',
     ]);
     expect(entries[0]).toHaveTextContent('Дата договору: 03.07.2026 → 04.07.2026');
     expect(entries[0]).toHaveTextContent('Документ договору: додано');
-    expect(entries[2]).toHaveTextContent('Номер: 0032/ТУ → 0033/ТУ');
+    expect(entries[2]).toHaveTextContent('Номер: 32 → 33');
     expect(entries[2]).toHaveTextContent('Тиск: Низький → Середній');
     expect(entries[3]).toHaveTextContent('Номер: 125/01 → 126/01');
     expect(entries[3]).toHaveTextContent('Дата: 12.03.2026 → 13.03.2026');
@@ -290,7 +434,7 @@ describe('ApplicationPage', () => {
       'Відповідь',
       'ТУ',
     ]);
-    expect(await screen.findByRole('region', { name: /^Технічні умови № 0032/ })).toBeVisible();
+    expect(await screen.findByRole('region', { name: /^Технічні умови № 32/ })).toBeVisible();
 
     await user.click(tu);
     await user.keyboard('{ArrowLeft}');
@@ -479,7 +623,8 @@ describe('ApplicationPage', () => {
     const cardRequests = vi.fn();
     const { user, router } = openCard(admin);
     server.use(
-      mock.get('*/api/v1/applications/:id', () => {
+      // The card's own address: «Трекери» in the header asks …/applications/workload (2026-12-19).
+      mock.get(`*/api/v1/applications/${makeApplication().id}`, () => {
         cardRequests();
         return HttpResponse.json(makeApplication());
       }),

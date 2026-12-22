@@ -112,6 +112,7 @@ export function SubcontractorDialog({ subcontractor, onClose, onSaved }: Props) 
         <TextAreaField
           label="Юридична адреса"
           rows={2}
+          autoGrow
           className={styles.wide}
           error={errors.address?.message}
           {...register('address')}

@@ -1,6 +1,6 @@
 import type { AuditLogDto } from '@tu-registry/shared';
 import { Link } from 'react-router';
-import { formatCalendarDate, formatDateTime } from '@/shared/lib/format';
+import { formatCalendarDate, formatDateTime, shortName } from '@/shared/lib/format';
 import { AUDIT_ACTION_LABELS } from '@/shared/lib/labels';
 import { Table } from '@/shared/ui';
 import styles from './audit.module.scss';
@@ -56,7 +56,7 @@ export function AuditTable({ rows }: { rows: AuditLogDto[] }) {
             <td className={styles.nowrap}>
               <time dateTime={entry.createdAt}>{formatDateTime(entry.createdAt)}</time>
             </td>
-            <td>{entry.actor?.fullName ?? '—'}</td>
+            <td>{entry.actor ? shortName(entry.actor.fullName) : '—'}</td>
             <td>{AUDIT_ACTION_LABELS[entry.action]}</td>
             <td>
               <EntityCell entry={entry} />

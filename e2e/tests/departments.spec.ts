@@ -43,6 +43,7 @@ test('a user sees and numbers only their department; the admin sees all', async 
   await reniPage.getByLabel('Адреса', { exact: true }).fill('м. Рені, вул. Дунайська, 1');
   await reniPage.getByRole('radio', { name: 'Нова газифікація' }).check();
   await reniPage.getByRole('radio', { name: 'Міська' }).check();
+  await reniPage.getByRole('radio', { name: 'Особисто' }).check();
   await reniPage.getByRole('radio', { name: 'Побутовий', exact: true }).check();
   await reniPage.getByLabel('Категорія обʼєкта').selectOption({ label: 'Квартира' });
   await chooseResponsibleParties(reniPage);
@@ -81,6 +82,7 @@ test('an admin registers an application into a chosen department', async ({ page
   await page.getByLabel('Адреса', { exact: true }).fill('м. Рені, вул. Дунайська, 2');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
+  await page.getByRole('radio', { name: 'Особисто' }).check();
   await page.getByRole('radio', { name: 'Побутовий', exact: true }).check();
   await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Квартира' });
   await chooseResponsibleParties(page);
@@ -115,6 +117,7 @@ test('an admin adds a department, registers into it, re-codes and archives it', 
   await page.getByLabel('Адреса', { exact: true }).fill('м. Одеса, вул. Нова, 1');
   await page.getByRole('radio', { name: 'Нова газифікація' }).check();
   await page.getByRole('radio', { name: 'Міська' }).check();
+  await page.getByRole('radio', { name: 'Особисто' }).check();
   await page.getByRole('radio', { name: 'Побутовий', exact: true }).check();
   await page.getByLabel('Категорія обʼєкта').selectOption({ label: 'Квартира' });
   await chooseResponsibleParties(page);

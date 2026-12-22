@@ -8,9 +8,20 @@ type Props = TextareaHTMLAttributes<HTMLTextAreaElement> & {
   error?: string;
   hint?: string;
   ref?: Ref<HTMLTextAreaElement>;
+  /** Grows with the text instead of scrolling (`field-sizing: content`, up to a cap). */
+  autoGrow?: boolean;
 };
 
-export function TextAreaField({ label, error, hint, id, className, ref, ...rest }: Props) {
+export function TextAreaField({
+  label,
+  error,
+  hint,
+  id,
+  className,
+  ref,
+  autoGrow,
+  ...rest
+}: Props) {
   const ids = useFieldIds(id, Boolean(hint), Boolean(error));
   return (
     <div className={clsx(styles.field, className)}>
@@ -21,7 +32,7 @@ export function TextAreaField({ label, error, hint, id, className, ref, ...rest 
         id={ids.controlId}
         ref={ref}
         rows={3}
-        className={clsx(styles.control, styles.textarea)}
+        className={clsx(styles.control, styles.textarea, autoGrow && styles.autoGrow)}
         aria-invalid={error ? true : undefined}
         aria-describedby={ids.describedBy}
         {...rest}

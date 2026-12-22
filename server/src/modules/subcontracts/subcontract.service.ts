@@ -27,6 +27,11 @@ import { type RequestContext, recordAudit } from '../audit/audit.service';
 import { Contract } from '../contracts/contract.model';
 import { chosenSigner, signerFields as signerOf } from '../signers/signer.service';
 import type { ScanRecord } from '../documents/document.dto';
+import {
+  agreementText,
+  assertAgreement,
+  calculationAgreementText,
+} from '../agreements/agreement.rules';
 import { assertDocumentDate, regNumberOf } from '../documents/document.rules';
 import { deleteStoredFile } from '../scans/scan.storage';
 import { detailsOf, findSubcontractor } from '../subcontractors/subcontractor.service';
@@ -40,6 +45,7 @@ export type SubcontractRecord = {
   applicationId: Types.ObjectId;
   technicalConditionsId: Types.ObjectId;
   connectionType: ConnectionType;
+  invoiceId?: Types.ObjectId | null;
   department: string;
   contractNumber: string;
   sequence: number | null;
@@ -67,12 +73,27 @@ export const subcontractConflict = () =>
     'Договір субпідряду щойно змінив інший користувач. Завантажте актуальні дані й повторіть зміни.',
   );
 const notFound = () => ApiError.notFound('Договір субпідряду не знайдено');
-const alreadyValid = () =>
+const alreadyValid = (invoiceId: unknown) =>
   new ApiError(
     409,
     'DOCUMENT_TAKEN',
-    'У заяви вже є чинний договір субпідряду. Новий можна внести лише після скасування попереднього.',
+    invoiceId
+      ? 'До цієї додаткової угоди вже є чинний договір субпідряду. Новий можна внести лише після скасування попереднього.'
+      : 'У заяви вже є чинний договір субпідряду. Новий можна внести лише після скасування попереднього.',
   );
+const validSubcontract = (
+  applicationId: Types.ObjectId,
+  invoiceId: string | Types.ObjectId | null,
+  exceptId?: Types.ObjectId,
+) =>
+  Subcontract.exists({
+    applicationId,
+    // A null key also finds the ones without the field, as the index does.
+    invoiceId: invoiceId ?? null,
+    active: true,
+    ...(exceptId && { _id: mongoose.trusted({ $ne: exceptId }) }),
+  });
+
 /**
  * The external networks (or a reconstruction): own fitters or a subcontractor, not both
  * (2026-12-02). The internal ones by own fitters go with a subcontract.
@@ -81,13 +102,21 @@ const installationInForce = () =>
   new ApiError(
     409,
     'INSTALLATION_IN_FORCE',
-    'Зовнішні мережі вже передано на монтаж власними силами: договір субпідряду вносять лише після скасування монтажу.',
+    'Зовнішні мережі цієї черги вже передано на монтаж власними силами: договір субпідряду вносять лише після скасування монтажу.',
   );
-const externalInstallationInForce = (applicationId: Types.ObjectId) =>
+/**
+ * Per calculation (2026-12-13): each queue has its own contractor of the external networks. A
+ * standard connection's (no calculation) are the application's, as before.
+ */
+const externalInstallationInForce = (
+  applicationId: Types.ObjectId,
+  invoiceId: string | Types.ObjectId | null,
+) =>
   Installation.exists({
     applicationId,
     active: true,
     kind: mongoose.trusted({ $ne: 'INTERNAL' }),
+    invoiceId: invoiceId ?? null,
   });
 const numberTaken = (contractNumber: string) => {
   const message = `Договір субпідряду № ${contractNumber} уже є в цьому управлінні`;
@@ -189,6 +218,7 @@ async function toDtos(rows: SubcontractRecord[]): Promise<SubcontractDto[]> {
       applicationId: String(row.applicationId),
       technicalConditionsId: String(row.technicalConditionsId),
       connectionType: row.connectionType,
+      invoiceId: row.invoiceId ? String(row.invoiceId) : null,
       contractNumber: row.contractNumber,
       contractDate,
       amount: fromKopecks(row.amountKopecks),
@@ -305,8 +335,9 @@ export async function createSubcontract(
       'Договір субпідряду вносять після договору на приєднання: спершу внесіть договір.',
     );
   }
-  if (await Subcontract.exists({ applicationId: app._id, active: true })) throw alreadyValid();
-  if (await externalInstallationInForce(app._id)) {
+  const agreementNumber = await assertAgreement(app, tu.connectionType, input.invoiceId);
+  if (await validSubcontract(app._id, input.invoiceId)) throw alreadyValid(input.invoiceId);
+  if (await externalInstallationInForce(app._id, input.invoiceId)) {
     throw installationInForce();
   }
   await assertDocumentDate(app, 'contractDate', input.contractDate, 'Дата договору');
@@ -319,6 +350,7 @@ export async function createSubcontract(
       applicationId: app._id,
       technicalConditionsId: tu._id,
       connectionType: tu.connectionType,
+      invoiceId: input.invoiceId,
       department: app.department,
       contractNumber: input.contractNumber,
       sequence: subcontractSequence(input.contractNumber),
@@ -334,13 +366,14 @@ export async function createSubcontract(
   } catch (error) {
     if (isDuplicateKey(error)) {
       // Two users adding at once, or a number already taken in the department.
-      if (await Subcontract.exists({ applicationId: app._id, active: true })) throw alreadyValid();
+      if (await validSubcontract(app._id, input.invoiceId)) throw alreadyValid(input.invoiceId);
       throw numberTaken(input.contractNumber);
     }
     throw error;
   }
   await auditSubcontract('SUBCONTRACT_CREATED', actor, app, created, context, {
     contractDate: input.contractDate,
+    ...(agreementNumber !== null && { agreement: agreementText(agreementNumber) }),
   });
   return subcontractDto(app, String(created._id));
 }
@@ -366,6 +399,23 @@ export async function updateSubcontract(
     changes.push({ field, from, to });
     Object.assign($set, set);
   };
+  // The agreement is checked on every save: one made before 2026-12-13 gets one too.
+  const agreementNumber = await assertAgreement(app, subcontract.connectionType, input.invoiceId);
+  const invoiceBefore = subcontract.invoiceId ? String(subcontract.invoiceId) : null;
+  if (input.invoiceId !== invoiceBefore) {
+    if (await validSubcontract(app._id, input.invoiceId, subcontract._id)) {
+      throw alreadyValid(input.invoiceId);
+    }
+    if (await externalInstallationInForce(app._id, input.invoiceId)) {
+      throw installationInForce();
+    }
+    compare(
+      'agreement',
+      await calculationAgreementText(invoiceBefore),
+      agreementNumber === null ? null : agreementText(agreementNumber),
+      { invoiceId: input.invoiceId },
+    );
+  }
   compare('contractNumber', subcontract.contractNumber, input.contractNumber, {
     contractNumber: input.contractNumber,
     sequence: subcontractSequence(input.contractNumber),
@@ -406,7 +456,12 @@ export async function updateSubcontract(
     );
     if (matchedCount === 0) throw subcontractConflict();
   } catch (error) {
-    if (isDuplicateKey(error)) throw numberTaken(input.contractNumber);
+    if (isDuplicateKey(error)) {
+      if (await validSubcontract(app._id, input.invoiceId, subcontract._id)) {
+        throw alreadyValid(input.invoiceId);
+      }
+      throw numberTaken(input.contractNumber);
+    }
     throw error;
   }
   await auditSubcontract(
@@ -460,7 +515,7 @@ export async function restoreSubcontract(
     throw new ApiError(409, 'NOT_CANCELLED', 'Договір субпідряду не скасовано');
   }
   if (version !== subcontract.version) throw subcontractConflict();
-  if (await externalInstallationInForce(app._id)) {
+  if (await externalInstallationInForce(app._id, subcontract.invoiceId ?? null)) {
     throw installationInForce();
   }
   try {
@@ -478,7 +533,9 @@ export async function restoreSubcontract(
       throw new ApiError(
         409,
         'DOCUMENT_TAKEN',
-        'У заяви вже є інший чинний договір субпідряду: спершу скасуйте його.',
+        subcontract.invoiceId
+          ? 'До цієї додаткової угоди вже є інший чинний договір субпідряду: спершу скасуйте його.'
+          : 'У заяви вже є інший чинний договір субпідряду: спершу скасуйте його.',
       );
     }
     throw error;

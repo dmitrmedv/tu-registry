@@ -16,6 +16,7 @@ import { AUDIT_ACTION_LABELS } from '@/shared/lib/labels';
 import { IconButton, LoadFailed, Pagination, SelectField, Spinner, TextField } from '@/shared/ui';
 import pageStyles from '../page.module.scss';
 import styles from './AuditPage.module.scss';
+import { shortName } from '@/shared/lib/format';
 
 const ACTION_OPTIONS = [
   { value: '', label: 'Усі дії' },
@@ -40,7 +41,7 @@ export function AuditPage() {
 
   const userOptions = [
     { value: '', label: 'Усі користувачі' },
-    ...(users.data ?? []).map((u) => ({ value: u.id, label: u.fullName })),
+    ...(users.data ?? []).map((u) => ({ value: u.id, label: shortName(u.fullName) })),
   ];
 
   return (

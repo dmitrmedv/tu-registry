@@ -13,6 +13,7 @@ const event = (overrides: Partial<TimelineEventDto>): TimelineEventDto => ({
   type: 'RESPONSE',
   date: '2026-03-16',
   month: null,
+  overdueReason: null,
   number: null,
   person: null,
   documentId: null,
@@ -67,6 +68,42 @@ describe('processing in the application card', () => {
     expect(await section()).not.toHaveTextContent('робоч');
   });
 
+  const withTu = (overrides: Partial<ProcessingDto['deadlines']['tu']>) =>
+    makeProcessing({
+      deadlines: {
+        ...makeProcessing().deadlines,
+        tu: { ...makeProcessing().deadlines.tu, ...overrides },
+      },
+    });
+
+  // In the card's title, on its right (mock-up of 2026-12-19).
+  const header = async () =>
+    (await screen.findByRole('heading', { level: 1 })).closest('header') as HTMLElement;
+
+  it('warns 5, 2 and 1 working days before the end of the TU term (2026-12-19)', async () => {
+    openCard(withTu({ used: 8, remaining: 2 }));
+    expect(
+      await within(await header()).findByText(
+        'До кінця строку видачі ТУ 2 роб. дн. (до 26.03.2026)',
+      ),
+    ).toBeVisible();
+  });
+
+  it('tells in the card that the TU term has passed', async () => {
+    openCard(withTu({ used: 11, remaining: -1, overdueBy: 1 }));
+    expect(
+      await within(await header()).findByText(
+        'Строк видачі ТУ минув 26.03.2026: прострочено на 1 роб. дн.',
+      ),
+    ).toBeVisible();
+  });
+
+  it('does not warn while the TU clock waits for the customer', async () => {
+    openCard(withTu({ used: 9, remaining: 1, paused: true, dueDate: null }));
+    await within(await section()).findByRole('listitem', { name: /^Заява/ });
+    expect(within(await header()).queryByText(/строку видачі ТУ/)).toBeNull();
+  });
+
   it('lays out the timeline as the server orders it, cancelled documents struck', async () => {
     openCard(
       makeProcessing({
@@ -84,7 +121,7 @@ describe('processing in the application card', () => {
           event({ type: 'DOCUMENTS_RECEIVED', date: '2026-03-18', workingDays: 4 }),
           event({
             type: 'TECHNICAL_CONDITIONS',
-            number: '0032/ТУ',
+            number: '32',
             date: '2026-03-27',
             person: 'Бойко Андрій',
             workingDays: 11,
@@ -106,7 +143,7 @@ describe('processing in the application card', () => {
       'Відповідь № 125/01-15, 16.03.2026',
       'Відповідь № помилкова, 16.03.2026',
       'Документи надійшли, 18.03.2026',
-      'Технічні умови № 0032/ТУ, 27.03.2026',
+      'Технічні умови № 32, 27.03.2026',
       'Договір № 125-8, 30.03.2026',
       'Договір укладено № 125-8, 02.04.2026',
     ]);
@@ -114,7 +151,7 @@ describe('processing in the application card', () => {
     expect(items[0]).toHaveTextContent(/^Заява № 14т\/26-8 від 12\.03\.2026$/);
     expect(items[1]).toHaveTextContent(/^Відповідь № 125\/01-15 від 16\.03\.2026$/);
     expect(items[2]).toHaveTextContent('скасовано');
-    expect(items[4]).toHaveTextContent(/^Технічні умови № 0032\/ТУ від 27\.03\.2026$/);
+    expect(items[4]).toHaveTextContent(/^Технічні умови № 32 від 27\.03\.2026$/);
   });
 
   it('refreshes the stage and the timeline after a document is added', async () => {

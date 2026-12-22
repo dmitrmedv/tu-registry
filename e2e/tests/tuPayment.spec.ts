@@ -22,7 +22,12 @@ test('enters the payment for technical conditions over time; an admin deletes it
   await page.request.post(`/api/v1/applications/${id}/technical-conditions`, {
     headers,
     data: {
-      tuNumber: '0077/ТУ',
+      tuNumber: '77',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
       preparedDate: today,
       engineer: engineer.id,
       gasFlow: 3,

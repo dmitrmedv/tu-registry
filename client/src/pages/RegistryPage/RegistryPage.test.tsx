@@ -24,6 +24,7 @@ const row = (overrides: Partial<ApplicationListItemDto> = {}): ApplicationListIt
   settlement: 'м. Київ',
   objectAddress: 'вул. Прикладна, 1',
   areaType: 'URBAN',
+  submissionMethod: 'IN_PERSON',
   gasificationType: 'NEW',
   objectType: 'DOMESTIC',
   objectCategory: 'RESIDENTIAL_HOUSE',
@@ -32,7 +33,7 @@ const row = (overrides: Partial<ApplicationListItemDto> = {}): ApplicationListIt
   registrationMode: 'AUTO',
   status: 'ACTIVE',
   createdBy: { id: me.id, fullName: me.fullName },
-  stage: 'REGISTERED',
+  stage: 'UNASSIGNED',
   lastResponseDate: null,
   lastResponseNumber: null,
   tuDate: null,
@@ -41,6 +42,7 @@ const row = (overrides: Partial<ApplicationListItemDto> = {}): ApplicationListIt
   gasFlow: null,
   connectionType: null,
   engineerName: null,
+  assigneeName: null,
   ...overrides,
 });
 
@@ -86,8 +88,33 @@ function serveRegistry(
   return { requests, last, saved };
 }
 
-const openMoreFilters = async (user: { click: (element: Element) => Promise<void> }) =>
-  user.click(await screen.findByRole('button', { name: /^Ще фільтри/ }));
+/** The columns hidden by default whose headers hold a filter, shown. */
+const FILTER_COLUMNS: TablePreferencesDto = {
+  ...NO_PREFERENCES,
+  updatedAt: '2026-12-13T09:00:00.000Z',
+  visible: {
+    areaType: true,
+    submissionMethod: true,
+    objectCategory: true,
+    gasificationType: true,
+    createdBy: true,
+    gasFlow: true,
+    connectionType: true,
+  },
+};
+
+/** Opens «Фільтри (N)», the list of what is set (2026-12-13), and returns the list. */
+async function openActiveFilters(user: { click: (element: Element) => Promise<void> }) {
+  await user.click(await screen.findByRole('button', { name: /^Фільтри \(\d+\)/ }));
+  return screen.getByRole('list', { name: 'Активні фільтри' });
+}
+
+/** Opens a column's header filter (2026-12-13) and returns its panel. */
+async function openFilter(user: { click: (element: Element) => Promise<void> }, column: string) {
+  const name = new RegExp(`^Фільтр: ${column.replace(/[()]/g, '\\$&')}`);
+  await user.click(await screen.findByRole('button', { name }));
+  return screen.findByRole('dialog', { name: `Фільтр: ${column}` });
+}
 
 describe('RegistryPage', () => {
   it("shows everyone's applications by default, newest first", async () => {
@@ -101,6 +128,7 @@ describe('RegistryPage', () => {
         objectCategory: 'OTHER',
         objectCategoryOther: 'Котельня',
         areaType: 'RURAL',
+        submissionMethod: 'IN_PERSON',
       }),
     ]);
 
@@ -111,9 +139,9 @@ describe('RegistryPage', () => {
     expect(rows).toHaveLength(3); // header + 2
     expect(within(rows[1]!).getByText('15т/26-8')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('12.03.2026')).toBeInTheDocument();
-    // No documents yet: registered, empty document columns.
-    expect(within(rows[1]!).getByText('Зареєстрована')).toBeInTheDocument();
-    expect(within(rows[1]!).getAllByText('—')).toHaveLength(4);
+    // No documents yet: registered, empty document columns; no engineer assigned.
+    expect(within(rows[1]!).getByText('Не розписано')).toBeInTheDocument();
+    expect(within(rows[1]!).getAllByText('—')).toHaveLength(5);
     // How it was registered is on the card, not in the table.
     expect(within(rows[2]!).queryByText('вручну')).not.toBeInTheDocument();
     expect(within(rows[2]!).queryByText('Інше: Котельня')).not.toBeInTheDocument(); // hidden column
@@ -129,7 +157,6 @@ describe('RegistryPage', () => {
       'Дата реєстрації▼',
       'Управління↕', // the signed-in user is an admin
       'Замовник↕',
-      'Населений пункт↕',
       'Адреса↕',
       'Тип обʼєкта↕',
       'Стан↕',
@@ -137,6 +164,7 @@ describe('RegistryPage', () => {
       'Дата ТУ↕',
       'Номер ТУ↕',
       'Інженер↕',
+      'Виконавець↕',
     ]);
     // Area, category, representative and author are hidden until chosen in «Колонки».
     expect(within(rows[1]!).queryByText('Міська')).not.toBeInTheDocument();
@@ -177,8 +205,10 @@ describe('RegistryPage', () => {
     expect(screen.getByRole('searchbox', { name: 'Пошук' })).toHaveValue('ТОВ');
     expect(screen.getByLabelText('Період')).toHaveValue('custom');
     expect(screen.getByLabelText('Дата з')).toHaveValue('2026-01-01');
-    expect(screen.getByLabelText('Тип обʼєкта')).toHaveValue('NON_DOMESTIC');
-    expect(screen.getByRole('button', { name: 'Ще фільтри (1)' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Фільтр: Тип обʼєкта (задано)' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Фільтр: Стан' })).toBeInTheDocument();
     expect(last().get('objectType')).toBe('NON_DOMESTIC');
     expect(last().get('createdBy')).toBeNull();
     expect(last().get('dateFrom')).toBe('2026-01-01');
@@ -186,30 +216,35 @@ describe('RegistryPage', () => {
   });
 
   it('does not list my own name next to «Мої заяви»; an old link with my id shows «Мої заяви»', async () => {
-    const { last } = serveRegistry();
+    const { last } = serveRegistry([row()], 1, FILTER_COLUMNS);
     const { user } = renderApp(`/?user=${me.id}`);
-    await openMoreFilters(user);
-    await screen.findByRole('option', { name: 'Іван Петренко' });
+    const panel = await openFilter(user, 'Зареєстрував');
+    await within(panel).findByRole('radio', { name: 'Іван П.' });
 
-    const author = screen.getByLabelText('Користувач');
-    const names = within(author)
-      .getAllByRole('option')
-      .map((option) => option.textContent);
-    expect(names).toEqual(['Усі користувачі', 'Мої заяви', 'Іван Петренко']);
-    expect(author).toHaveValue('mine');
+    expect(
+      within(panel)
+        .getAllByRole('radio')
+        .map((radio) => radio.closest('label')!.textContent),
+    ).toEqual(['Усі користувачі', 'Мої заяви', 'Іван П.']);
+    expect(within(panel).getByRole('radio', { name: 'Мої заяви' })).toBeChecked();
     expect(last().get('createdBy')).toBe(me.id);
   });
 
-  it('filters by a colleague and by all users', async () => {
-    const { last } = serveRegistry();
+  it('filters by a colleague and by all users from the «Зареєстрував» header', async () => {
+    const { last } = serveRegistry([row()], 1, FILTER_COLUMNS);
     const { user } = renderApp('/');
-    await openMoreFilters(user);
-    await screen.findByRole('option', { name: 'Іван Петренко' });
+    let panel = await openFilter(user, 'Зареєстрував');
 
-    await user.selectOptions(screen.getByLabelText('Користувач'), 'Іван Петренко');
+    await user.click(await within(panel).findByRole('radio', { name: 'Іван П.' }));
     await waitFor(() => expect(last().get('createdBy')).toBe(colleague.id));
+    // A click closes the panel and marks the header's button.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Фільтр: Зареєстрував (задано)' }),
+    ).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText('Користувач'), 'Усі користувачі');
+    panel = await openFilter(user, 'Зареєстрував');
+    await user.click(within(panel).getByRole('radio', { name: 'Усі користувачі' }));
     await waitFor(() => expect(last().get('createdBy')).toBeNull());
   });
 
@@ -362,7 +397,10 @@ describe('RegistryPage — card links and status', () => {
 
     await user.click(customerCell);
     expect(router.state.location.pathname).toBe('/applications/a1');
-    expect(router.state.location.state).toEqual({ registrySearch: '?customer=ТОВ' });
+    expect(router.state.location.state).toEqual({
+      registrySearch: '?customer=ТОВ',
+      registryPath: '/',
+    });
     open.mockRestore();
   });
 
@@ -381,58 +419,168 @@ describe('RegistryPage — card links and status', () => {
   });
 
   it('filters by area and «Стан» and shows them as removable chips', async () => {
-    const { last } = serveRegistry();
+    const { last } = serveRegistry([row()], 1, FILTER_COLUMNS);
     const { user, router } = renderApp('/');
     await screen.findByRole('table');
-    await openMoreFilters(user);
 
-    await user.click(screen.getByRole('radio', { name: 'Сільська' }));
-    await user.selectOptions(screen.getByLabelText('Стан'), 'На опрацюванні');
+    await user.click(
+      within(await openFilter(user, 'Місцевість')).getByRole('radio', { name: 'Сільська' }),
+    );
+    // The ВТВ's statuses before the TU, then the stages (2026-12-20).
+    const stages = await openFilter(user, 'Стан');
+    expect(
+      within(stages)
+        .getAllByRole('radio')
+        .map((radio) => radio.getAttribute('aria-label') ?? radio.closest('label')?.textContent),
+    ).toEqual([
+      'Усі',
+      'Не розписано',
+      'В роботі',
+      'На узгодженні',
+      'Прострочено',
+      'Уточнення даних',
+      'ТУ підготовлені',
+      'Договір укладено',
+      'Проєкт узгоджено',
+      'Рахунок виставлено',
+      'Сплачено',
+      'Передано на монтаж',
+      'Врізку виконано',
+      'Анульована',
+    ]);
+    await user.click(within(stages).getByRole('radio', { name: 'В роботі' }));
 
     await waitFor(() =>
-      expect(Object.fromEntries(last())).toMatchObject({ areaType: 'RURAL', stage: 'IN_PROGRESS' }),
+      expect(Object.fromEntries(last())).toMatchObject({ areaType: 'RURAL', stage: 'IN_WORK' }),
     );
     expect(router.state.location.search).toContain('area=RURAL');
-    expect(screen.getByRole('button', { name: /^Ще фільтри \(2\)/ })).toBeInTheDocument();
-    const chips = screen.getByRole('list', { name: 'Активні фільтри' });
+    // «Фільтри (2)» in the row of «Знайдено» and «Колонки», not over it: the table does not
+    // move down, however many are set. The list opens from it.
+    const toggle = screen.getByRole('button', { name: /^Фільтри \(2\)/ });
+    expect(screen.getByRole('status').parentElement).toContainElement(toggle);
+    expect(screen.queryByRole('list', { name: 'Активні фільтри' })).not.toBeInTheDocument();
+    const chips = await openActiveFilters(user);
     expect(
       within(chips)
         .getAllByRole('listitem')
         .map((chip) => chip.textContent),
-    ).toEqual(['Місцевість: Сільська×', 'Стан: На опрацюванні×']);
+    ).toEqual(['Місцевість: Сільська×', 'Стан: В роботі×']);
 
     await user.click(
       screen.getByRole('button', { name: 'Прибрати фільтр «Місцевість: Сільська»' }),
     );
 
     await waitFor(() => expect(last().get('areaType')).toBeNull());
+    // The list stays open for the next one.
+    expect(within(chips).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Фільтри \(1\)/ })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('list', { name: 'Активні фільтри' })).not.toBeInTheDocument();
     expect(
-      within(screen.getByRole('group', { name: 'Місцевість' })).getByRole('radio', { name: 'Усі' }),
+      within(await openFilter(user, 'Місцевість')).getByRole('radio', { name: 'Усі' }),
     ).toBeChecked();
-    expect(last().get('stage')).toBe('IN_PROGRESS');
+    expect(last().get('stage')).toBe('IN_WORK');
   });
 
-  it('switches quick views, keeping the other filters', async () => {
-    const { last } = serveRegistry();
-    const { user } = renderApp('/?type=DOMESTIC');
+  it('shows and filters by the submission method (2026-12-17)', async () => {
+    const { last } = serveRegistry([row({ submissionMethod: 'SERVICE' })], 1, FILTER_COLUMNS);
+    const { user, router } = renderApp('/');
+    expect(await screen.findByRole('cell', { name: 'Через сервіс' })).toBeVisible();
+
+    await user.click(
+      within(await openFilter(user, 'Спосіб надання')).getByRole('radio', { name: 'Особисто' }),
+    );
+    await waitFor(() => expect(last().get('submissionMethod')).toBe('IN_PERSON'));
+    expect(router.state.location.search).toContain('submission=IN_PERSON');
+    const chips = await openActiveFilters(user);
+    expect(within(chips).getByRole('listitem')).toHaveTextContent('Спосіб надання: Особисто');
+  });
+
+  it('shows the assigned engineer; the head of the ВТВ opens the unassigned (2026-12-19)', async () => {
+    const head = makeUser({ id: 'head0000000000000000001', role: 'VTV_HEAD' });
+    const { last } = serveRegistry([row({ assigneeName: 'Бойко Андрій' })]);
+    server.use(signedInAs(head));
+    // The head's «/» is the dashboard: the registry is «/registry» (2026-12-19).
+    const { user, router } = renderApp('/registry');
+    expect(await screen.findByRole('cell', { name: 'Бойко Андрій' })).toBeVisible();
+
+    const queue = screen.getByRole('button', { name: 'Нерозподілені' });
+    expect(queue).toHaveAttribute('aria-pressed', 'false');
+    await user.click(queue);
+    await waitFor(() => expect(last().get('assignee')).toBe('none'));
+    expect(router.state.location.search).toContain('assignee=none');
+    expect(queue).toHaveAttribute('aria-pressed', 'true');
+    // The head sees every department.
+    expect(last().get('department')).toBe('ODESA');
+  });
+
+  it('offers «Нова заява» to registrars and admins only (2026-12-19)', async () => {
+    serveRegistry([row()]);
+    server.use(signedInAs(makeUser({ id: 'head0000000000000000001', role: 'VTV_HEAD' })));
+    renderApp('/registry');
+    await screen.findByRole('table', { name: 'Реєстр заяв' });
+    expect(screen.queryByRole('link', { name: 'Нова заява' })).toBeNull();
+  });
+
+  it('titles a ВТВ engineer’s registry «Мої заяви», without the queue', async () => {
+    serveRegistry([row()]);
+    server.use(signedInAs(makeUser({ id: 'eng00000000000000000001', role: 'ENGINEER' })));
+    renderApp('/registry');
+    expect(await screen.findByRole('heading', { name: 'Мої заяви' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Нерозподілені' })).toBeNull();
+  });
+
+  it('filters by connection type, gas flow and the TU and response dates', async () => {
+    const { last } = serveRegistry([row()], 1, FILTER_COLUMNS);
+    const { user } = renderApp('/');
     await screen.findByRole('table');
-    const views = screen.getByRole('group', { name: 'Швидкий вибір' });
-    expect(within(views).getByRole('button', { name: 'Усі' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
 
-    await user.click(within(views).getByRole('button', { name: 'Мої' }));
-    await waitFor(() => expect(last().get('createdBy')).toBe(me.id));
-    expect(within(views).getByRole('button', { name: 'Мої' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
+    await user.click(
+      within(await openFilter(user, 'Тип приєднання')).getByRole('radio', {
+        name: 'Нестандартне',
+      }),
     );
+    await waitFor(() => expect(last().get('connectionType')).toBe('NON_STANDARD'));
 
-    await user.click(within(views).getByRole('button', { name: 'Анульовані' }));
-    await waitFor(() => expect(last().get('stage')).toBe('ANNULLED'));
-    expect(last().get('createdBy')).toBeNull();
-    expect(last().get('objectType')).toBe('DOMESTIC');
+    // Gas flow: checked before it is sent; Enter applies it.
+    let panel = await openFilter(user, 'Потужність (Q), м³/год');
+    await user.type(within(panel).getByLabelText('Від'), '10');
+    await user.type(within(panel).getByLabelText('До'), '2,5{Enter}');
+    expect(within(panel).getByText('«До» менше за «від»')).toBeInTheDocument();
+    await user.clear(within(panel).getByLabelText('До'));
+    await user.type(within(panel).getByLabelText('До'), '16,5{Enter}');
+    await waitFor(() =>
+      expect(Object.fromEntries(last())).toMatchObject({ gasFlowFrom: '10', gasFlowTo: '16,5' }),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    panel = await openFilter(user, 'Дата ТУ');
+    await user.type(within(panel).getByLabelText('З'), '2026-03-01');
+    await user.click(within(panel).getByRole('button', { name: 'Застосувати' }));
+    await waitFor(() => expect(last().get('tuDateFrom')).toBe('2026-03-01'));
+    expect(last().get('tuDateTo')).toBeNull();
+
+    panel = await openFilter(user, 'Дата відповіді');
+    await user.type(within(panel).getByLabelText('По'), '2026-03-31');
+    await user.click(within(panel).getByRole('button', { name: 'Застосувати' }));
+    await waitFor(() => expect(last().get('responseDateTo')).toBe('2026-03-31'));
+
+    expect(
+      within(await openActiveFilters(user))
+        .getAllByRole('listitem')
+        .map((chip) => chip.textContent),
+    ).toEqual([
+      'Приєднання: Нестандартне×',
+      'Потужність: від 10 до 16,5 м³/год×',
+      'Дата ТУ: з 01.03.2026×',
+      'Дата відповіді: по 31.03.2026×',
+    ]);
+
+    // «Скинути» in the panel clears that column's filter.
+    panel = await openFilter(user, 'Потужність (Q), м³/год');
+    await user.click(within(panel).getByRole('button', { name: 'Скинути' }));
+    await waitFor(() => expect(last().get('gasFlowFrom')).toBeNull());
+    expect(last().get('connectionType')).toBe('NON_STANDARD');
   });
 
   it('chooses a ready period in Kyiv time, or any dates by hand', async () => {
@@ -495,17 +643,68 @@ describe('RegistryPage — card links and status', () => {
     await waitFor(() => expect(last().get('sort')).toBe('-lastResponseDate'));
   });
 
-  it('keeps the rarer filters folded until asked', async () => {
+  it('filters the registration date from its header, the same period as «Період»', async () => {
+    const { last } = serveRegistry();
+    const { user } = renderApp('/?from=2026-03-01');
+    await screen.findByRole('table');
+
+    const panel = await openFilter(user, 'Дата реєстрації');
+    expect(within(panel).getByLabelText('З')).toHaveValue('2026-03-01');
+    await user.type(within(panel).getByLabelText('По'), '2026-03-31');
+    await user.click(within(panel).getByRole('button', { name: 'Застосувати' }));
+
+    await waitFor(() =>
+      expect(Object.fromEntries(last())).toMatchObject({
+        dateFrom: '2026-03-01',
+        dateTo: '2026-03-31',
+      }),
+    );
+    expect(screen.getByLabelText('Дата по')).toHaveValue('2026-03-31');
+    expect(
+      screen.getByRole('button', { name: 'Фільтр: Дата реєстрації (задано)' }),
+    ).toBeInTheDocument();
+  });
+
+  it('writes the gas flow with thousands apart; it and the dates are centred', async () => {
+    serveRegistry(
+      [row({ gasFlow: 7900 }), row({ id: 'a2', regNumber: '16т/26-8', gasFlow: 2.5 })],
+      1,
+      FILTER_COLUMNS,
+    );
+    renderApp('/');
+    const table = await screen.findByRole('table');
+
+    const cell = await within(table).findByText(/^7\s900,0$/);
+    // A short header (the values are short), the full name on hover.
+    expect(within(table).getByRole('button', { name: /^Q, м³\/год/ })).toHaveAttribute(
+      'title',
+      'Потужність (Q), м³/год',
+    );
+    // A no-break space: the number never splits over two lines.
+    expect(cell.textContent).toBe('7\u00a0900,0');
+    expect(cell).toHaveClass(/alignCenter/);
+    expect(within(table).getByText('2,5')).toBeInTheDocument();
+    for (const date of within(table).getAllByText('12.03.2026', { selector: 'td' })) {
+      expect(date).toHaveClass(/alignCenter/);
+    }
+  });
+
+  it('closes a header filter with Escape, back on its button; the panel is gone', async () => {
     serveRegistry();
     const { user } = renderApp('/');
     await screen.findByRole('table');
-    const toggle = screen.getByRole('button', { name: /^Ще фільтри/ });
+    expect(screen.queryByRole('button', { name: /^Ще фільтри/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Швидкий вибір' })).not.toBeInTheDocument();
 
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('combobox', { name: 'Категорія' })).not.toBeInTheDocument();
-    await user.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('combobox', { name: 'Категорія' })).toBeVisible();
+    const panel = await openFilter(user, 'Тип обʼєкта');
+    const button = screen.getByRole('button', { name: 'Фільтр: Тип обʼєкта' });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(within(panel).getByRole('radio', { name: 'Усі типи' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('shows an admin Одеське by default and lets them pick all departments', async () => {
@@ -532,12 +731,13 @@ describe('RegistryPage — card links and status', () => {
   });
 
   it('filters by category', async () => {
-    const { last } = serveRegistry();
+    const { last } = serveRegistry([row()], 1, FILTER_COLUMNS);
     const { user } = renderApp('/');
     await screen.findByRole('table');
-    await openMoreFilters(user);
 
-    await user.selectOptions(screen.getByLabelText('Категорія'), 'Виробник біогазу');
+    await user.click(
+      within(await openFilter(user, 'Категорія')).getByRole('radio', { name: 'Виробник біогазу' }),
+    );
 
     await waitFor(() => expect(last().get('objectCategory')).toBe('BIOGAS_PRODUCER'));
   });
@@ -547,9 +747,10 @@ describe('RegistryPage — card links and status', () => {
     const { user } = renderApp('/?status=ANNULLED');
     await screen.findByRole('table');
     await waitFor(() => expect(last().get('stage')).toBe('ANNULLED'));
-    await openMoreFilters(user);
+    const panel = await openFilter(user, 'Стан');
+    expect(within(panel).getByRole('radio', { name: 'Анульована' })).toBeChecked();
 
-    await user.selectOptions(screen.getByLabelText('Стан'), 'ТУ підготовлені');
+    await user.click(within(panel).getByRole('radio', { name: 'ТУ підготовлені' }));
     await waitFor(() => expect(last().get('stage')).toBe('TU_PREPARED'));
     expect(last().get('status')).toBeNull();
   });
@@ -576,17 +777,15 @@ describe('RegistryPage — card links and status', () => {
     );
     const { user } = renderApp('/');
     await screen.findByRole('table');
-    await openMoreFilters(user);
 
-    const engineer = screen.getByLabelText('Інженер');
-    await waitFor(() =>
-      expect(
-        within(engineer).getByRole('option', { name: 'Колишній Інженер (неактивний)' }),
-      ).toBeInTheDocument(),
-    );
-    await user.selectOptions(engineer, 'Бойко Андрій');
+    const panel = await openFilter(user, 'Інженер');
+    expect(
+      await within(panel).findByRole('radio', { name: 'Колишній Інженер (неактивний)' }),
+    ).toBeInTheDocument();
+    await user.click(within(panel).getByRole('radio', { name: 'Бойко Андрій' }));
 
     await waitFor(() => expect(last().get('engineer')).toBe('cccccccccccccccccccccccc'));
+    await openActiveFilters(user);
     expect(
       screen.getByRole('button', { name: 'Прибрати фільтр «Інженер: Бойко Андрій»' }),
     ).toBeInTheDocument();
@@ -598,11 +797,11 @@ describe('RegistryPage — card links and status', () => {
         stage: 'TU_PREPARED',
         lastResponseDate: '2026-03-16',
         tuDate: '2026-03-20',
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
         engineerName: 'Бойко Андрій',
         gasFlow: 2.5,
       }),
-      row({ id: 'a2', status: 'ANNULLED', stage: 'RESPONDED' }),
+      row({ id: 'a2', status: 'ANNULLED', stage: 'ANNULLED' }),
     ]);
     renderApp('/');
     const table = await screen.findByRole('table', { name: 'Реєстр заяв' });
@@ -614,7 +813,6 @@ describe('RegistryPage — card links and status', () => {
       'Дата реєстрації',
       'Управління',
       'Замовник',
-      'Населений пункт',
       'Адреса',
       'Тип обʼєкта',
       'Стан',
@@ -622,9 +820,10 @@ describe('RegistryPage — card links and status', () => {
       'Дата ТУ',
       'Номер ТУ',
       'Інженер',
+      'Виконавець',
     ]);
     const [, prepared, annulled] = within(table).getAllByRole('row');
-    for (const text of ['ТУ підготовлені', '16.03.2026', '20.03.2026', '0032/ТУ', 'Бойко Андрій']) {
+    for (const text of ['ТУ підготовлені', '16.03.2026', '20.03.2026', '32', 'Бойко Андрій']) {
       expect(prepared).toHaveTextContent(text);
     }
     // Annulled, whatever its documents.
@@ -632,7 +831,7 @@ describe('RegistryPage — card links and status', () => {
   });
 
   it('lets each user choose the columns, saved for them on the server', async () => {
-    const { saved } = serveRegistry([row({ gasFlow: 2.5, tuNumber: '0032/ТУ' })]);
+    const { saved } = serveRegistry([row({ gasFlow: 2.5, tuNumber: '32' })]);
     const first = renderApp('/');
     const table = await screen.findByRole('table', { name: 'Реєстр заяв' });
     const picker = screen.getByRole('button', { name: /^Колонки/ });
@@ -640,9 +839,9 @@ describe('RegistryPage — card links and status', () => {
     await first.user.click(picker);
     expect(picker).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: 'Колонки як за замовчуванням' })).toBeDisabled();
-    await first.user.click(screen.getByRole('checkbox', { name: 'Потужність, м³/год' }));
+    await first.user.click(screen.getByRole('checkbox', { name: 'Потужність (Q), м³/год' }));
     await first.user.click(screen.getByRole('checkbox', { name: 'Номер ТУ' }));
-    expect(within(table).getByRole('columnheader', { name: /^Потужність/ })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: /^Q, м³\/год/ })).toBeInTheDocument();
     expect(within(table).queryByRole('columnheader', { name: /^Номер ТУ/ })).toBeNull();
     expect(within(table).getByText('2,5')).toBeInTheDocument();
     await first.user.keyboard('{Escape}');
@@ -661,7 +860,7 @@ describe('RegistryPage — card links and status', () => {
 
     await first.user.click(picker);
     await first.user.click(screen.getByRole('button', { name: 'Колонки як за замовчуванням' }));
-    expect(within(table).queryByRole('columnheader', { name: /^Потужність/ })).toBeNull();
+    expect(within(table).queryByRole('columnheader', { name: /^Q, м³\/год/ })).toBeNull();
     expect(window.localStorage.getItem(`tu-registry:registry-columns:${me.id}`)).toBe('{}');
     await waitFor(() => expect(saved.at(-1)).toEqual({ visible: {}, widths: {}, order: [] }));
   });
@@ -681,7 +880,7 @@ describe('RegistryPage — card links and status', () => {
     const table = await screen.findByRole('table', { name: 'Реєстр заяв' });
 
     expect(
-      await within(table).findByRole('columnheader', { name: /^Потужність/ }),
+      await within(table).findByRole('columnheader', { name: /^Q, м³\/год/ }),
     ).toBeInTheDocument();
     const titles = within(table)
       .getAllByRole('columnheader')
@@ -736,9 +935,14 @@ describe('RegistryPage — card links and status', () => {
       objectAddress: 386,
     });
 
-    // Not narrower than the minimum, however many times.
+    // Not narrower than the column's own minimum, however many times (2026-12-13).
+    expect(handle).toHaveAttribute('aria-valuemin', '160');
     await user.keyboard('{ArrowLeft>40/}');
-    expect(handle).toHaveAttribute('aria-valuenow', '60');
+    expect(handle).toHaveAttribute('aria-valuenow', '160');
+    const dateHandle = within(table).getByRole('separator', {
+      name: 'Ширина колонки «Дата реєстрації»',
+    });
+    expect(dateHandle).toHaveAttribute('aria-valuemin', '140');
 
     await user.dblClick(handle);
     expect(handle).toHaveAttribute('aria-valuenow', '370');

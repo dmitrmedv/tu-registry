@@ -9,6 +9,7 @@ import {
   OBJECT_TYPES,
   RESPONSIBILITY_FIELDS,
   RESPONSIBLE_PARTIES,
+  SUBMISSION_METHODS,
 } from '@tu-registry/shared';
 import { type ReactNode, useId } from 'react';
 import { useFormContext } from 'react-hook-form';
@@ -20,6 +21,7 @@ import {
   OBJECT_TYPE_LABELS,
   RESPONSIBILITY_FIELD_LABELS,
   RESPONSIBLE_PARTY_LABELS,
+  SUBMISSION_METHOD_LABELS,
 } from '@/shared/lib/labels';
 import { ChoiceField, TextAreaField, TextField } from '@/shared/ui';
 import styles from './ApplicationForm.module.scss';
@@ -33,6 +35,7 @@ const OBJECT_TYPE_OPTIONS = options(OBJECT_TYPES, OBJECT_TYPE_LABELS);
 const AREA_TYPE_OPTIONS = options(AREA_TYPES, AREA_TYPE_LABELS);
 const GASIFICATION_TYPE_OPTIONS = options(GASIFICATION_TYPES, GASIFICATION_TYPE_LABELS);
 const PARTY_OPTIONS = options(RESPONSIBLE_PARTIES, RESPONSIBLE_PARTY_LABELS);
+const SUBMISSION_METHOD_OPTIONS = options(SUBMISSION_METHODS, SUBMISSION_METHOD_LABELS);
 
 /**
  * The application's own data, shared by the new and the edit form, as two cards (mock-up of
@@ -101,10 +104,21 @@ export function ApplicationContentFields({ department }: Props) {
           className={styles.address}
           label="Адреса"
           rows={3}
+          autoGrow
           aria-required
           error={errors.objectAddress?.message}
           {...register('objectAddress')}
         />
+        {/* Under the address, as on the mock-up, styled as the other choices (2026-12-17). */}
+        <div className={styles.choices}>
+          <ChoiceField
+            legend="Спосіб надання заяви"
+            aria-required
+            options={SUBMISSION_METHOD_OPTIONS}
+            error={errors.submissionMethod?.message}
+            {...register('submissionMethod')}
+          />
+        </div>
       </fieldset>
 
       <fieldset className={`${styles.section} ${styles.objectCard}`}>

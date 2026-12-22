@@ -229,6 +229,37 @@ describe('applications registry list', () => {
       expect((await list({ dateFrom: '2026-04-01' })).body.meta.total).toBe(1);
       expect((await list({ dateTo: '2026-02-28' })).body.meta.total).toBe(1);
     });
+
+    it('by the header filters: connection type, gas flow, TU and response dates', async () => {
+      await seed([{}, {}, {}, {}]);
+      const summary = (regSeq: number, processing: Record<string, unknown>) =>
+        Application.updateOne({ regSeq }, { $set: { processing } });
+      await summary(1, {
+        stage: 'TU_PREPARED',
+        connectionType: 'STANDARD',
+        gasFlow: 2.5,
+        tuDate: new Date('2026-03-10T00:00:00Z'),
+        lastResponseDate: new Date('2026-03-02T00:00:00Z'),
+      });
+      await summary(2, {
+        stage: 'TU_PREPARED',
+        connectionType: 'NON_STANDARD',
+        gasFlow: 16,
+        tuDate: new Date('2026-04-01T00:00:00Z'),
+      });
+      await summary(3, { stage: 'RESPONDED', lastResponseDate: new Date('2026-04-05T00:00:00Z') });
+      // №4: nothing yet — every range leaves it out.
+      const seqs = async (query: Record<string, string>) =>
+        numbers(await list({ ...query, sort: 'regNumber' })).map((n) => Number.parseInt(n));
+
+      expect(await seqs({ connectionType: 'NON_STANDARD' })).toEqual([2]);
+      expect(await seqs({ gasFlowFrom: '2,5', gasFlowTo: '10' })).toEqual([1]);
+      expect(await seqs({ gasFlowFrom: '0' })).toEqual([1, 2]);
+      expect(await seqs({ tuDateFrom: '2026-03-10', tuDateTo: '2026-03-31' })).toEqual([1]);
+      expect(await seqs({ tuDateTo: '2026-04-01' })).toEqual([1, 2]);
+      expect(await seqs({ responseDateFrom: '2026-04-01' })).toEqual([3]);
+      expect(await seqs({ connectionType: 'STANDARD', responseDateTo: '2026-03-02' })).toEqual([1]);
+    });
   });
 
   it('pages through results', async () => {
@@ -249,6 +280,9 @@ describe('applications registry list', () => {
     { q: 'я'.repeat(201) },
     { createdBy: 'x' },
     { dateFrom: '2026-03-10', dateTo: '2026-03-01' },
+    { connectionType: 'SIMPLE' },
+    { gasFlowFrom: '10', gasFlowTo: '2' },
+    { tuDateFrom: '2026-03-10', tuDateTo: '2026-03-01' },
   ])('rejects invalid query %j', async (query) => {
     const res = await list(query as unknown as Record<string, string | number>);
     expect(res.status).toBe(400);

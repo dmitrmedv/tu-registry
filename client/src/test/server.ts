@@ -5,11 +5,26 @@ import { setupServer } from 'msw/node';
 /**
  * Network-level mock: tests talk to the real axios client and interceptors.
  * Defaults (restored after each test): an empty registry, no users or engineers, the 14 initial
- * departments, a calendar without exceptions, no signers, installations, installation organizations, supervisors or tie-ins.
+ * departments, a calendar without exceptions, no signers, installations, installation organizations, supervisors or tie-ins, no price protocol.
  */
 export const server = setupServer(
   http.get('*/api/v1/applications', () =>
     HttpResponse.json({ data: [], meta: { page: 1, limit: 20, total: 0, totalPages: 1 } }),
+  ),
+  // The ВТВ's trackers (2026-12-19): nothing in work.
+  http.get('*/api/v1/applications/workload', () =>
+    HttpResponse.json({
+      counts: {
+        inWork: 0,
+        unassigned: 0,
+        paused: 0,
+        overdue: 0,
+        dueSoon: 0,
+        preparedThisMonth: 0,
+      },
+      byEngineer: [],
+      items: [],
+    }),
   ),
   http.get('*/api/v1/users/options', () => HttpResponse.json([])),
   http.get('*/api/v1/engineers', () => HttpResponse.json([])),
@@ -23,6 +38,8 @@ export const server = setupServer(
   http.get('*/api/v1/applications/:id/tie-ins', () => HttpResponse.json([])),
   // No exceptions: Saturday and Sunday are the days off.
   http.get('*/api/v1/calendar/exceptions', () => HttpResponse.json([])),
+  // No price protocol in force (2026-12-21): the conditions need no service.
+  http.get('*/api/v1/price-protocols/in-force', () => HttpResponse.json(null)),
 );
 
 /** The departments as the API returns them; `usersCount`/`applicationsCount` for admins. */

@@ -1,10 +1,11 @@
-import { fullAddress, type TimelineEventDto } from '@tu-registry/shared';
+import { canRegisterApplications, fullAddress, type TimelineEventDto } from '@tu-registry/shared';
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   AnnulDialog,
   ApplicationDetails,
   canAnnul,
+  canAssign,
   canDelete,
   canEdit,
   canManageDocuments,
@@ -27,10 +28,9 @@ import {
 } from '@/features/cardModules';
 import { useContracts } from '@/features/contracts';
 import { ScanButton, TabToolsContext } from '@/features/documents';
-import { ProcessingSection } from '@/features/processing';
-import { useTechnicalConditions } from '@/features/technicalConditions';
+import { ProcessingSection, TuDeadlineNotice } from '@/features/processing';
+import { tuTitle, useTechnicalConditions } from '@/features/technicalConditions';
 import { toApiError } from '@/shared/api/apiError';
-import { formatCalendarDate } from '@/shared/lib/format';
 import { useHeightVariable } from '@/shared/hooks/useHeightVariable';
 import { CONNECTION_TYPE_TITLES } from '@/shared/lib/labels';
 import {
@@ -51,7 +51,7 @@ import { notifyError, notifySuccess } from '@/shared/lib/notify';
 import styles from './ApplicationPage.module.scss';
 
 /** Navigation state: where "back to registry" returns, and a one-off message. */
-export type ApplicationPageState = { registrySearch?: string } | null;
+export type ApplicationPageState = { registrySearch?: string; registryPath?: string } | null;
 
 type TabId = 'application' | CardModuleId;
 
@@ -87,7 +87,8 @@ export function ApplicationPage() {
   // The strip under the tabs, where a tab puts its paging and ＋ (2026-12-11).
   const [tabTools, setTabTools] = useState<HTMLDivElement | null>(null);
 
-  const registry = { pathname: '/', search: state?.registrySearch ?? '' };
+  // «/registry» for the head of the ВТВ, whose «/» is the dashboard (2026-12-19).
+  const registry = { pathname: state?.registryPath ?? '/', search: state?.registrySearch ?? '' };
 
   if (application.isPending) return <Spinner label="Завантаження заяви…" />;
   if (application.isError) {
@@ -161,11 +162,7 @@ export function ApplicationPage() {
           <div className={styles.column}>
             {/* The valid TU as the title, its connection and the latest contract in force
                 under it (2026-12-10). */}
-            {validTu && (
-              <p className={styles.columnTitle}>
-                ТУ № {validTu.tuNumber} від {formatCalendarDate(validTu.preparedDate)}
-              </p>
-            )}
+            {validTu && <p className={styles.columnTitle}>ТУ {tuTitle(validTu)}</p>}
             {connection && <p>{CONNECTION_TYPE_TITLES[connection]}</p>}
             {contract && (
               <p className={validTu ? undefined : styles.columnTitle}>
@@ -180,6 +177,10 @@ export function ApplicationPage() {
             <p className={styles.columnTitle}>інв. №{app.inventoryNumber}</p>
           </div>
         )}
+        {/* The TU's term, on the right of the title (mock-up of 2026-12-19). */}
+        <div className={styles.notice}>
+          <TuDeadlineNotice app={app} />
+        </div>
       </header>
 
       <div className={styles.layout}>
@@ -223,7 +224,11 @@ export function ApplicationPage() {
               <SelectedTab key={selected} app={app} />
             ) : (
               <>
-                <ApplicationDetails app={app} />
+                <ApplicationDetails
+                  app={app}
+                  assignable={canAssign(app, user)}
+                  showEnteredAt={canRegisterApplications(user.role)}
+                />
                 <CardFooter
                   start={app.scan && <ScanButton title={app.scan.name} onClick={viewScan} />}
                   actions={

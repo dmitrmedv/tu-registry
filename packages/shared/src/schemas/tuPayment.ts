@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MONTH_PATTERN } from '../dates';
 import { AMOUNT_MAX, amountField } from '../money';
 import type { ScanDto } from '../scan';
+import type { BillIssueDto } from './bill';
 
 /**
  * Payment for technical conditions (agreed 2026-11-19): one per set of TU. Accounting issues
@@ -44,11 +45,20 @@ const optionalMonth = z.preprocess(
 export const saveTuPaymentSchema = z
   .object({
     version: versionField.optional(),
-    invoiceNumber: z
-      .string('Вкажіть номер рахунку')
-      .trim()
-      .min(1, 'Вкажіть номер рахунку')
-      .max(TU_INVOICE_NUMBER_MAX, `Номер: не більше ${TU_INVOICE_NUMBER_MAX} символів`),
+    /**
+     * Left empty in a new payment, the registry gives the next number of its own numbering —
+     * one for the whole company, from 1 each year (2026-12-20); a number from the accounts
+     * department is typed in as before. A saved payment always has one.
+     */
+    invoiceNumber: z.preprocess(
+      emptyToNull,
+      z
+        .string('Вкажіть номер рахунку')
+        .trim()
+        .min(1, 'Вкажіть номер рахунку')
+        .max(TU_INVOICE_NUMBER_MAX, `Номер: не більше ${TU_INVOICE_NUMBER_MAX} символів`)
+        .nullable(),
+    ),
     invoiceDate: z.iso.date('Вкажіть дату рахунку'),
     amount: amountField,
     paidDate: optionalDate.default(null),
@@ -72,6 +82,9 @@ export const saveTuPaymentSchema = z
   })
   .strict()
   .superRefine((data, ctx) => {
+    if (data.invoiceNumber === null && data.version !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['invoiceNumber'], message: 'Вкажіть номер рахунку' });
+    }
     if (data.paidDate && data.paidDate < data.invoiceDate) {
       ctx.addIssue({
         code: 'custom',
@@ -138,6 +151,13 @@ export type TuPaymentDto = {
   contractScan: ScanDto | null;
   /** The contract as a Word document. */
   contractDocument: ScanDto | null;
+  /** The bill on payment with the QR code the registry made (2026-12-20); null until then. */
+  issue: BillIssueDto | null;
+  /**
+   * The bill made says other than the payment and the conditions now (2026-12-20): «Сформувати
+   * рахунок» makes it again with the changes, the same number and date.
+   */
+  issueOutdated: boolean;
   createdBy: Person;
   createdAt: string;
   version: number;

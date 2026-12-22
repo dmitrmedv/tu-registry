@@ -18,7 +18,7 @@ import {
 } from '@/features/documents';
 import { TuPaymentFrame } from '@/features/tuPayments';
 import { toApiError } from '@/shared/api/apiError';
-import { formatCalendarDate, formatDateTime, formatGasFlow, shortName } from '@/shared/lib/format';
+import { formatGasFlow, shortName } from '@/shared/lib/format';
 import {
   CONNECTION_POINT_LABELS,
   CONNECTION_TYPE_LABELS,
@@ -39,6 +39,7 @@ import {
   ShortText,
 } from '@/shared/ui';
 import { technicalConditionsApi } from './api';
+import { tuTitle } from './tuTitle';
 import viewStyles from './TechnicalConditionsView.module.scss';
 import {
   useCancelTechnicalConditions,
@@ -52,8 +53,9 @@ type DialogState =
   | { kind: 'cancel'; tu: TechnicalConditionsDto }
   | { kind: 'delete'; tu: TechnicalConditionsDto };
 
-const titleOf = (tu: TechnicalConditionsDto) =>
-  `№ ${tu.tuNumber} від ${formatCalendarDate(tu.preparedDate)}`;
+const titleOf = tuTitle;
+/** «№ 32»; «без номера» until numbered (2026-12-19). */
+const numberOf = (tu: TechnicalConditionsDto) => (tu.tuNumber ? `№ ${tu.tuNumber}` : 'без номера');
 
 /** One set of technical conditions: its rows, as on the «ТУ» tab; the comment under them. */
 function TechnicalConditionsView({ tu }: { tu: TechnicalConditionsDto }) {
@@ -72,7 +74,9 @@ function TechnicalConditionsRows({ tu }: { tu: TechnicalConditionsDto }) {
       <DataRow label="Тип приєднання">{CONNECTION_TYPE_LABELS[tu.connectionType]}</DataRow>
       <DataRow label="Технічні умови">{titleOf(tu)}</DataRow>
       <DataRow label="Замовник за ТУ">{tu.customer}</DataRow>
-      <DataRow label="Адреса за ТУ">
+      {/* The card shows the functional purpose as «Обʼєкт»; the name only in the form (2026-12-16). */}
+      <DataRow label="Обʼєкт">{tu.functionalPurpose}</DataRow>
+      <DataRow label="Адреса">
         <ShortText text={tu.address} />
       </DataRow>
       <DataRow label="Тиск">{tu.gasPressure && GAS_PRESSURE_LABELS[tu.gasPressure]}</DataRow>
@@ -89,7 +93,8 @@ function TechnicalConditionsRows({ tu }: { tu: TechnicalConditionsDto }) {
       <DataRow label="Виконавець">
         <span title={tu.engineer.fullName}>{shortName(tu.engineer.fullName)}</span>
       </DataRow>
-      <DataRow label="Фактична дата отримання ТУ">{formatDateTime(tu.createdAt)}</DataRow>
+      {/* Prepared after its term (2026-12-19). */}
+      {tu.overdueReason && <DataRow label="Причина прострочення">{tu.overdueReason}</DataRow>}
     </DataList>
   );
 }
@@ -178,6 +183,17 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
                 {shown.scan && (
                   <ScanButton title={shown.scan.name} onClick={() => openScanOf(shown)} />
                 )}
+                {/* The conditions' Word document (2026-12-19) for a quick look, in a tab of its
+                    own (2026-12-21); it is downloaded from the edit page. */}
+                {shown.document && (
+                  <IconLink
+                    icon="eye"
+                    label={`Перегляд ТУ: ${shown.document.name}`}
+                    to={`/applications/${app.id}/technical-conditions/${shown.id}/document`}
+                    target="_blank"
+                    rel="noopener"
+                  />
+                )}
                 <div className={styles.frameFooterEnd}>
                   <div className={styles.frameActions}>
                     {manage && !shown.cancellation && (
@@ -203,7 +219,7 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
                         onClick={() =>
                           run(
                             () => restore.mutateAsync({ id: shown.id, version: shown.version }),
-                            `Технічні умови № ${shown.tuNumber} відновлено`,
+                            `Технічні умови ${numberOf(shown)} відновлено`,
                           )
                         }
                       />
@@ -240,7 +256,7 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
         <ConfirmDialog
           open
           danger
-          title={`Видалити технічні умови № ${dialog.tu.tuNumber}?`}
+          title={`Видалити технічні умови ${numberOf(dialog.tu)}?`}
           confirmLabel="Видалити"
           loading={remove.isPending}
           onCancel={close}
@@ -249,7 +265,7 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
             try {
               await remove.mutateAsync({ id: tu.id, version: tu.version });
               close();
-              notifySuccess(`Технічні умови № ${tu.tuNumber} видалено`);
+              notifySuccess(`Технічні умови ${numberOf(tu)} видалено`);
             } catch (e) {
               notifyError(toApiError(e).message);
             }
@@ -264,7 +280,7 @@ export function TechnicalConditionsTab({ app }: { app: ApplicationDto }) {
       )}
       {dialog.kind === 'cancel' && (
         <CancelDocumentDialog
-          title={`Скасувати технічні умови № ${dialog.tu.tuNumber}?`}
+          title={`Скасувати технічні умови ${numberOf(dialog.tu)}?`}
           onClose={close}
           onConfirm={(reason) =>
             cancel.mutateAsync({

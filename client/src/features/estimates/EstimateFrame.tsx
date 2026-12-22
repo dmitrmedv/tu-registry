@@ -28,15 +28,16 @@ import { useDeleteEstimate, useEstimates } from './queries';
 
 type DialogState =
   | { kind: 'none' }
-  | { kind: 'create'; recalculation: boolean }
+  | { kind: 'create'; queue: number; recalculation: boolean }
   | { kind: 'edit'; estimate: EstimateDto }
   | { kind: 'delete'; estimate: EstimateDto };
 
 /**
  * «Кошторис» beside its project (split on 2026-11-21, like the payment beside its TU): the
  * customer may pay long after, so the estimate is recalculated without the project being approved
- * again. ＋ adds the recalculated one; the replaced ones stay «Перераховано» with their files and
- * are paged with ‹ ›. Only the current estimate of the valid project changes.
+ * again. Queues of construction (2026-12-13): each queue has its own current estimate; ＋ adds the
+ * next queue's, ⟳ recalculates the shown one's queue. The replaced ones stay «Перераховано» with
+ * their files; all are paged with ‹ › by queue. Only current estimates of the valid project change.
  */
 export function EstimateFrame({ app, project }: { app: ApplicationDto; project: ProjectDto }) {
   const user = useCurrentUser();
@@ -66,10 +67,14 @@ export function EstimateFrame({ app, project }: { app: ApplicationDto; project: 
     if (list.isError) return <LoadFailed error={list.error} onRetry={() => list.refetch()} />;
     return null;
   };
-  const estimates = (list.data ?? []).filter((estimate) => estimate.projectId === project.id);
-  const current = estimates.find((estimate) => !estimate.superseded);
+  // By queue, each in the order made (the list comes in that order; the sort is stable).
+  const estimates = (list.data ?? [])
+    .filter((estimate) => estimate.projectId === project.id)
+    .sort((a, b) => a.queue - b.queue);
+  const current = estimates.filter((estimate) => !estimate.superseded);
+  const nextQueue = Math.max(0, ...current.map((estimate) => estimate.queue)) + 1;
   const shown =
-    estimates.find((estimate) => estimate.id === shownId) ?? current ?? estimates.at(-1);
+    estimates.find((estimate) => estimate.id === shownId) ?? current.at(-1) ?? estimates.at(-1);
   const position = shown ? estimates.indexOf(shown) : -1;
 
   return (
@@ -79,7 +84,9 @@ export function EstimateFrame({ app, project }: { app: ApplicationDto; project: 
           {body() ?? (
             <div className={styles.frameEmpty}>
               {manage ? (
-                <Button onClick={() => setDialog({ kind: 'create', recalculation: false })}>
+                <Button
+                  onClick={() => setDialog({ kind: 'create', queue: 1, recalculation: false })}
+                >
                   Додати кошторис
                 </Button>
               ) : (
@@ -134,8 +141,20 @@ export function EstimateFrame({ app, project }: { app: ApplicationDto; project: 
                   {manage && (
                     <IconButton
                       icon="plus"
+                      label="Додати кошторис наступної черги"
+                      title={`Кошторис черги № ${nextQueue}`}
+                      onClick={() =>
+                        setDialog({ kind: 'create', queue: nextQueue, recalculation: false })
+                      }
+                    />
+                  )}
+                  {manage && !shown.superseded && (
+                    <IconButton
+                      icon="refresh"
                       label="Перерахувати кошторис"
-                      onClick={() => setDialog({ kind: 'create', recalculation: Boolean(current) })}
+                      onClick={() =>
+                        setDialog({ kind: 'create', queue: shown.queue, recalculation: true })
+                      }
                     />
                   )}
                   {manage && !shown.superseded && (
@@ -164,6 +183,7 @@ export function EstimateFrame({ app, project }: { app: ApplicationDto; project: 
             </span>
           )}
           <DataList labels="fixed">
+            <DataRow label="Черга">№ {shown.queue}</DataRow>
             <DataRow label="Дата перевірки">
               {shown.checkDate && formatCalendarDate(shown.checkDate)}
             </DataRow>
@@ -191,6 +211,7 @@ export function EstimateFrame({ app, project }: { app: ApplicationDto; project: 
           applicationId={app.id}
           estimate={dialog.kind === 'edit' ? dialog.estimate : undefined}
           recalculation={dialog.kind === 'create' && dialog.recalculation}
+          queue={dialog.kind === 'create' ? dialog.queue : dialog.estimate.queue}
           onClose={close}
           onSaved={(saved) => {
             notifySuccess(dialog.kind === 'edit' ? 'Кошторис збережено' : 'Кошторис додано');

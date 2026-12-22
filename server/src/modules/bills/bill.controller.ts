@@ -51,6 +51,14 @@ export const update: RequestHandler = async (req, res) => {
   res.json(await service.updateBill(params.id, params.bid, body, req.user!, requestContext(req)));
 };
 
+/** «Сформувати рахунок» for a line (2026-12-20): its number, date and text, kept as made. */
+export const issueLine: RequestHandler = async (req, res) => {
+  const { params } = parseRequest(req, { params: lineParamsSchema });
+  res.json(
+    await service.issueBillLine(params.id, params.bid, params.key, req.user!, requestContext(req)),
+  );
+};
+
 export const cancel: RequestHandler = async (req, res) => {
   const { params, body } = parseRequest(req, { params: paramsSchema, body: cancelDocumentSchema });
   res.json(await service.cancelBill(params.id, params.bid, body, req.user!, requestContext(req)));

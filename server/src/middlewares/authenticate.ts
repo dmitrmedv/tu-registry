@@ -4,6 +4,7 @@ import { recordAccessDenied, requestContext } from '../modules/audit/audit.servi
 import { RefreshSession } from '../modules/auth/refreshSession.model';
 import { verifyAccessToken } from '../modules/auth/tokens';
 import { toUserDto } from '../modules/users/user.dto';
+import { Engineer } from '../modules/engineers/engineer.model';
 import { User } from '../modules/users/user.model';
 import { ApiError } from '../utils/ApiError';
 
@@ -35,7 +36,12 @@ export const authenticate: RequestHandler = async (req, _res, next) => {
     throw new ApiError(401, 'SESSION_ENDED', 'Сесія завершилась. Увійдіть знову');
   }
 
-  req.user = { ...toUserDto(user), sessionId: claims.sessionId };
+  // A ВТВ engineer works with the applications assigned to their engineers (2026-12-19).
+  const engineerIds =
+    user.role === 'ENGINEER'
+      ? (await Engineer.find({ userId: user._id }, { _id: 1 }).lean()).map((e) => String(e._id))
+      : undefined;
+  req.user = { ...toUserDto(user), sessionId: claims.sessionId, engineerIds };
   next();
 };
 

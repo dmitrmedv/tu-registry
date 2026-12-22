@@ -11,7 +11,13 @@ import { fromIsoDate, kyivToday, toIsoDate } from '../../utils/kyivDate';
 import type { Actor } from '../applications/application.access';
 import { loadApplication } from '../applications/application.edit.service';
 import { loadExceptions } from '../calendar/calendar.service';
-import { countWorkingDays, countWorkingDaysInclusive, deadline } from '../calendar/workingDays';
+import {
+  countWorkingDays,
+  countWorkingDaysInclusive,
+  deadline,
+  clockPauses,
+  tuClock,
+} from '../calendar/workingDays';
 import { regNumberOf } from '../documents/document.rules';
 import { ApplicationResponse } from '../responses/response.model';
 import type { ResponseRecord } from '../responses/response.service';
@@ -94,7 +100,8 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
   ]);
   const days = (date: Date) => countWorkingDays(regDate, toIsoDate(date), exceptions);
   const inForce = responses.filter((r) => !r.cancellation).sort(byResponseOrder);
-  const validTu = tus.find((tu) => !tu.cancellation) ?? null;
+  // Prepared once dated (2026-12-19): an undated set neither stops the term nor shows a date.
+  const validTu = tus.find((tu) => !tu.cancellation && tu.preparedDate) ?? null;
   const today = kyivToday().iso;
 
   const event = (
@@ -118,6 +125,7 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
         sinceDocumentsReceived: null,
         cancelled: false,
         month: null,
+        overdueReason: null,
         ...rest,
       } satisfies TimelineEventDto,
     };
@@ -134,6 +142,13 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
       .sort((a, b) => a.getTime() - b.getTime())
       .at(-1);
 
+  // The TU clock by the responses in force (2026-12-19), to a date or to today.
+  const clockAt = (doneOn: string | null) =>
+    tuClock(
+      { regDate, responses: clockPauses(inForce), doneOn, norm: TU_DEADLINE_DAYS, today },
+      exceptions,
+    );
+
   const events = [
     event('REGISTERED', app.regDate, {
       number: regNumber,
@@ -149,6 +164,7 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
         cancelled: !!r.cancellation,
         createdAt: r.createdAt,
         ...withNorm(r.responseDate, RESPONSE_DEADLINE_DAYS),
+        overdueReason: r.overdueReason ?? null,
       }),
       ...(r.documentsReceivedAt
         ? [
@@ -160,9 +176,11 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
           ]
         : []),
     ]),
-    ...tus.map((tu) => {
-      const received = documentsCameBefore(tu.preparedDate);
-      return event('TECHNICAL_CONDITIONS', tu.preparedDate, {
+    ...tus.flatMap((tu) => {
+      if (!tu.preparedDate) return [];
+      const preparedDate = tu.preparedDate;
+      const received = documentsCameBefore(preparedDate);
+      return event('TECHNICAL_CONDITIONS', preparedDate, {
         number: tu.tuNumber,
         person: tu.engineerName,
         documentId: String(tu._id),
@@ -170,9 +188,12 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
         cancelled: !!tu.cancellation,
         createdAt: tu.createdAt,
         sinceDocumentsReceived: received
-          ? countWorkingDays(toIsoDate(received), toIsoDate(tu.preparedDate), exceptions)
+          ? countWorkingDays(toIsoDate(received), toIsoDate(preparedDate), exceptions)
           : null,
-        ...withNorm(tu.preparedDate, TU_DEADLINE_DAYS),
+        // The TU's term stops while a response waits for documents (2026-12-19).
+        norm: TU_DEADLINE_DAYS,
+        overdueBy: clockAt(toIsoDate(preparedDate)).overdueBy,
+        overdueReason: tu.overdueReason ?? null,
       });
     }),
     // The payment's steps follow its technical conditions, struck through with them.
@@ -325,15 +346,7 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
               },
               exceptions,
             ),
-      tu: deadline(
-        {
-          regDate,
-          doneOn: validTu ? toIsoDate(validTu.preparedDate) : null,
-          norm: TU_DEADLINE_DAYS,
-          today,
-        },
-        exceptions,
-      ),
+      tu: clockAt(validTu?.preparedDate ? toIsoDate(validTu.preparedDate) : null),
     },
     events,
   };

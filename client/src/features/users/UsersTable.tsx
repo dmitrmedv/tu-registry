@@ -4,6 +4,7 @@ import { formatDateTime } from '@/shared/lib/format';
 import { ROLE_LABELS } from '@/shared/lib/labels';
 import { Badge, IconButton, Table } from '@/shared/ui';
 import styles from './users.module.scss';
+import { shortName } from '@/shared/lib/format';
 
 type Props = {
   users: UserDto[];
@@ -34,7 +35,8 @@ export function UsersTable({ users, currentUserId, onEdit, onResetPassword }: Pr
         {users.map((user) => (
           <tr key={user.id} className={user.isActive ? undefined : styles.inactiveRow}>
             <td>
-              {user.fullName}
+              {/* «Орлова Н.Г.» (2026-12-19); the full name on hover and in the edit form. */}
+              <span title={user.fullName}>{shortName(user.fullName)}</span>
               {user.id === currentUserId && <span className={styles.you}> (ви)</span>}
             </td>
             <td>
@@ -59,12 +61,12 @@ export function UsersTable({ users, currentUserId, onEdit, onResetPassword }: Pr
               <div className={styles.actions}>
                 <IconButton
                   icon="pencil"
-                  label={`Редагувати: ${user.fullName}`}
+                  label={`Редагувати: ${shortName(user.fullName)}`}
                   onClick={() => onEdit(user)}
                 />
                 <IconButton
                   icon="key"
-                  label={`Скинути пароль: ${user.fullName}`}
+                  label={`Скинути пароль: ${shortName(user.fullName)}`}
                   onClick={() => onResetPassword(user)}
                 />
               </div>

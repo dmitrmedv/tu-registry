@@ -101,7 +101,8 @@ describe('responses to an application', () => {
   });
 
   it('keeps several responses in date order; a colleague of the department may add one', async () => {
-    await add({ outgoingNumber: 'друга', responseDate: '2026-11-12' });
+    // The first one is past its term until the other comes: given with the reason (2026-12-19).
+    await add({ outgoingNumber: 'друга', responseDate: '2026-11-12', overdueReason: 'Пізно' });
     await add({ outgoingNumber: 'перша', responseDate: '2026-11-04' }, colleague);
 
     const rows = (await list()).body as { outgoingNumber: string; workingDays: number }[];

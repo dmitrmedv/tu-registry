@@ -44,4 +44,9 @@ export const billsApi = {
     http.delete<BillDto>(scanUrl(applicationId, id, target)).then((r) => r.data),
   scan: (applicationId: string, id: string, target: BillScanTarget) =>
     fetchPdf(scanUrl(applicationId, id, target)),
+  /** «Сформувати рахунок» (2026-12-20): the line's number, date and text, kept as made. */
+  issue: (applicationId: string, id: string, key: string) =>
+    http
+      .post<BillDto>(`${base(applicationId)}/${id}/lines/${encodeURIComponent(key)}/issue`)
+      .then((r) => r.data),
 };

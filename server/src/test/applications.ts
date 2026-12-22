@@ -14,6 +14,7 @@ export const applicationFields = {
   email: 'office@example.ua',
   settlement: 'м. Київ',
   areaType: 'URBAN',
+  submissionMethod: 'IN_PERSON',
   gasificationType: 'NEW',
   objectAddress: 'вул. Прикладна, 1',
   objectType: 'DOMESTIC',
@@ -60,3 +61,17 @@ export async function designOrganizationId(
   ).lean();
   return String(row._id);
 }
+
+/**
+ * What a non-standard connection's contract asks for besides (2026-12-16): for the tests that
+ * make one on their way to something else.
+ */
+export const NON_STANDARD_CONTRACT_TERMS = {
+  customerPerson: 'Франка Івана Яковича',
+  customerBasis: 'права власності',
+  capacityLocation: 'діючому сталевому розподільчому газопроводі низького тиску',
+  connectionLocation: 'діючому газопроводі-вводі низького тиску (підйом із землі)',
+  meteringLocation: 'встановити на межі балансової належності',
+  projectDeveloper: 'CUSTOMER',
+  meterInstaller: 'GRM_OPERATOR',
+};

@@ -85,8 +85,12 @@ describe('saveTuPaymentSchema', () => {
     expect(withPaid('2026-11')).toEqual({});
   });
 
-  it('requires the number, date and sum, and nothing else', () => {
-    expect(Object.keys(errorsOf({}))).toEqual(['invoiceNumber', 'invoiceDate', 'amount']);
+  it('requires the date and sum, and nothing else; the number only on a change', () => {
+    // A new invoice without a number is numbered by the registry (2026-12-20).
+    expect(Object.keys(errorsOf({}))).toEqual(['invoiceDate', 'amount']);
+    expect(Object.keys(errorsOf({ ...invoice, invoiceNumber: '', version: 1 }))).toEqual([
+      'invoiceNumber',
+    ]);
     expect(saveTuPaymentSchema.safeParse({ ...invoice, department: 'ODESA' }).success).toBe(false);
   });
 });

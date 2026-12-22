@@ -19,6 +19,7 @@ const fields = {
   phone: '0441234567',
   settlement: 'м. Київ',
   areaType: 'URBAN',
+  submissionMethod: 'IN_PERSON',
   gasificationType: 'NEW',
   objectAddress: 'вул. Архівна, 5',
   objectType: 'DOMESTIC',
@@ -189,9 +190,7 @@ describe('manual (back-dated) registration', () => {
       .set(auth)
       .send({ ...fields, regDate: '2026-03-01', regSeq: '1' });
     expect(res.status).toBe(400);
-    expect(res.body.error.details.fieldErrors.regDate).toEqual([
-      'Неробочий день за календарем (01.03.2026) — оберіть робочий',
-    ]);
+    expect(res.body.error.details.fieldErrors.regDate).toEqual(['Неробочий день!']);
   });
 
   it.each([

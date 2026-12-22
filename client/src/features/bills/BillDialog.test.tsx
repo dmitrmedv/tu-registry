@@ -1,10 +1,19 @@
 import type { BillDto, InvoiceDto } from '@tu-registry/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import { http as mock, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { makeApplication, makeContract, makePdf, makeProcessing } from '@/test/fixtures';
 import { addModule, renderApp } from '@/test/renderApp';
 import { makeUser, server, signedInAs } from '@/test/server';
+
+// The PDF itself is checked in billPdf.test.ts; here only what it is made from.
+const madePdfs = vi.hoisted(() => [] as unknown[]);
+vi.mock('./billPdf', () => ({
+  billPdf: async (issue: unknown) => {
+    madePdfs.push(issue);
+    return new Blob(['%PDF-1.4']);
+  },
+}));
 
 const owner = makeUser({ id: 'owner000000000000000001', role: 'USER' });
 const APP = makeApplication();
@@ -18,6 +27,7 @@ const invoice = (id: string, agreementNumber: number, works: InvoiceDto['works']
   standard: false,
   invoiceNumber: null,
   agreementNumber,
+  estimateQueue: null,
   invoiceDate: '2026-03-25',
   comment: null,
   works,
@@ -73,6 +83,8 @@ const saved: BillDto = {
         { id: PAYMENT_2, amount: 200, date: '2026-03-26', receipt: null },
       ],
       paid: 1200.12,
+      issue: null,
+      issueOutdated: false,
     },
     {
       key: 'EARTHWORKS:Стара робота',
@@ -83,6 +95,8 @@ const saved: BillDto = {
       scan: null,
       payments: [],
       paid: 0,
+      issue: null,
+      issueOutdated: false,
     },
   ],
   totals: { net: 833.33, vat: 166.67, total: 1000 },
@@ -406,9 +420,10 @@ describe('bill in the application card', () => {
     const bill = await screen.findByRole('region', { name: 'Рахунок до дод. угоди № 2' });
     expect(bill).toHaveTextContent('Додаткова угода № 2');
     const construction = within(bill).getByRole('row', { name: 'Будівельно-монтажні роботи' });
-    // The bill, the sum with VAT, then each payment and its date: all of it paid.
+    // The bill (with «Сформувати рахунок», 2026-12-20), the sum with VAT, then each payment
+    // and its date: all of it paid.
     expect(construction).toHaveTextContent(
-      /№ 12 від 25\.03\.261\s000,00\sгрн1\s000,12\sгрн200,00\sгрнразом 1\s200,12\sгрн25\.03\.202626\.03\.2026Сплачено/,
+      /№ 12 від 25\.03\.26Сформувати рахунок1\s000,00\sгрн1\s000,12\sгрн200,00\sгрнразом 1\s200,12\sгрн25\.03\.202626\.03\.2026Сплачено/,
     );
     const old = within(bill).getByRole('row', { name: 'Стара робота' });
     expect(old).toHaveTextContent('немає в розрахунку');
@@ -418,6 +433,50 @@ describe('bill in the application card', () => {
     );
     expect(within(bill).getByText('Сплачено:').parentElement).toHaveTextContent(/1\s200,12\sгрн/);
     expect(within(bill).getByText('Переплата:').parentElement).toHaveTextContent(/200,12\sгрн/);
+  });
+
+  it('adds a bill while a calculation has none: №2 billed, №1 free', async () => {
+    stubCard([], [saved]);
+    const { user } = renderApp(`/applications/${APP.id}`);
+    (await screen.findByRole('tab', { name: 'Рахунок' })).click();
+
+    const add = await screen.findByRole('button', { name: 'Додати рахунок' });
+    await waitFor(() => expect(add).toBeEnabled());
+    // The billed one is shown, not offered (2026-12-13).
+    await user.click(add);
+    const dialog = await screen.findByRole('dialog', { name: 'Новий рахунок' });
+    const agreement = within(dialog).getByLabelText(
+      'Рахунок до додаткової угоди №',
+    ) as HTMLSelectElement;
+    expect(agreement).toHaveValue(FIRST.id);
+    const billed = Array.from(agreement.options).find((option) => option.value === SECOND.id)!;
+    expect(billed).toBeDisabled();
+    expect(billed.textContent).toMatch(/\(є рахунок\)$/);
+  });
+
+  it('every calculation billed: ＋ is inactive and says why (a cancelled bill does not count)', async () => {
+    const first: BillDto = { ...saved, id: 'cccccccccccccccccccccccc', invoiceId: FIRST.id };
+    const cancelled: BillDto = {
+      ...first,
+      id: 'dddddddddddddddddddddddd',
+      cancellation: {
+        reason: 'Помилка',
+        at: '2026-03-26T10:00:00.000Z',
+        by: { id: owner.id, fullName: owner.fullName },
+      },
+    };
+    stubCard([], [cancelled, saved, first]);
+    renderApp(`/applications/${APP.id}`);
+    (await screen.findByRole('tab', { name: 'Рахунок' })).click();
+
+    const add = await screen.findByRole('button', { name: 'Додати рахунок' });
+    await waitFor(() =>
+      expect(add).toHaveAttribute(
+        'title',
+        'Рахунок уже виставлено за кожним розрахунком: новий рахунок — до нового розрахунку',
+      ),
+    );
+    expect(add).toBeDisabled();
   });
 
   it('paid exactly: no remainder line (2026-11-27)', async () => {
@@ -513,6 +572,8 @@ describe('bill in the application card', () => {
     // Each payment's sum opens its own receipt; the first has none: plain text (2026-11-26).
     expect(row.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
       'Відкрити скан рахунку: Будівельно-монтажні роботи',
+      // The registry's own bill with the QR code (2026-12-20).
+      'Сформувати рахунок: Будівельно-монтажні роботи',
       'Відкрити скан квитанції: Будівельно-монтажні роботи, оплата 2',
       // Another part, or a correction (decision 90).
       'Змінити оплату: Будівельно-монтажні роботи',
@@ -594,5 +655,146 @@ describe('bill in the application card', () => {
     expect(await screen.findByText('Оплату збережено: Будівельно-монтажні роботи')).toBeVisible();
     expect((created[1] as { lines: unknown[] }).lines[0]).toEqual(stored);
     expect(scanCalls).toEqual(['CONSTRUCTION scan removed', `CONSTRUCTION receipt ${PAYMENT_1}`]);
+  });
+
+  it('makes a line’s bill again once its data changed: the same number, the new sum', async () => {
+    const issue = {
+      number: '12',
+      date: '2026-03-25',
+      amount: 900,
+      vat: 150,
+      service: 'Сплата за нестандартне приєднання до газових мереж (будівельно-монтажні роботи)',
+      buyer: 'ТОВ «Приклад»',
+      contractNumber: '126-8',
+      purpose: 'Оплата за рах. № 12 від 25.03.2026',
+      supplier: {
+        name: 'АКЦІОНЕРНЕ ТОВАРИСТВО "ОДЕСАГАЗ"',
+        iban: 'UA943281680000000026008121614',
+        bank: 'ПАТ "МТБ БАНК"',
+        edrpou: '03351208',
+        taxNumber: '033512015015',
+        address: 'м. Одеса, вул. Одарія, 1',
+      },
+      issuedBy: 'Коваль О.',
+      issuedAt: '2026-03-25T10:00:00.000Z',
+    };
+    const remade = { ...issue, amount: 1000, vat: 166.67 };
+    const outdated: BillDto = {
+      ...saved,
+      lines: [{ ...saved.lines[0]!, issue, issueOutdated: true }, saved.lines[1]!],
+    };
+    const made: BillDto = {
+      ...saved,
+      version: saved.version + 1,
+      lines: [{ ...saved.lines[0]!, issue: remade, issueOutdated: false }, saved.lines[1]!],
+    };
+    let issued = 0;
+    stubCard([], [outdated]);
+    server.use(
+      mock.get(`${BASE}/bills`, () => HttpResponse.json([issued ? made : outdated])),
+      mock.post(`${BASE}/bills/:bid/lines/:key/issue`, () => {
+        issued++;
+        return HttpResponse.json(made);
+      }),
+    );
+    const tab = { location: { href: '' }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    URL.createObjectURL = vi.fn(() => 'blob:bill');
+    URL.revokeObjectURL = vi.fn();
+    madePdfs.length = 0;
+
+    const { user } = renderApp(`/applications/${APP.id}`);
+    await user.click(await screen.findByRole('tab', { name: 'Рахунок' }));
+    const row = within(await screen.findByRole('row', { name: 'Будівельно-монтажні роботи' }));
+    expect(
+      row.getByText('Дані змінились після формування рахунку: сформуйте його заново'),
+    ).toBeVisible();
+    expect(row.queryByRole('button', { name: /Відкрити рахунок на оплату/ })).toBeNull();
+    await user.click(
+      row.getByRole('button', { name: 'Сформувати рахунок: Будівельно-монтажні роботи' }),
+    );
+
+    await vi.waitFor(() => expect(madePdfs).toEqual([remade]));
+    expect(issued).toBe(1);
+    const after = within(await screen.findByRole('row', { name: 'Будівельно-монтажні роботи' }));
+    expect(
+      await after.findByRole('button', {
+        name: 'Відкрити рахунок на оплату: Будівельно-монтажні роботи',
+      }),
+    ).toBeVisible();
+    expect(after.queryByText(/Дані змінились/)).toBeNull();
+    open.mockRestore();
+  });
+
+  it('makes the registry’s bill of a line and opens it; then it is printed again as made', async () => {
+    const issue = {
+      number: '7',
+      date: '2026-03-26',
+      amount: 1000,
+      vat: 166.67,
+      service: 'Сплата за нестандартне приєднання до газових мереж (будівельно-монтажні роботи)',
+      buyer: 'ТОВ «Приклад»',
+      contractNumber: '126-8',
+      purpose: 'Оплата за рах. № 7 від 26.03.2026',
+      supplier: {
+        name: 'АКЦІОНЕРНЕ ТОВАРИСТВО "ОДЕСАГАЗ"',
+        iban: 'UA943281680000000026008121614',
+        bank: 'ПАТ "МТБ БАНК"',
+        edrpou: '03351208',
+        taxNumber: '033512015015',
+        address: 'м. Одеса, вул. Одарія, 1',
+      },
+      issuedBy: 'Коваль О.',
+      issuedAt: '2026-03-26T10:00:00.000Z',
+    };
+    const fresh: BillDto = {
+      ...saved,
+      lines: [
+        { ...saved.lines[0]!, billNumber: null, billDate: null, issue: null },
+        saved.lines[1]!,
+      ],
+    };
+    const made: BillDto = {
+      ...fresh,
+      version: fresh.version + 1,
+      lines: [
+        { ...fresh.lines[0]!, billNumber: '7', billDate: '2026-03-26', issue },
+        fresh.lines[1]!,
+      ],
+    };
+    const issued: string[] = [];
+    stubCard([], [fresh]);
+    server.use(
+      mock.get(`${BASE}/bills`, () => HttpResponse.json([issued.length ? made : fresh])),
+      mock.post(`${BASE}/bills/:bid/lines/:key/issue`, ({ params }) => {
+        issued.push(decodeURIComponent(String(params.key)));
+        return HttpResponse.json(made);
+      }),
+    );
+    const tab = { location: { href: '' }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    URL.createObjectURL = vi.fn(() => 'blob:bill');
+    URL.revokeObjectURL = vi.fn();
+    madePdfs.length = 0;
+
+    const { user } = renderApp(`/applications/${APP.id}`);
+    await user.click(await screen.findByRole('tab', { name: 'Рахунок' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Сформувати рахунок: Будівельно-монтажні роботи' }),
+    );
+
+    await vi.waitFor(() => expect(tab.location.href).toBe('blob:bill'));
+    expect(open).toHaveBeenCalledWith('', '_blank');
+    expect(issued).toEqual(['CONSTRUCTION']);
+    expect(madePdfs).toEqual([issue]);
+    // The line now has its number and the bill to print again, without a new number.
+    const row = within(await screen.findByRole('row', { name: 'Будівельно-монтажні роботи' }));
+    expect(row.getByText(/№ 7 від 26\.03\.26/)).toBeVisible();
+    await user.click(
+      row.getByRole('button', { name: 'Відкрити рахунок на оплату: Будівельно-монтажні роботи' }),
+    );
+    await vi.waitFor(() => expect(madePdfs).toHaveLength(2));
+    expect(issued).toHaveLength(1);
+    open.mockRestore();
   });
 });

@@ -39,6 +39,8 @@ function formValues(app: ApplicationDto): ManualApplicationInput {
     objectAddress: fullAddress(app.settlement, app.objectAddress),
     // Older records may have no area type yet: the form then asks for it.
     areaType: app.areaType ?? ('' as ManualApplicationInput['areaType']),
+    // Older records have none (2026-12-17): the form then asks for it.
+    submissionMethod: app.submissionMethod ?? ('' as ManualApplicationInput['submissionMethod']),
     // Records from before the choice: the form asks for it, like for the area type.
     gasificationType: app.gasificationType ?? ('' as ManualApplicationInput['gasificationType']),
     objectType: app.objectType,
@@ -82,6 +84,9 @@ function changedFields(
     if (app.settlement) changes.settlement = '';
   }
   if (values.areaType !== app.areaType) changes.areaType = values.areaType;
+  if (values.submissionMethod !== app.submissionMethod) {
+    changes.submissionMethod = values.submissionMethod;
+  }
   if (values.gasificationType !== app.gasificationType) {
     changes.gasificationType = values.gasificationType;
   }

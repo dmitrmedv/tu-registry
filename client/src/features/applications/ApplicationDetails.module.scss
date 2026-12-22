@@ -130,3 +130,51 @@
   flex-direction: column;
   gap: var(--space-1);
 }
+
+// The head of the ВТВ's choice of the engineer, under the customer's data (2026-12-19).
+.assigneeChoice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.assigneeLabel {
+  color: var(--color-text-muted);
+}
+
+// A button per engineer, wrapping onto new lines (2026-12-19); the chosen one filled.
+.assigneeButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.assigneeButton {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-primary);
+  }
+
+  &[aria-pressed='true'] {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+
+  &:disabled {
+    cursor: progress;
+    opacity: 0.7;
+  }
+}
+
+.noEngineers {
+  margin: 0;
+}

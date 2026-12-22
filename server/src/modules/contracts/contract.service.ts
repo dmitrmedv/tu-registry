@@ -1,8 +1,13 @@
 import {
+  type AgreementSigner,
   type AuditAction,
   type CancelDocumentInput,
+  type ConnectionType,
   type ContractDraftDto,
   formatContractNumber,
+  isNonStandardContract,
+  missingContractTerms,
+  NON_STANDARD_CONTRACT_FIELDS,
   parseContractNumber,
   type SaveContractData,
 } from '@tu-registry/shared';
@@ -21,6 +26,7 @@ import { type RequestContext, recordAudit } from '../audit/audit.service';
 import { assertUsableDepartment } from '../departments/department.service';
 import { assertDocumentDate, regNumberOf } from '../documents/document.rules';
 import { deleteStoredFile } from '../scans/scan.storage';
+import { defaultSigner, signerFields } from '../signers/signer.service';
 import type { TechnicalConditionsRecord } from '../technicalConditions/technicalConditions.service';
 import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
 import { type ContractRecord, contractDtos, contractFiles } from './contract.dto';
@@ -48,7 +54,14 @@ const numberTaken = (contractNumber: string) => {
 };
 
 /** Customer data: its values go to the application's history, never to the audit. */
-const CUSTOMER_FIELDS = new Set(['customer', 'address', 'representative', 'comment']);
+const CUSTOMER_FIELDS = new Set([
+  'customer',
+  'address',
+  'representative',
+  'comment',
+  'customerPerson',
+  'customerBasis',
+]);
 
 /**
  * Journals a change of a contract in the application's «Історія змін» (with the values) and in
@@ -177,10 +190,51 @@ export async function contractDraft(
     contractNumber: another
       ? null
       : formatContractNumber(await nextSequence(chosen), tu.connectionType === 'RECONSTRUCTION'),
-    contractDate: another ? null : toIsoDate(tu.preparedDate),
+    contractDate: another || !tu.preparedDate ? null : toIsoDate(tu.preparedDate),
     department: chosen,
     customer: tu.customer,
     address: tu.address,
+    // Who does what: the TU's, the application's in sets made before the TU had them.
+    projectDeveloper: isNonStandardContract(tu.connectionType)
+      ? (tu.projectDeveloper ?? app.projectDeveloper ?? null)
+      : null,
+    meterInstaller: isNonStandardContract(tu.connectionType)
+      ? (tu.meterInstaller ?? app.meterInstaller ?? null)
+      : null,
+  };
+}
+
+/**
+ * A non-standard contract's own fields (2026-12-16): required, and the operator's signer kept as
+ * it is (a new department's default one when there is none or the department changed); the other
+ * types have none of them.
+ */
+async function termsOf(
+  connectionType: ConnectionType,
+  input: SaveContractData,
+  saved?: Pick<ContractRecord, 'department' | 'signer'>,
+) {
+  if (!isNonStandardContract(connectionType)) {
+    return {
+      ...Object.fromEntries(NON_STANDARD_CONTRACT_FIELDS.map((field) => [field, null])),
+      signer: null,
+    };
+  }
+  const missing = missingContractTerms(connectionType, input);
+  if (missing.length > 0) {
+    throw new ApiError(400, 'VALIDATION_ERROR', missing[0]![1], {
+      formErrors: [],
+      fieldErrors: Object.fromEntries(missing.map(([field, message]) => [field, [message]])),
+    });
+  }
+  // The department's one signer of its contracts: the register's for additional agreements.
+  const signer: AgreementSigner =
+    saved?.signer && saved.department === input.department
+      ? signerFields(saved.signer)
+      : await defaultSigner(input.department, 'AGREEMENT');
+  return {
+    ...Object.fromEntries(NON_STANDARD_CONTRACT_FIELDS.map((field) => [field, input[field]])),
+    signer,
   };
 }
 
@@ -215,10 +269,12 @@ export async function createContract(
   if (!tu) throw noTechnicalConditions();
   await assertUsableDepartment(input.department);
   await assertDates(app, input);
+  const terms = await termsOf(tu.connectionType, input);
   let created;
   try {
     created = await Contract.create({
       ...(await valuesOf(input)),
+      ...terms,
       applicationId: app._id,
       technicalConditionsId: tu._id,
       connectionType: tu.connectionType,
@@ -249,6 +305,7 @@ export async function updateContract(
   if (input.version !== contract.version) throw contractConflict();
   if (input.department !== contract.department) await assertUsableDepartment(input.department);
   await assertDates(app, input);
+  const terms = await termsOf(contract.connectionType, input, contract);
   const shown = {
     contractNumber: contract.contractNumber,
     contractDate: toIsoDate(contract.contractDate),
@@ -258,17 +315,21 @@ export async function updateContract(
     signedDate: contract.signedDate ? toIsoDate(contract.signedDate) : null,
     representative: contract.representative,
     comment: contract.comment,
-  };
-  const changes = (Object.keys(shown) as (keyof typeof shown)[])
-    .filter((field) => shown[field] !== input[field])
-    .map((field) => ({ field, from: shown[field], to: input[field] }));
+    ...Object.fromEntries(
+      NON_STANDARD_CONTRACT_FIELDS.map((field) => [field, contract[field] ?? null]),
+    ),
+  } as Record<string, string | null>;
+  const next = { ...input, ...terms } as unknown as Record<string, string | null>;
+  const changes = Object.keys(shown)
+    .filter((field) => shown[field] !== next[field])
+    .map((field) => ({ field, from: shown[field] ?? null, to: next[field] ?? null }));
   if (changes.length === 0) return contractDto(app, id);
 
   try {
     const { matchedCount } = await Contract.updateOne(
       { _id: contract._id, version: contract.version },
       {
-        $set: { ...(await valuesOf(input)), updatedBy: actor.id },
+        $set: { ...(await valuesOf(input)), ...terms, updatedBy: actor.id },
         $inc: { version: 1 },
       },
     );

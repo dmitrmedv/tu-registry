@@ -8,6 +8,8 @@ import { notFound } from './middlewares/notFound';
 import { applicationRouter } from './modules/applications/application.routes';
 import { auditRouter } from './modules/audit/audit.routes';
 import { calendarRouter } from './modules/calendar/calendar.routes';
+import { priceProtocolRouter } from './modules/priceProtocols/priceProtocol.routes';
+import { supplierRouter } from './modules/supplier/supplier.routes';
 import { departmentRouter } from './modules/departments/department.routes';
 import { engineerRouter } from './modules/engineers/engineer.routes';
 import { signerRouter } from './modules/signers/signer.routes';
@@ -54,6 +56,8 @@ export function createApp() {
   app.use('/api/v1/supervisors', supervisorRouter);
   app.use('/api/v1/installation-organizations', installationOrganizationRouter);
   app.use('/api/v1/calendar', calendarRouter);
+  app.use('/api/v1/supplier', supplierRouter);
+  app.use('/api/v1/price-protocols', priceProtocolRouter);
   app.use('/api/v1/me/preferences', preferenceRouter);
 
   app.use(notFound);

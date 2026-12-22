@@ -1,8 +1,12 @@
 import { fromKopecks, type ScanDto, type TuPaymentDto } from '@tu-registry/shared';
 import mongoose, { type Types } from 'mongoose';
 import { toIsoDate } from '../../utils/kyivDate';
+import type { ApplicationDocument } from '../applications/application.dto';
+import { type BillIssueRecord, issueDto, issueOutdated } from '../bills/billIssue';
 import type { ScanRecord } from '../documents/document.dto';
 import { findUserSummaries } from '../users/user.service';
+import type { TechnicalConditionsRecord } from '../technicalConditions/technicalConditions.service';
+import { tuIssueInput } from './tuPayment.issue';
 import { TuPayment } from './tuPayment.model';
 
 export type TuPaymentRecord = {
@@ -23,6 +27,7 @@ export type TuPaymentRecord = {
   contractDate?: Date | null;
   contractScan?: ScanRecord | null;
   contractDocument?: ScanRecord | null;
+  issue?: BillIssueRecord | null;
   createdBy: Types.ObjectId;
   createdAt: Date;
   version: number;
@@ -47,8 +52,13 @@ export const paymentFiles = (rows: PaymentFiles[]) =>
 /** The fields that hold the payment's files: for loading only them. */
 export const PAYMENT_FILE_FIELDS = 'invoiceScan receiptScan actScan contractScan contractDocument';
 
-/** The payments of these technical conditions, by their id, in API shape. */
-export async function paymentDtos(tuIds: Types.ObjectId[]) {
+/**
+ * The payments of these technical conditions of `app`, by their id, in API shape; a bill made
+ * is checked against what they say now.
+ */
+export async function paymentDtos(app: ApplicationDocument, tus: TechnicalConditionsRecord[]) {
+  const tuIds = tus.map((tu) => tu._id);
+  const tuById = new Map(tus.map((tu) => [String(tu._id), tu]));
   const rows = tuIds.length
     ? await TuPayment.find({
         technicalConditionsId: mongoose.trusted({ $in: tuIds }),
@@ -95,6 +105,15 @@ export async function paymentDtos(tuIds: Types.ObjectId[]) {
         contractDate: row.contractDate ? toIsoDate(row.contractDate) : null,
         contractScan: scanDto(row.contractScan),
         contractDocument: scanDto(row.contractDocument),
+        issue: row.issue
+          ? issueDto(row.invoiceNumber, toIsoDate(row.invoiceDate), row.issue)
+          : null,
+        issueOutdated:
+          !!row.issue &&
+          issueOutdated(
+            row.issue,
+            tuIssueInput(row, tuById.get(String(row.technicalConditionsId))!, app),
+          ),
         createdBy: person(row.createdBy),
         createdAt: row.createdAt.toISOString(),
         version: row.version,

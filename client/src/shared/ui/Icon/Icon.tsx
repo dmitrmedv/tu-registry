@@ -20,8 +20,12 @@ const PATHS = {
   copy: 'M9 9h11v11H9Z M5 15H4V4h11v1',
   archive: 'M3 4h18v4H3Z M5 8v12h14V8 M10 12h4',
   key: 'M15 5a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z M12.2 11.8 4 20 M7 17l2 2 M5 19l2 2',
+  filter: 'M3 5h18l-7 8v6l-4 2v-8Z',
+  refresh:
+    'M20 11A8 8 0 0 0 5.3 6.3L3 8.6 M3 3v5.6h5.6 M4 13a8 8 0 0 0 14.7 4.7l2.3-2.3 M21 21v-5.6h-5.6',
   filterOff: 'M3 5h18l-7 8v6l-4 2v-8Z M3 3l18 18',
   mail: 'M3 6h18v12H3Z M3 6l9 7 9-7',
+  printer: 'M7 8V3h10v5 M7 17H4v-9h16v9h-3 M7 13h10v8H7Z',
 } as const;
 
 export type IconName = keyof typeof PATHS;

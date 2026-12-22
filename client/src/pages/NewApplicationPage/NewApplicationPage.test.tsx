@@ -32,6 +32,7 @@ const created: ApplicationDto = {
   settlement: 'м. Київ',
   objectAddress: 'вул. Прикладна, 1',
   areaType: 'URBAN',
+  submissionMethod: 'IN_PERSON',
   gasificationType: 'NEW',
   objectType: 'DOMESTIC',
   objectCategory: 'RESIDENTIAL_HOUSE',
@@ -50,6 +51,7 @@ const created: ApplicationDto = {
   scan: null,
   stage: 'REGISTERED',
   deadlinesTracked: true,
+  assignment: null,
   createdAt: '2026-03-12T09:00:00.000Z',
   updatedAt: '2026-03-12T09:00:00.000Z',
   version: 1,
@@ -78,6 +80,8 @@ async function fillRequiredFields(user: ReturnType<typeof openPage>['user']) {
   await user.click(screen.getByRole('radio', { name: 'Побутовий' }));
   await user.click(screen.getByRole('radio', { name: 'Нова газифікація' }));
   await user.click(screen.getByRole('radio', { name: 'Міська' }));
+  // Under the address (2026-12-17).
+  await user.click(screen.getByRole('radio', { name: 'Особисто' }));
   await user.selectOptions(screen.getByLabelText('Категорія обʼєкта'), 'Житловий будинок');
   // Who does each part of the connection (2026-12-11).
   await user.click(choiceIn('Розробник проєкту', 'Замовник'));
@@ -151,6 +155,7 @@ describe('NewApplicationPage', () => {
       extraEmails: ['second@example.ua'],
       objectAddress: 'м. Київ, вул. Прикладна, 1',
       areaType: 'URBAN',
+      submissionMethod: 'IN_PERSON',
       gasificationType: 'NEW',
       objectType: 'DOMESTIC',
       objectCategory: 'RESIDENTIAL_HOUSE',

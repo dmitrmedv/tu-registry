@@ -11,9 +11,19 @@ export const createEngineerSchema = z
   .object({ fullName: fullNameField, department: departmentField })
   .strict();
 
-/** The department is fixed at creation; only the name and the status change. */
+/**
+ * The department is fixed at creation; the name, the status and the user who signs in as
+ * this engineer (2026-12-19; null unlinks) change.
+ */
 export const updateEngineerSchema = z
-  .object({ fullName: fullNameField, isActive: z.boolean() })
+  .object({
+    fullName: fullNameField,
+    isActive: z.boolean(),
+    userId: z
+      .string()
+      .regex(/^[a-f\d]{24}$/i, 'Некоректний користувач')
+      .nullable(),
+  })
   .partial()
   .strict()
   .refine((data) => Object.keys(data).length > 0, 'Немає змін для збереження');
@@ -36,6 +46,21 @@ export type EngineerListQuery = z.input<typeof engineerListQuerySchema>;
 export type EngineerDto = {
   id: string;
   fullName: string;
+  department: Department;
+  isActive: boolean;
+  /** The user who signs in as this engineer (2026-12-19), if linked. */
+  user: { id: string; fullName: string } | null;
+};
+
+/**
+ * An account that may be linked to an engineer (2026-12-19): a ВТВ engineer or head. For the
+ * engineer's dialog of the admin and the head of the ВТВ, who does not see the users' list.
+ */
+export type LinkableUserDto = {
+  id: string;
+  fullName: string;
+  login: string;
+  role: 'ENGINEER' | 'VTV_HEAD';
   department: Department;
   isActive: boolean;
 };

@@ -10,7 +10,7 @@ const entry = (details: Record<string, unknown>): AuditLogDto =>
     actor: null,
     entityType: 'TechnicalConditions',
     entityId: 'tu1',
-    entityLabel: '0032/ТУ до заяви 1т/26-8',
+    entityLabel: '32 до заяви 1т/26-8',
     details,
   }) as AuditLogDto;
 
@@ -26,6 +26,6 @@ describe('describeDetails: changed technical conditions', () => {
           ],
         }),
       ),
-    ).toBe('замовник за ТУ: змінено, адреса за ТУ: змінено, тиск: Низький → Середній');
+    ).toBe('замовник за ТУ: змінено, місце розташування: змінено, тиск: Низький → Середній');
   });
 });

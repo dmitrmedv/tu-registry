@@ -39,6 +39,7 @@ describe('engineers API', () => {
       fullName: 'Бойко Андрій',
       department: 'RENI',
       isActive: true,
+      user: null,
     });
     expect(await AuditLog.findOne({ action: 'ENGINEER_CREATED' }).lean()).toMatchObject({
       actor: admin.user._id,
@@ -70,7 +71,47 @@ describe('engineers API', () => {
     expect(archived.body.error.details.fieldErrors.department).toEqual(['Управління в архіві']);
   });
 
-  it('is managed by admins only', async () => {
+  it('lets the head of the ВТВ add, rename, deactivate and link a user (2026-12-19)', async () => {
+    const head = await signedInWithAuth(app, {
+      login: 'head',
+      role: 'VTV_HEAD',
+      department: 'RENI',
+    });
+    const engineerUser = await signedInWithAuth(app, { login: 'tkach', role: 'ENGINEER' });
+    // Any department: the head works for every one.
+    const created = await create({ fullName: 'Ткач Ярослав', department: 'ODESA' }, head);
+    expect(created.status).toBe(201);
+    const renamed = await patch(created.body.id, { fullName: 'Ткач Ярослав Іванович' }, head);
+    expect(renamed.body.fullName).toBe('Ткач Ярослав Іванович');
+
+    // The accounts to choose from: ВТВ engineers and heads only, with what the dialog shows.
+    const linkable = await request(app).get(`${ENGINEERS}/linkable-users`).set(head.auth);
+    expect(linkable.status).toBe(200);
+    expect(linkable.body.map((u: { login: string }) => u.login).sort()).toEqual(['head', 'tkach']);
+    expect(linkable.body.find((u: { login: string }) => u.login === 'tkach')).toEqual({
+      id: engineerUser.user.id,
+      fullName: engineerUser.user.fullName,
+      login: 'tkach',
+      role: 'ENGINEER',
+      department: 'ODESA',
+      isActive: true,
+    });
+    expect((await request(app).get(`${ENGINEERS}/linkable-users`).set(odesa.auth)).status).toBe(
+      403,
+    );
+
+    const linked = await patch(created.body.id, { userId: engineerUser.user.id }, head);
+    expect(linked.status).toBe(200);
+    expect(linked.body.user).toEqual({
+      id: engineerUser.user.id,
+      fullName: engineerUser.user.fullName,
+    });
+    const off = await patch(created.body.id, { isActive: false }, head);
+    expect(off.body.isActive).toBe(false);
+    expect(await AuditLog.countDocuments({ actor: head.user._id })).toBeGreaterThan(0);
+  });
+
+  it('is managed by admins and heads of the ВТВ only', async () => {
     expect((await create({ fullName: 'Бойко Андрій', department: 'ODESA' }, odesa)).status).toBe(
       403,
     );
@@ -132,5 +173,56 @@ describe('engineers API', () => {
       code: 'DEPARTMENT_IN_USE',
       details: { engineers: 1 },
     });
+  });
+
+  it('links the user who signs in as the engineer (2026-12-19)', async () => {
+    const engineer = (await create({ fullName: 'Бойко Андрій', department: 'ODESA' })).body;
+    const own = await signedInWithAuth(app, { login: 'boiko', role: 'ENGINEER' });
+    const other = await signedInWithAuth(app, {
+      login: 'tkach',
+      role: 'ENGINEER',
+      department: 'RENI',
+    });
+    const head = await signedInWithAuth(app, {
+      login: 'head',
+      role: 'VTV_HEAD',
+      department: 'RENI',
+    });
+
+    expect(
+      (await patch(engineer.id, { userId: String(odesa.user._id) })).body.error.details,
+    ).toMatchObject({
+      fieldErrors: { userId: ['Привʼязати можна інженера ВТВ або начальника ВТВ'] },
+    });
+    expect(
+      (await patch(engineer.id, { userId: String(other.user._id) })).body.error.details,
+    ).toMatchObject({ fieldErrors: { userId: ['Інженер ВТВ має бути з того ж управління'] } });
+    // Only an admin links.
+    expect((await patch(engineer.id, { userId: String(own.user._id) }, odesa)).status).toBe(403);
+
+    const linked = await patch(engineer.id, { userId: String(own.user._id) });
+    expect(linked.body.user).toEqual({ id: String(own.user._id), fullName: 'Тестовий Користувач' });
+    // One engineer of a department per user; a VTV head may be one in other departments.
+    const second = (await create({ fullName: 'Ткач Ярослав', department: 'ODESA' })).body;
+    expect(
+      (await patch(second.id, { userId: String(own.user._id) })).body.error.details,
+    ).toMatchObject({
+      fieldErrors: { userId: ['Цей користувач уже привʼязаний до іншого інженера управління'] },
+    });
+    expect((await patch(second.id, { userId: String(head.user._id) })).status).toBe(200);
+
+    expect((await patch(engineer.id, { userId: null })).body.user).toBeNull();
+    expect(await AuditLog.findOne({ action: 'ENGINEER_UPDATED' }).lean()).toMatchObject({
+      details: { changes: [{ field: 'userId' }] },
+    });
+  });
+
+  it('shows a VTV head the engineers of every department', async () => {
+    await create({ fullName: 'Бойко Андрій', department: 'ODESA' });
+    await create({ fullName: 'Ткач Ярослав', department: 'RENI' });
+    const head = await signedInWithAuth(app, { login: 'head', role: 'VTV_HEAD' });
+    expect(await names(head)).toEqual(['Бойко Андрій', 'Ткач Ярослав']);
+    expect(await names(head, { department: 'RENI' })).toEqual(['Ткач Ярослав']);
+    expect(await names(odesa)).toEqual(['Бойко Андрій']);
   });
 });

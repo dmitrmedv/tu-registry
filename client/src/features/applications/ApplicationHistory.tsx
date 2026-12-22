@@ -1,6 +1,6 @@
 import type { ApplicationChangeDto } from '@tu-registry/shared';
 import { useDepartments } from '@/features/departments';
-import { formatDateTime } from '@/shared/lib/format';
+import { formatDateTime, shortName } from '@/shared/lib/format';
 import {
   APPLICATION_FIELD_LABELS,
   CHANGE_ACTION_LABELS,
@@ -37,7 +37,7 @@ function DocumentEntry({
           — {DOCUMENT_CHANGE_ACTION_LABELS[entry.action]}
         </strong>
         <time dateTime={entry.changedAt}>{formatDateTime(entry.changedAt)}</time>
-        <span>{entry.changedBy.fullName}</span>
+        <span>{shortName(entry.changedBy.fullName)}</span>
       </div>
       {entry.changes.length > 0 && (
         <ul>
@@ -69,7 +69,7 @@ function Entry({ entry }: { entry: ApplicationChangeDto }) {
       <div className={styles.entryHeader}>
         <strong>{CHANGE_ACTION_LABELS[entry.action]}</strong>
         <time dateTime={entry.changedAt}>{formatDateTime(entry.changedAt)}</time>
-        <span>{entry.changedBy.fullName}</span>
+        <span>{shortName(entry.changedBy.fullName)}</span>
       </div>
       {entry.changes.length > 0 && (
         <ul>

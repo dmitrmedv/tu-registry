@@ -15,7 +15,8 @@ test('the registry shows, sorts, filters and searches by responses and technical
   ).json()) as { id: string };
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' });
   const prefix = uniqueName('ТОВ Реєстр');
-  const tuNumber = uniqueName('ТУ').replace(' ', '-');
+  // A whole number since 2026-12-19, unique enough to be searched for.
+  const tuNumber = String(100_000_000 + (Date.now() % 900_000_000));
 
   const answered = await createApplication(page.request, headers, {
     customer: `${prefix} відповідь`,
@@ -39,6 +40,11 @@ test('the registry shows, sorts, filters and searches by responses and technical
       connectionType: 'STANDARD',
       gasPressure: 'LOW',
       connectionPoint: 'UNDERGROUND',
+      objectName: 'Житловий будинок',
+      functionalPurpose: 'Опалення',
+      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+      meteringPoint: 'Лічильник на фасаді будинку',
     },
   });
   expect(tu.ok(), await tu.text()).toBe(true);
@@ -50,22 +56,31 @@ test('the registry shows, sorts, filters and searches by responses and technical
   await expect(rowOf(`${prefix} ТУ`)).toContainText('ТУ підготовлені');
   await expect(rowOf(`${prefix} ТУ`)).toContainText(tuNumber);
   await expect(rowOf(`${prefix} ТУ`)).toContainText(engineerName);
-  await expect(rowOf(`${prefix} відповідь`)).toContainText('Відповідь надана');
-  await expect(rowOf(`${prefix} без документів`)).toContainText('Зареєстрована');
+  await expect(rowOf(`${prefix} відповідь`)).toContainText('Уточнення даних');
+  await expect(rowOf(`${prefix} без документів`)).toContainText('Не розписано');
 
   // Sorting by the TU date: the newest first; applications without TU at the end.
   await table.getByRole('button', { name: /^Дата ТУ/ }).click();
   await expect(page).toHaveURL(/sort=-tuDate/);
   await expect(table.getByRole('row').nth(1)).toContainText(`${prefix} ТУ`);
 
-  // «Стан» and «Інженер» behind «Ще фільтри».
-  await page.getByRole('button', { name: /^Ще фільтри/ }).click();
-  await page.getByLabel('Стан', { exact: true }).selectOption({ label: 'Відповідь надана' });
+  // «Стан» and «Інженер» in their columns' headers (2026-12-13).
+  await table.getByRole('button', { name: /^Фільтр: Стан/ }).click();
+  await page
+    .getByRole('dialog', { name: 'Фільтр: Стан' })
+    .getByRole('radio', { name: 'Уточнення даних' })
+    .click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(table.getByRole('row')).toHaveCount(2);
   await expect(table.getByRole('row').nth(1)).toContainText(`${prefix} відповідь`);
   // Removing one filter and choosing another right after: both apply (no wait in between).
-  await page.getByRole('button', { name: 'Прибрати фільтр «Стан: Відповідь надана»' }).click();
-  await page.getByLabel('Інженер', { exact: true }).selectOption({ label: engineerName });
+  await page.getByRole('button', { name: 'Фільтри (1)' }).click();
+  await page.getByRole('button', { name: 'Прибрати фільтр «Стан: Уточнення даних»' }).click();
+  await table.getByRole('button', { name: /^Фільтр: Інженер/ }).click();
+  await page
+    .getByRole('dialog', { name: 'Фільтр: Інженер' })
+    .getByRole('radio', { name: engineerName })
+    .click();
   await expect(table.getByRole('row')).toHaveCount(3);
   await expect(rowOf(`${prefix} без документів`)).toHaveCount(0);
 
@@ -76,12 +91,34 @@ test('the registry shows, sorts, filters and searches by responses and technical
 
   // Columns: the choice survives a reload.
   await page.getByRole('button', { name: /^Колонки/ }).click();
-  await page.getByRole('checkbox', { name: 'Потужність, м³/год' }).check();
+  await page.getByRole('checkbox', { name: 'Потужність (Q), м³/год' }).check();
   await page.keyboard.press('Escape');
-  await expect(table.getByRole('columnheader', { name: /^Потужність/ })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: /^Q, м³\/год/ })).toBeVisible();
   await page.reload();
-  await expect(table.getByRole('columnheader', { name: /^Потужність/ })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: /^Q, м³\/год/ })).toBeVisible();
   await expect(table.getByRole('row').nth(1)).toContainText('2,5');
+
+  // The gas flow's header filter: a range, applied with Enter; the TU's application only.
+  await page.goto(`/?q=${encodeURIComponent(prefix)}`);
+  await expect(table.getByRole('row')).toHaveCount(4);
+  await table.getByRole('button', { name: /^Фільтр: Потужність/ }).click();
+  const flow = page.getByRole('dialog', { name: 'Фільтр: Потужність (Q), м³/год' });
+  await flow.getByLabel('Від').fill('2');
+  await flow.getByLabel('До').fill('3');
+  await flow.getByLabel('До').press('Enter');
+  await expect(page).toHaveURL(/flowFrom=2&flowTo=3/);
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table.getByRole('row').nth(1)).toContainText(`${prefix} ТУ`);
+  // Dates and the gas flow centred (the table's own left alignment does not win).
+  await expect(table.getByRole('row').nth(1).getByRole('cell', { name: '2,5' })).toHaveCSS(
+    'text-align',
+    'center',
+  );
+  await page.getByRole('button', { name: 'Фільтри (1)' }).click();
+  await page
+    .getByRole('button', { name: 'Прибрати фільтр «Потужність: від 2 до 3 м³/год»' })
+    .click();
+  await expect(table.getByRole('row')).toHaveCount(4);
   // Back to the defaults, for the other tests in this shared browser profile.
   await page.getByRole('button', { name: /^Колонки/ }).click();
   await page.getByRole('button', { name: 'Колонки як за замовчуванням' }).click();

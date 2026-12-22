@@ -1,10 +1,19 @@
 import type { TechnicalConditionsDto, TuPaymentDto, UserDto } from '@tu-registry/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { http as mock, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { makeApplication, makePdf, makeProcessing, makeTechnicalConditions } from '@/test/fixtures';
 import { renderApp } from '@/test/renderApp';
 import { makeUser, server, signedInAs } from '@/test/server';
+
+// The PDF itself is checked in bills/billPdf.test.ts; here only what it is made from.
+const madePdfs = vi.hoisted(() => [] as unknown[]);
+vi.mock('@/features/bills/billPdf', () => ({
+  billPdf: async (issue: unknown) => {
+    madePdfs.push(issue);
+    return new Blob(['%PDF-1.4']);
+  },
+}));
 
 const owner = makeUser({ id: 'owner000000000000000001', role: 'USER' });
 const admin = makeUser({ id: 'admin000000000000000001', role: 'ADMIN' });
@@ -28,6 +37,8 @@ const makePayment = (overrides: Partial<TuPaymentDto> = {}): TuPaymentDto => ({
   contractDate: null,
   contractScan: null,
   contractDocument: null,
+  issue: null,
+  issueOutdated: false,
   createdBy: { id: owner.id, fullName: 'Олена Коваль' },
   createdAt: '2026-03-23T09:00:00.000Z',
   version: 1,
@@ -72,6 +83,92 @@ const withPayment = (current: { tu: TechnicalConditionsDto }, payment: TuPayment
 };
 
 describe('payment for technical conditions', () => {
+  it('«Вартість ТУ»: an item of the price protocol first, its price the invoice’s sum (2026-12-21)', async () => {
+    const { user, current } = openCard(null);
+    const protocol = {
+      id: 'a'.repeat(24),
+      number: '20',
+      approvedDate: '2025-05-26',
+      usedBy: 0,
+      version: 1,
+      items: [
+        {
+          id: 'b'.repeat(24),
+          code: '1.1',
+          name: 'Приєднання промислового підприємства',
+          price: 5617.42,
+        },
+        { id: 'c'.repeat(24), code: '1.2', name: 'Приєднання житлового будинку', price: 2732.64 },
+      ],
+    };
+    const sent: unknown[] = [];
+    server.use(
+      mock.get('*/api/v1/price-protocols/in-force', () => HttpResponse.json(protocol)),
+      mock.put(`${TU}/${TU_ID}/price`, async ({ request }) => {
+        sent.push(await request.json());
+        current.tu = makeTechnicalConditions({
+          connectionType: 'NON_STANDARD',
+          version: 2,
+          price: {
+            protocolId: protocol.id,
+            protocolNumber: '20',
+            protocolDate: '2025-05-26',
+            itemId: 'c'.repeat(24),
+            code: '1.2',
+            name: 'Приєднання житлового будинку',
+            amount: 2732.64,
+          },
+        });
+        return HttpResponse.json(current.tu);
+      }),
+    );
+
+    const payment = await frame();
+    const start = await within(payment).findByRole('button', { name: 'Вартість ТУ' });
+    // The invoice waits for the price.
+    expect(within(payment).queryByRole('button', { name: 'Додати рахунок' })).toBeNull();
+    await user.click(start);
+    const dialog = screen.getByRole('dialog', { name: 'Вартість ТУ' });
+    expect(
+      await within(dialog).findByText(
+        'Протокол цін №20 на видачу технічних умов та погодження проектної документації від 26 травня 2025 року',
+      ),
+    ).toBeVisible();
+    const items = within(dialog).getByRole('radiogroup');
+    expect(within(items).getAllByRole('radio')).toHaveLength(2);
+    expect(within(dialog).getByRole('button', { name: 'Зберегти' })).toBeDisabled();
+    const item = within(items).getByRole('radio', { name: /п\. 1\.2/ });
+    await user.click(item);
+    expect(item).toBeChecked();
+    expect(item.closest('label')!.className).toMatch(/chosen/);
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+
+    expect(sent).toEqual([{ version: 1, priceItem: `${'a'.repeat(24)}:${'c'.repeat(24)}` }]);
+    const price = await within(payment).findByRole('region', { name: 'Вартість ТУ' });
+    expect(price).toHaveTextContent('Протокол цін№ 20 від 26.05.2025');
+    expect(price).toHaveTextContent('п. 1.2');
+    expect(price).toHaveTextContent('Приєднання житлового будинку');
+    expect(price).toHaveTextContent('2 732,64');
+
+    // Then the invoice, its sum the price.
+    await user.click(within(payment).getByRole('button', { name: 'Додати рахунок' }));
+    const invoice = screen.getByRole('dialog', { name: 'Інформація про рахунок' });
+    const sum = within(invoice).getByLabelText('Сума, грн');
+    expect(sum).toHaveAttribute('readonly');
+    expect((sum as HTMLInputElement).value.replace(/\s/g, ' ')).toBe('2 732,64');
+  });
+
+  it('shows the ВТВ engineer the price only: the invoice is someone else’s (2026-12-21)', async () => {
+    const engineer = makeUser({ id: 'eng00000000000000000001', role: 'ENGINEER' });
+    openCard(makePayment({ paidDate: '2026-03-25', paidAmount: 1234.5 }), engineer);
+    const payment = await frame();
+    // Without a price protocol nothing to choose; the invoice entered is not shown.
+    expect(await within(payment).findByText('Вартість ТУ ще не визначено.')).toBeVisible();
+    expect(within(payment).queryByText('125/Б', { exact: false })).toBeNull();
+    expect(within(payment).queryByRole('button', { name: 'Додати рахунок' })).toBeNull();
+    expect(within(payment).queryByRole('heading', { name: 'Рахунок' })).toBeNull();
+  });
+
   it('is not offered for a standard connection: its cost covers the TU (2026-11-29)', async () => {
     openCard(null, owner, 'STANDARD');
     expect(await screen.findByRole('region', { name: /^Технічні умови/ })).toBeVisible();
@@ -104,7 +201,7 @@ describe('payment for technical conditions', () => {
       }),
     );
 
-    await user.click(within(await frame()).getByRole('button', { name: 'Додати рахунок' }));
+    await user.click(await within(await frame()).findByRole('button', { name: 'Додати рахунок' }));
     const dialog = screen.getByRole('dialog', { name: 'Інформація про рахунок' });
     await user.type(within(dialog).getByLabelText('№ рахунку'), '125/Б');
     await user.clear(within(dialog).getByLabelText('Дата рахунку'));
@@ -195,14 +292,14 @@ describe('payment for technical conditions', () => {
         ),
       ),
     );
-    await user.click(within(await frame()).getByRole('button', { name: 'Додати рахунок' }));
+    await user.click(await within(await frame()).findByRole('button', { name: 'Додати рахунок' }));
     const dialog = screen.getByRole('dialog', { name: 'Інформація про рахунок' });
     await user.type(within(dialog).getByLabelText('Сума, грн'), '10,555');
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
-    for (const message of ['Вкажіть номер рахунку', 'Не більше двох знаків після коми']) {
-      expect(await within(dialog).findByText(message)).toBeVisible();
-    }
+    expect(await within(dialog).findByText('Не більше двох знаків після коми')).toBeVisible();
+    // An empty number is the registry's to give (2026-12-20).
+    expect(within(dialog).queryByText('Вкажіть номер рахунку')).toBeNull();
 
     await user.type(within(dialog).getByLabelText('№ рахунку'), '125/Б');
     await user.clear(within(dialog).getByLabelText('Сума, грн'));
@@ -298,7 +395,7 @@ describe('payment for technical conditions', () => {
       }),
     );
 
-    await user.click(within(await frame()).getByRole('button', { name: 'Додати рахунок' }));
+    await user.click(await within(await frame()).findByRole('button', { name: 'Додати рахунок' }));
     const dialog = screen.getByRole('dialog', { name: 'Інформація про рахунок' });
     expect(await within(dialog).findByDisplayValue('7')).toBe(
       within(dialog).getByLabelText('№ договору'),
@@ -371,5 +468,130 @@ describe('payment for technical conditions', () => {
     const shown = await frame();
     expect(within(shown).getByRole('button', { name: 'Редагувати рахунок' })).toBeVisible();
     expect(within(shown).queryByRole('button', { name: 'Видалити оплату' })).toBeNull();
+  });
+
+  it('makes the bill on payment with the QR code once; then prints it as made (2026-12-20)', async () => {
+    const issue = {
+      number: '125/Б',
+      date: '2026-03-23',
+      amount: 1234.5,
+      vat: 205.75,
+      service:
+        'Сплата за видачу технічних умов № 101 на приєднання до газових мереж за адресою: м. Одеса',
+      buyer: 'Франко Іван Якович',
+      contractNumber: null,
+      purpose: 'Оплата за рах. № 125/Б від 23.03.2026',
+      supplier: {
+        name: 'АКЦІОНЕРНЕ ТОВАРИСТВО "ОДЕСАГАЗ"',
+        iban: 'UA943281680000000026008121614',
+        bank: 'ПАТ "МТБ БАНК"',
+        edrpou: '03351208',
+        taxNumber: '033512015015',
+        address: 'м. Одеса, вул. Одарія, 1',
+      },
+      issuedBy: 'Коваль О.',
+      issuedAt: '2026-03-23T10:00:00.000Z',
+    };
+    const { user, current } = openCard(makePayment());
+    let issued = 0;
+    server.use(
+      mock.post(`${PAYMENT}/issue`, () => {
+        issued++;
+        return withPayment(current, makePayment({ issue, version: 2 }));
+      }),
+    );
+    const tab = { location: { href: '' }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    URL.createObjectURL = vi.fn(() => 'blob:bill');
+    URL.revokeObjectURL = vi.fn();
+    madePdfs.length = 0;
+
+    const invoice = within(await screen.findByRole('region', { name: 'Рахунок' }));
+    await user.click(invoice.getByRole('button', { name: 'Сформувати рахунок' }));
+
+    await vi.waitFor(() => expect(tab.location.href).toBe('blob:bill'));
+    expect(issued).toBe(1);
+    expect(madePdfs).toEqual([issue]);
+    const made = within(await screen.findByRole('region', { name: 'Рахунок' }));
+    await user.click(await made.findByRole('button', { name: 'Рахунок PDF' }));
+    await vi.waitFor(() => expect(madePdfs).toHaveLength(2));
+    expect(issued).toBe(1);
+
+    // Its number and date stay as printed.
+    await user.click(made.getByRole('button', { name: 'Редагувати рахунок' }));
+    const dialog = screen.getByRole('dialog', { name: 'Рахунок № 125/Б' });
+    expect(within(dialog).getByLabelText('№ рахунку')).toHaveAttribute('readonly');
+    expect(within(dialog).getByLabelText('Дата рахунку')).toHaveAttribute('readonly');
+    open.mockRestore();
+  });
+
+  it('offers to make the bill again once its data changed (2026-12-20)', async () => {
+    const issue = {
+      number: '125/Б',
+      date: '2026-03-23',
+      amount: 1000,
+      vat: 166.67,
+      service:
+        'Сплата за видачу технічних умов № 101 на приєднання до газових мереж за адресою: м. Одеса',
+      buyer: 'Франко Іван Якович',
+      contractNumber: null,
+      purpose: 'рахунок № 125/Б від 23.03.2026, Підготовка ТУ № 101',
+      supplier: {
+        name: 'АКЦІОНЕРНЕ ТОВАРИСТВО "ОДЕСАГАЗ"',
+        iban: 'UA943281680000000026008121614',
+        bank: 'ПАТ "МТБ БАНК"',
+        edrpou: '03351208',
+        taxNumber: '033512015015',
+        address: 'м. Одеса, вул. Одарія, 1',
+      },
+      issuedBy: 'Коваль О.',
+      issuedAt: '2026-03-23T10:00:00.000Z',
+    };
+    const remade = { ...issue, amount: 1234.5, vat: 205.75 };
+    const { user, current } = openCard(makePayment({ issue, issueOutdated: true }));
+    let issued = 0;
+    server.use(
+      mock.post(`${PAYMENT}/issue`, () => {
+        issued++;
+        return withPayment(current, makePayment({ issue: remade, version: 2 }));
+      }),
+    );
+    const tab = { location: { href: '' }, close: vi.fn() };
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    URL.createObjectURL = vi.fn(() => 'blob:bill');
+    URL.revokeObjectURL = vi.fn();
+    madePdfs.length = 0;
+
+    const invoice = within(await screen.findByRole('region', { name: 'Рахунок' }));
+    expect(
+      invoice.getByText('Дані змінились після формування рахунку: сформуйте його заново'),
+    ).toBeVisible();
+    expect(invoice.queryByRole('button', { name: 'Рахунок PDF' })).toBeNull();
+    await user.click(invoice.getByRole('button', { name: 'Сформувати рахунок' }));
+
+    await vi.waitFor(() => expect(madePdfs).toEqual([remade]));
+    expect(issued).toBe(1);
+    const made = within(await screen.findByRole('region', { name: 'Рахунок' }));
+    expect(await made.findByRole('button', { name: 'Рахунок PDF' })).toBeVisible();
+    expect(made.queryByText(/Дані змінились/)).toBeNull();
+    open.mockRestore();
+  });
+
+  it('leaves the number of a new invoice to the registry when it is empty', async () => {
+    const { user, current } = openCard(null);
+    const saved: { invoiceNumber?: unknown }[] = [];
+    server.use(
+      mock.put(PAYMENT, async ({ request }) => {
+        saved.push((await request.json()) as { invoiceNumber?: unknown });
+        return withPayment(current, makePayment({ invoiceNumber: '7' }));
+      }),
+    );
+    await user.click(await within(await frame()).findByRole('button', { name: 'Додати рахунок' }));
+    const dialog = screen.getByRole('dialog', { name: 'Інформація про рахунок' });
+    expect(within(dialog).getByText('Порожнім — № видасть реєстр')).toBeVisible();
+    await user.type(within(dialog).getByLabelText('Сума, грн'), '1 234,5');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    expect(await screen.findByText('Рахунок № 7 збережено')).toBeVisible();
+    expect(saved[0]!.invoiceNumber).toBeNull();
   });
 });

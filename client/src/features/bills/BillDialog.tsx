@@ -193,6 +193,12 @@ function BillForm({
   const invoiceOptions = choices(invoices, bill?.invoiceId ?? undefined).filter(
     (invoice) => invoice.standard === standard,
   );
+  // One valid bill per calculation (2026-12-13): the others' are shown, not offered.
+  const billedElsewhere = new Set(
+    bills
+      .filter((row) => !row.cancellation && row.id !== bill?.id && row.invoiceId)
+      .map((row) => row.invoiceId),
+  );
   const contractOptions = choices(contracts, bill?.contractId);
   const missing =
     contractOptions.length === 0
@@ -280,7 +286,10 @@ function BillForm({
                   className={styles.choice}
                   options={invoiceOptions.map((invoice) => ({
                     value: invoice.id,
-                    label: agreementLabel(invoice),
+                    label: billedElsewhere.has(invoice.id)
+                      ? `${agreementLabel(invoice)} (є рахунок)`
+                      : agreementLabel(invoice),
+                    disabled: billedElsewhere.has(invoice.id),
                   }))}
                   error={errors.invoiceId?.message}
                   {...register('invoiceId', {
@@ -437,6 +446,9 @@ function BillLineFields({
           <TextField
             label="№ рахунку"
             autoComplete="off"
+            // A bill made by the registry keeps its number and date (2026-12-20).
+            readOnly={!!stored?.issue}
+            hint={stored?.issue ? 'Рахунок сформовано: № і дату не змінюють' : undefined}
             error={lineErrors?.billNumber?.message}
             {...register(`lines.${index}.billNumber`)}
           />
@@ -444,6 +456,7 @@ function BillLineFields({
             label="Дата рахунку"
             type="date"
             max={kyivCalendarDate()}
+            readOnly={!!stored?.issue}
             // The bill is dated on a working day; the customer pays on any day (2026-11-26).
             error={lineErrors?.billDate?.message ?? dayOff(line?.billDate)}
             {...register(`lines.${index}.billDate`)}

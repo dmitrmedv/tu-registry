@@ -1,8 +1,9 @@
-import type {
-  CreateUserInput,
-  UpdateUserInput,
-  UserDto,
-  UserWithTemporaryPassword,
+import {
+  type CreateUserInput,
+  seesAllDepartments,
+  type UpdateUserInput,
+  type UserDto,
+  type UserWithTemporaryPassword,
 } from '@tu-registry/shared';
 import mongoose from 'mongoose';
 import { ApiError } from '../../utils/ApiError';
@@ -26,7 +27,7 @@ export async function listUsers() {
 /** Everyone who ever registered applications, for the registry's "registered by" filter. */
 /** Names for the registry's "registered by" filter: a user sees colleagues of their department. */
 export async function listUserOptions(actor: Pick<UserDto, 'role' | 'department'>) {
-  const scope = actor.role === 'ADMIN' ? {} : { department: actor.department };
+  const scope = seesAllDepartments(actor.role) ? {} : { department: actor.department };
   const users = await User.find(scope)
     .select('fullName isActive')
     .collation({ locale: 'uk' })

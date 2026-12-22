@@ -3,13 +3,14 @@ import {
   type InstallationDto,
   type InstallationKind,
   installationKindsFor,
+  kindExcludesSubcontract,
 } from '@tu-registry/shared';
 import clsx from 'clsx';
 import { useState } from 'react';
 import { canManageDocuments } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
 import { CancelDocumentDialog, documentStyles as styles } from '@/features/documents';
-import { useSubcontracts } from '@/features/subcontracts';
+import { useAgreementSources, useSubcontracts } from '@/features/subcontracts';
 import { useTechnicalConditions } from '@/features/technicalConditions';
 import { toApiError } from '@/shared/api/apiError';
 import { notifyError, notifySuccess } from '@/shared/lib/notify';
@@ -40,6 +41,7 @@ export function InstallationTab({ app }: { app: ApplicationDto }) {
   const list = useInstallations(app.id);
   const technicalConditions = useTechnicalConditions(app.id);
   const subcontracts = useSubcontracts(app.id);
+  const sources = useAgreementSources(app.id);
   const cancel = useCancelInstallation(app.id);
   const remove = useDeleteInstallation(app.id);
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
@@ -50,9 +52,18 @@ export function InstallationTab({ app }: { app: ApplicationDto }) {
 
   const installations = list.data;
   const kinds = FRAME_ORDER.filter((kind) => installations.some((row) => row.kind === kind));
-  const takenKinds = installations.filter((row) => !row.cancellation).map((row) => row.kind);
   const connectionType = technicalConditions.data?.find((row) => !row.cancellation)?.connectionType;
-  const subcontractInForce = subcontracts.data?.some((row) => !row.cancellation) ?? false;
+  // With agreements (2026-12-13) the external networks are per queue: free while one is.
+  const agreements =
+    connectionType && connectionType !== 'STANDARD'
+      ? sources.choices(subcontracts.data ?? [])
+      : null;
+  const takenKinds = installations
+    .filter((row) => !row.cancellation && !(agreements && kindExcludesSubcontract(row.kind)))
+    .map((row) => row.kind);
+  const subcontractInForce = agreements
+    ? !agreements.some((choice) => !choice.takenBy)
+    : (subcontracts.data?.some((row) => !row.cancellation) ?? false);
   const freeKinds = connectionType
     ? installationKindsFor(connectionType, subcontractInForce).filter(
         (kind) => !takenKinds.includes(kind),
@@ -74,6 +85,9 @@ export function InstallationTab({ app }: { app: ApplicationDto }) {
               app={app}
               kind={kind}
               installations={installations.filter((row) => row.kind === kind)}
+              agreementOf={(installation) =>
+                agreements?.find((choice) => choice.invoiceId === installation.invoiceId)?.label
+              }
               addButton={index === kinds.length - 1 ? addButton : undefined}
               onEdit={(installation) => setDialog({ kind: 'edit', installation })}
               onCancel={(installation) => setDialog({ kind: 'cancel', installation })}

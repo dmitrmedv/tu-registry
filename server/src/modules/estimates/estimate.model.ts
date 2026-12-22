@@ -18,6 +18,8 @@ const estimateSchema = new Schema(
   {
     applicationId: { type: Schema.Types.ObjectId, ref: 'Application', required: true },
     projectId: { type: Schema.Types.ObjectId, ref: 'Project', required: true },
+    // The queue of construction (2026-12-13): one current estimate per queue of a project.
+    queue: { type: Number, required: true, min: 1, default: 1 },
     checkDate: { type: Date, default: null },
     // Kopecks: whole numbers add up exactly.
     amountKopecks: { type: Number, default: null, min: 1 },
@@ -36,10 +38,11 @@ const estimateSchema = new Schema(
   { timestamps: true, versionKey: false, collection: 'estimates' },
 );
 
-// The final guarantee of "one current estimate per project".
+// The final guarantee of "one current estimate per queue of a project" (2026-12-13; it was one
+// per project).
 estimateSchema.index(
-  { projectId: 1 },
-  { unique: true, partialFilterExpression: { active: true }, name: 'one_active_per_project' },
+  { projectId: 1, queue: 1 },
+  { unique: true, partialFilterExpression: { active: true }, name: 'one_active_per_queue' },
 );
 estimateSchema.index({ applicationId: 1, createdAt: 1 });
 

@@ -7,6 +7,7 @@ import {
   countWorkingDaysInclusive,
   deadline,
   isWorkingDay,
+  tuClock,
 } from './workingDays';
 
 const none: CalendarExceptions = new Map();
@@ -84,6 +85,7 @@ describe('deadline', () => {
       dueDate: '2026-11-09',
       overdueBy: 0,
       done: true,
+      paused: false,
     });
   });
 
@@ -111,5 +113,54 @@ describe('deadline', () => {
     expect(result.dueDate).toBe('2025-03-10');
     expect(result.used).toBeGreaterThan(400);
     expect(result.overdueBy).toBe(result.used - 5);
+  });
+});
+
+describe('the TU clock with pauses (2026-12-19)', () => {
+  const clock = (
+    responses: { responseDate: string; documentsReceivedAt: string | null }[],
+    doneOn: string | null,
+    today = '2026-11-30',
+  ) => tuClock({ regDate: MONDAY, responses, doneOn, norm: TU_DEADLINE_DAYS, today }, none);
+
+  it('runs without a pause when there was no response', () => {
+    // 03.11–16.11: ten working days; 17.11 is one too many.
+    expect(clock([], '2026-11-16')).toMatchObject({
+      used: 10,
+      overdueBy: 0,
+      dueDate: '2026-11-16',
+    });
+    expect(clock([], '2026-11-17')).toMatchObject({ used: 11, overdueBy: 1, paused: false });
+  });
+
+  it('stops on the response and goes on the day after the documents came', () => {
+    // Response Wed 04.11 (counted: 03, 04); documents Tue 10.11 (not counted); 11.11 on.
+    const responses = [{ responseDate: '2026-11-04', documentsReceivedAt: '2026-11-10' }];
+    expect(clock(responses, '2026-11-20')).toMatchObject({ used: 10, overdueBy: 0 });
+    expect(clock(responses, '2026-11-23')).toMatchObject({
+      used: 11,
+      overdueBy: 1,
+      dueDate: '2026-11-20',
+    });
+    // Awaited, on 12.11: 2 + 11.11, 12.11; the rest of the term from today.
+    expect(clock(responses, null, '2026-11-12')).toMatchObject({
+      used: 4,
+      remaining: 6,
+      dueDate: '2026-11-20',
+      paused: false,
+    });
+  });
+
+  it('is paused while the documents have not come: the end is not known', () => {
+    const responses = [{ responseDate: '2026-11-04', documentsReceivedAt: null }];
+    expect(clock(responses, null, '2026-11-30')).toEqual({
+      norm: 10,
+      used: 2,
+      remaining: 8,
+      dueDate: null,
+      overdueBy: 0,
+      done: false,
+      paused: true,
+    });
   });
 });

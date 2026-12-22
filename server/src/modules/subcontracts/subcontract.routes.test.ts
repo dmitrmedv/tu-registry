@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { Types } from 'mongoose';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../app';
@@ -7,6 +8,7 @@ import {
   type ApiSession,
   registerApplication,
   signedInWithAuth,
+  NON_STANDARD_CONTRACT_TERMS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -16,6 +18,8 @@ import { Signer } from '../signers/signer.model';
 import { Engineer } from '../engineers/engineer.model';
 import { scanPath } from '../scans/scan.storage';
 import { Subcontractor } from '../subcontractors/subcontractor.model';
+import { Agreement } from '../agreements/agreement.model';
+import { Invoice } from '../invoices/invoice.model';
 import { Subcontract } from './subcontract.model';
 
 const app = createApp();
@@ -42,17 +46,22 @@ describe('subcontracts (2026-12-01)', () => {
   const base = (id = applicationId) => `${APPLICATIONS}/${id}`;
   const url = (path = '', id = applicationId) => `${base(id)}/subcontracts${path}`;
 
-  async function addTuAndContract(id = applicationId) {
+  async function addTuAndContract(id = applicationId, connectionType = 'STANDARD') {
     const engineer = await Engineer.findOne({ department: 'ODESA' });
     await request(app)
       .post(`${base(id)}/technical-conditions`)
       .set(owner.auth)
       .send({
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: '2026-11-16',
         engineer: String(engineer!._id),
         gasFlow: '2,5',
-        connectionType: 'STANDARD',
+        connectionType,
         gasPressure: 'LOW',
         connectionPoint: 'UNDERGROUND',
         customer: 'Франко Іван Якович',
@@ -68,6 +77,7 @@ describe('subcontracts (2026-12-01)', () => {
         department: 'ODESA',
         customer: 'Франко Іван Якович',
         address: 'м. Одеса, вул. Лесі Українки, 34',
+        ...NON_STANDARD_CONTRACT_TERMS,
       })
       .expect(201);
   }
@@ -133,7 +143,12 @@ describe('subcontracts (2026-12-01)', () => {
       .post(`${base()}/technical-conditions`)
       .set(owner.auth)
       .send({
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: '2026-11-16',
         engineer: String(engineer!._id),
         gasFlow: '2,5',
@@ -232,6 +247,14 @@ describe('subcontracts (2026-12-01)', () => {
 
   it('one valid per application; a number once per department', async () => {
     await addTuAndContract();
+    // A standard connection has no additional agreements (2026-12-13).
+    const agreement = await request(app)
+      .post(url())
+      .set(owner.auth)
+      .send(subcontract({ invoiceId: 'a'.repeat(24) }));
+    expect(agreement.body.error.details.fieldErrors.invoiceId).toEqual([
+      'У стандартному приєднанні додаткових угод немає',
+    ]);
     const created = await request(app).post(url()).set(owner.auth).send(subcontract());
     const again = await request(app)
       .post(url())
@@ -264,6 +287,81 @@ describe('subcontracts (2026-12-01)', () => {
       .send({ version: 2 });
     expect(restore.status).toBe(409);
     expect(restore.body.error.code).toBe('DOCUMENT_TAKEN');
+  });
+
+  it('is made to an additional agreement, one valid per calculation (2026-12-13)', async () => {
+    await addTuAndContract(applicationId, 'NON_STANDARD');
+    const appId = new Types.ObjectId(applicationId);
+    // Calculations with their agreements, as their modules leave them: only what is checked.
+    const calculation = async (agreementNumber: number, cancelled = false) =>
+      (
+        await Invoice.collection.insertOne({
+          applicationId: appId,
+          agreementNumber,
+          ...(cancelled && {
+            cancellation: { reason: 'Помилка', at: new Date(), by: owner.user._id },
+          }),
+        })
+      ).insertedId;
+    const agreement = (invoiceId: Types.ObjectId, agreementNumber: number) =>
+      Agreement.collection.insertOne({
+        applicationId: appId,
+        invoiceId,
+        agreementNumber,
+        active: true,
+      });
+    const first = await calculation(1);
+    const second = await calculation(2);
+    const cancelled = await calculation(3, true);
+    await agreement(first, 1);
+    await agreement(cancelled, 3);
+    const add = (fields: Record<string, unknown>) =>
+      request(app).post(url()).set(owner.auth).send(subcontract(fields));
+    const fieldErrors = async (fields: Record<string, unknown>) =>
+      (await add(fields)).body.error.details.fieldErrors;
+
+    expect(await fieldErrors({})).toEqual({ invoiceId: ['Оберіть додаткову угоду'] });
+    // No agreement yet, or a cancelled calculation: nothing to make it to.
+    const missing = { invoiceId: ['Додаткову угоду не знайдено або її скасовано'] };
+    expect(await fieldErrors({ invoiceId: String(second) })).toEqual(missing);
+    expect(await fieldErrors({ invoiceId: String(cancelled) })).toEqual(missing);
+
+    const made = await add({ invoiceId: String(first) });
+    expect(made.status).toBe(201);
+    expect(made.body.invoiceId).toBe(String(first));
+    const audit = await AuditLog.findOne({ action: 'SUBCONTRACT_CREATED' }).lean();
+    expect(audit!.details).toMatchObject({ agreement: 'дод. угода № 1' });
+    const taken = await add({ invoiceId: String(first), contractNumber: '2' });
+    expect(taken.status).toBe(409);
+    expect(taken.body.error.message).toMatch(/^До цієї додаткової угоди вже є чинний/);
+
+    // The next queue's agreement takes its own subcontract.
+    await agreement(second, 2);
+    const next = await add({ invoiceId: String(second), contractNumber: '2' });
+    expect(next.status).toBe(201);
+
+    // Moved to a taken agreement: refused; to a free one: journaled by its number.
+    const change = (invoiceId: Types.ObjectId, version: number) =>
+      request(app)
+        .patch(url(`/${made.body.id}`))
+        .set(owner.auth)
+        .send({ ...subcontract({ invoiceId: String(invoiceId) }), version });
+    expect((await change(second, 1)).body.error.code).toBe('DOCUMENT_TAKEN');
+    await request(app)
+      .post(url(`/${next.body.id}/cancel`))
+      .set(owner.auth)
+      .send({ reason: 'Інший субпідрядник', version: 1 });
+    expect((await change(second, 1)).body).toMatchObject({
+      invoiceId: String(second),
+      version: 2,
+    });
+    expect(
+      await ApplicationChange.exists({
+        'changes.field': 'agreement',
+        'changes.from': 'дод. угода № 1',
+        'changes.to': 'дод. угода № 2',
+      }),
+    ).toBeTruthy();
   });
 
   it('refuses a deactivated subcontractor, a future date and a stranger', async () => {

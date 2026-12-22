@@ -4,13 +4,15 @@ import {
   fullAddress,
   RESPONSIBILITY_FIELDS,
 } from '@tu-registry/shared';
+import { AssigneeButtons } from './AssigneeButtons';
 import { CommentBlock } from './CommentBlock';
 import { PartyTag } from './PartyTag';
-import { formatCalendarDate, formatDateTime } from '@/shared/lib/format';
+import { formatCalendarDate, formatDateTime, shortName } from '@/shared/lib/format';
 import {
   accountNumberLabel,
   AREA_TYPE_LABELS,
   formatObjectCategory,
+  SUBMISSION_METHOD_LABELS,
   GASIFICATION_TYPE_LABELS,
   OBJECT_TYPE_LABELS,
   RESPONSIBILITY_FIELD_LABELS,
@@ -23,14 +25,22 @@ import styles from './ApplicationDetails.module.scss';
  * the address and the customer on the right, the comment under them — only when there is one.
  * One column on narrow screens. The annulment above.
  */
-export function ApplicationDetails({ app }: { app: ApplicationDto }) {
+type Props = {
+  app: ApplicationDto;
+  /** The head of the ВТВ (or an admin) chooses the engineer here (2026-12-19). */
+  assignable?: boolean;
+  /** «Фактично внесено»: for those who register applications (2026-12-19). */
+  showEnteredAt?: boolean;
+};
+
+export function ApplicationDetails({ app, assignable = false, showEnteredAt = false }: Props) {
   return (
     <div className={styles.details}>
       {app.annulment && (
         <div className={styles.annulled}>
           <DataList labels="fixed">
             <DataRow label="Анульовано">{formatDateTime(app.annulment.at)}</DataRow>
-            <DataRow label="Анулював">{app.annulment.by.fullName}</DataRow>
+            <DataRow label="Анулював">{shortName(app.annulment.by.fullName)}</DataRow>
             <DataRow label="Причина">{app.annulment.reason}</DataRow>
           </DataList>
         </div>
@@ -59,8 +69,11 @@ export function ApplicationDetails({ app }: { app: ApplicationDto }) {
             );
           })}
           {/* Who entered it and when: last (2026-12-11). */}
-          <DataRow label="Зареєстрував">{app.createdBy.fullName}</DataRow>
-          <DataRow label="Фактично внесено">{formatDateTime(app.createdAt)}</DataRow>
+          <DataRow label="Зареєстрував">{shortName(app.createdBy.fullName)}</DataRow>
+          {/* Only for those who register applications (2026-12-19). */}
+          {showEnteredAt && (
+            <DataRow label="Фактично внесено">{formatDateTime(app.createdAt)}</DataRow>
+          )}
         </DataList>
       </div>
       <div className={styles.customer}>
@@ -92,7 +105,22 @@ export function ApplicationDetails({ app }: { app: ApplicationDto }) {
               </span>
             )}
           </DataRow>
+          {/* Under the email, with the customer's contacts (2026-12-18). */}
+          <DataRow label="Спосіб надання">
+            {app.submissionMethod && SUBMISSION_METHOD_LABELS[app.submissionMethod]}
+          </DataRow>
+          {/* Who prepares the TU and the response (2026-12-19), under the customer's data. */}
+          {!assignable && (
+            <DataRow label="Виконавець">{app.assignment?.engineerName ?? 'Не призначено'}</DataRow>
+          )}
         </DataList>
+        {/* The head chooses with a button per engineer (mock-up of 2026-12-19). */}
+        {assignable && (
+          <div className={styles.assigneeChoice}>
+            <span className={styles.assigneeLabel}>Виконавець</span>
+            <AssigneeButtons app={app} />
+          </div>
+        )}
         {app.comment && <CommentBlock text={app.comment} />}
       </div>
     </div>

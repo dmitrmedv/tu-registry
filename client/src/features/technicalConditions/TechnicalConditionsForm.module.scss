@@ -12,12 +12,34 @@
 // Number, date and engineer side by side.
 .documentRow {
   display: grid;
+
+  // «Реєстрація ТУ» always on the fields' line, as tall as they are: an empty line of a label's
+  // height above it, so a message under a field moves nothing (2026-12-20); a solid button, so
+  // it is not taken for a field (2026-12-19).
+  .registerTu {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    justify-self: start;
+
+    > button {
+      height: var(--af-control);
+      min-height: var(--af-control);
+    }
+  }
+
+  .labelSpace {
+    font-size: var(--text-sm);
+    line-height: var(--af-label-line);
+  }
+
   grid-template-columns: 1fr;
   gap: var(--af-gap);
   align-items: start;
 
   @include up(md) {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 1.3fr);
+    // The date whole, the button as wide as its words (2026-12-19).
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) auto;
   }
 }
 
@@ -33,4 +55,12 @@
   > :last-child {
     margin-top: auto;
   }
+}
+
+// No executor yet; the required Word document missing (2026-12-19).
+.noExecutor,
+.documentError {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 0.875rem;
 }

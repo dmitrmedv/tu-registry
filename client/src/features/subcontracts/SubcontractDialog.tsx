@@ -8,22 +8,25 @@ import {
   type SignerDto,
   subcontractDueDate,
 } from '@tu-registry/shared';
-import { type FocusEvent, useRef, useState } from 'react';
+import { type ChangeEvent, type FocusEvent, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { ScanPanel, useScanChange } from '@/features/applications';
 import { useDayOff } from '@/features/calendar';
 import { documentStyles } from '@/features/documents';
 import { defaultSignerOf, useSigners } from '@/features/signers';
 import { useSubcontractors } from '@/features/subcontractors';
-import { formatCalendarDate, tidyAmount } from '@/shared/lib/format';
+import { useTechnicalConditions } from '@/features/technicalConditions';
+import { formatAmountInput, formatCalendarDate, tidyAmount } from '@/shared/lib/format';
 import { notifySuccess } from '@/shared/lib/notify';
 import { downloadFile, openPdf } from '@/shared/lib/pdf';
 import { Button, Dialog, LoadFailed, SelectField, Spinner, TextField } from '@/shared/ui';
+import { type AgreementChoice, choiceLabel, useAgreementSources } from './agreementChoices';
 import { subcontractsApi } from './api';
 import {
   useCreateSubcontract,
   useRemoveSubcontractFile,
   useSubcontractDraft,
+  useSubcontracts,
   useUpdateSubcontract,
   useUploadSubcontractFile,
 } from './queries';
@@ -55,6 +58,10 @@ type Props = {
  */
 export function SubcontractDialog(props: Props) {
   const draft = useSubcontractDraft(props.app.id, !props.subcontract);
+  // The agreements it is made to (2026-12-13), and the subcontracts that took some already.
+  const sources = useAgreementSources(props.app.id);
+  const list = useSubcontracts(props.app.id);
+  const tus = useTechnicalConditions(props.app.id);
   const subcontractors = useSubcontractors();
   // The department's signers (2026-12-01): a new subcontract starts with the default one.
   const signers = useSigners({ department: props.app.department, document: 'SUBCONTRACT' });
@@ -62,11 +69,18 @@ export function SubcontractDialog(props: Props) {
     ? `Договір субпідряду № ${props.subcontract.contractNumber}`
     : 'Новий договір субпідряду';
   const failed =
-    (!props.subcontract && draft.isError && draft) || (subcontractors.isError && subcontractors);
+    (!props.subcontract && draft.isError && draft) ||
+    (subcontractors.isError && subcontractors) ||
+    sources.failed ||
+    (list.isError && list) ||
+    (tus.isError && tus);
   if (
     (!props.subcontract && draft.isPending) ||
     signers.isPending ||
     subcontractors.isPending ||
+    sources.isPending ||
+    list.isPending ||
+    tus.isPending ||
     failed
   ) {
     return (
@@ -89,10 +103,15 @@ export function SubcontractDialog(props: Props) {
         label: row.isActive ? row.name : `${row.name} (неактивний)`,
       })),
   ];
+  // A standard connection has no additional agreements: no choice, the sum typed.
+  const standard = props.subcontract
+    ? props.subcontract.connectionType === 'STANDARD'
+    : tus.data.find((row) => !row.cancellation)?.connectionType === 'STANDARD';
   return (
     <SubcontractForm
       {...props}
       title={title}
+      agreements={standard ? null : sources.choices(list.data, props.subcontract?.id)}
       draft={draft.data}
       options={options}
       signers={signers.data ?? []}
@@ -107,10 +126,13 @@ function SubcontractForm({
   draft,
   options,
   signers,
+  agreements,
   onClose,
   onSaved,
 }: Props & {
   title: string;
+  /** The agreements to choose from; null for a standard connection (2026-12-13). */
+  agreements: AgreementChoice[] | null;
   draft?: SubcontractDraftDto;
   options: { value: string; label: string }[];
   signers: SignerDto[];
@@ -142,7 +164,12 @@ function SubcontractForm({
     formState: { errors, isSubmitting },
   } = useForm<FormInput, unknown, FormData>({
     resolver: zodResolver(formSchema),
-    defaultValues: formDefaults(initial, draft, departmentSigner?.id),
+    defaultValues: formDefaults(
+      initial,
+      draft,
+      departmentSigner?.id,
+      initial ? undefined : agreements?.find((choice) => !choice.takenBy),
+    ),
   });
 
   const save = async (values: FormData) => {
@@ -209,6 +236,32 @@ function SubcontractForm({
       <form id={FORM_ID} onSubmit={onSubmit} noValidate className={documentStyles.formContents}>
         <div className={styles.row}>
           <div className={styles.fields}>
+            {agreements && (
+              <SelectField
+                label="До додаткової угоди"
+                hint="Сума договору — сума по кошторису (субпідряд) черги цієї угоди; можна змінити"
+                error={errors.invoiceId?.message}
+                options={[
+                  { value: '', label: 'Оберіть додаткову угоду', disabled: true },
+                  ...agreements.map((choice) => ({
+                    value: choice.invoiceId,
+                    label: choiceLabel(choice),
+                    disabled: !!choice.takenBy,
+                  })),
+                ]}
+                {...register('invoiceId', {
+                  // The chosen agreement's sum, when its estimate has one.
+                  onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+                    const sum = agreements.find(
+                      (choice) => choice.invoiceId === event.target.value,
+                    )?.subcontractAmount;
+                    if (sum !== null && sum !== undefined) {
+                      setValue('amount', formatAmountInput(sum));
+                    }
+                  },
+                })}
+              />
+            )}
             <TextField
               label="№ договору"
               autoComplete="off"

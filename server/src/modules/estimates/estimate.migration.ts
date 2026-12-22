@@ -33,6 +33,7 @@ export async function moveProjectEstimates() {
       await Estimate.collection.insertOne({
         applicationId: row.applicationId,
         projectId: row._id,
+        queue: 1,
         checkDate: row.estimateCheckDate ?? null,
         amountKopecks: null,
         ...(row.estimateScan && { scan: row.estimateScan }),
@@ -55,4 +56,20 @@ export async function moveProjectEstimates() {
 
 function fieldsProjection() {
   return Object.fromEntries(OLD_FIELDS.map((field) => [field, 1]));
+}
+
+/**
+ * Queues of construction (2026-12-13): the estimates before are the first queue's. The old index
+ * (one current per project) goes, `db:indexes` makes the one per queue.
+ */
+export async function giveEstimatesQueue() {
+  const { modifiedCount } = await Estimate.collection.updateMany(
+    { queue: { $exists: false } },
+    { $set: { queue: 1 } },
+  );
+  const indexes = await Estimate.collection.indexes();
+  if (indexes.some((index) => index.name === 'one_active_per_project')) {
+    await Estimate.collection.dropIndex('one_active_per_project');
+  }
+  return modifiedCount;
 }

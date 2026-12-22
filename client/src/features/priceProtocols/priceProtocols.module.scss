@@ -1,0 +1,64 @@
+// The price protocols of the technical conditions (2026-12-21).
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.head {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  container-type: inline-size;
+}
+
+.itemsTitle {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+// A service: its №, name, price and the remove button; the name on its own line on phones.
+.item {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: end;
+
+  > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  @container (min-width: 560px) {
+    grid-template-columns: 5rem minmax(0, 1fr) 9.5rem auto;
+
+    > :nth-child(2) {
+      grid-column: auto;
+      grid-row: auto;
+    }
+  }
+}
+
+.error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}
+
+.past td {
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}

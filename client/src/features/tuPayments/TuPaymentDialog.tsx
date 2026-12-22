@@ -21,6 +21,7 @@ import {
   useUploadTuPaymentScan,
 } from './queries';
 import {
+  formatAmountInput,
   type FormData,
   formDefaults,
   type FormInput,
@@ -89,7 +90,11 @@ export function TuPaymentDialog({ applicationId, tu, step, onClose, onSaved }: P
     formState: { errors, isSubmitting },
   } = useForm<FormInput, unknown, FormData>({
     resolver: zodResolver(formSchema),
-    defaultValues: formDefaults(tu.payment),
+    // The sum is the price of the conditions by the price protocol (2026-12-21), never typed.
+    defaultValues: {
+      ...formDefaults(tu.payment),
+      ...(tu.price && { amount: formatAmountInput(tu.price.amount) }),
+    },
   });
   const offeredNumber = offered.data;
   useEffect(() => {
@@ -153,6 +158,12 @@ export function TuPaymentDialog({ applicationId, tu, step, onClose, onSaved }: P
   const amountField = (name: 'amount' | 'paidAmount', label: string) => (
     <TextField
       label={label}
+      readOnly={name === 'amount' && !!tu.price}
+      hint={
+        name === 'amount' && tu.price
+          ? `За протоколом цін, п. ${tu.price.code}: змінюється кнопкою «Вартість ТУ»`
+          : undefined
+      }
       amount
       inputMode="decimal"
       autoComplete="off"
@@ -200,6 +211,16 @@ export function TuPaymentDialog({ applicationId, tu, step, onClose, onSaved }: P
                   <TextField
                     label="№ рахунку"
                     autoComplete="off"
+                    // Empty in a new payment: the registry numbers it; a bill it made keeps its
+                    // number and date (2026-12-20).
+                    readOnly={!!payment?.issue}
+                    hint={
+                      payment?.issue
+                        ? 'Рахунок сформовано: № і дату не змінюють'
+                        : payment
+                          ? undefined
+                          : 'Порожнім — № видасть реєстр'
+                    }
                     error={errors.invoiceNumber?.message}
                     {...register('invoiceNumber')}
                   />
@@ -209,6 +230,7 @@ export function TuPaymentDialog({ applicationId, tu, step, onClose, onSaved }: P
                   label="Дата рахунку"
                   type="date"
                   max={today}
+                  readOnly={!!payment?.issue}
                   error={errors.invoiceDate?.message ?? dayOff(watch('invoiceDate'))}
                   {...register('invoiceDate')}
                 />

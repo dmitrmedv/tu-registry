@@ -26,10 +26,11 @@ type ResponseFacts = {
   engineerName: string;
 };
 type TechnicalConditionsFacts = {
-  tuNumber: string;
+  tuNumber: string | null;
   customer: string;
   address: string;
-  preparedDate: Date;
+  /** Null until agreed and registered (2026-12-19): not prepared yet. */
+  preparedDate: Date | null;
   gasFlow: number;
   connectionType: ConnectionType;
   engineer: Types.ObjectId;
@@ -98,12 +99,14 @@ export function summarize(
       [...ordered, ...(tu ? [tu] : [])].map((doc) => [String(doc.engineer), doc.engineer]),
     ).values(),
   ];
+  // Prepared once dated (2026-12-19); the number may come with the date or before it.
+  const prepared = tu?.preparedDate ? tu : null;
   return {
-    stage: stageOf(ordered, tu, { ...later, contract: contractNumbers.length > 0 }),
+    stage: stageOf(ordered, prepared, { ...later, contract: contractNumbers.length > 0 }),
     lastResponseDate: last?.responseDate,
     lastResponseNumber: last?.outgoingNumber,
-    tuDate: tu?.preparedDate,
-    tuNumber: tu?.tuNumber,
+    tuDate: prepared?.preparedDate ?? undefined,
+    tuNumber: tu?.tuNumber ?? undefined,
     gasFlow: tu?.gasFlow,
     connectionType: tu?.connectionType,
     engineerName: (tu ?? last)?.engineerName,
@@ -111,7 +114,7 @@ export function summarize(
     contractNumber: contractNumbers.at(-1),
     documentNumbers: [
       ...ordered.map((r) => r.outgoingNumber),
-      ...(tu ? [tu.tuNumber] : []),
+      ...(tu?.tuNumber ? [tu.tuNumber] : []),
       ...contractNumbers,
     ],
   };

@@ -1,5 +1,5 @@
 import { formatFileSize, type PreviousScanDto } from '@tu-registry/shared';
-import { formatDateTime } from '@/shared/lib/format';
+import { formatDateTime, shortName } from '@/shared/lib/format';
 import { Button } from '@/shared/ui';
 import styles from './documents.module.scss';
 
@@ -22,7 +22,7 @@ export function PreviousScans({ scans, onOpen }: Props) {
             </Button>{' '}
             <span className={styles.muted}>
               {formatFileSize(scan.size)}, {formatDateTime(scan.uploadedAt)},{' '}
-              {scan.uploadedBy.fullName}
+              {shortName(scan.uploadedBy.fullName)}
             </span>
           </li>
         ))}

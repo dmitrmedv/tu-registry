@@ -1,5 +1,6 @@
 import {
   type AuditAction,
+  entersTuInvoices,
   formatHryvnias,
   formatMonth,
   fromKopecks,
@@ -14,16 +15,22 @@ import type { Actor } from '../applications/application.access';
 import type { ApplicationDocument } from '../applications/application.dto';
 import { loadEditableApplication } from '../applications/application.edit.service';
 import { type FieldChange, recordDocumentChange } from '../applications/applicationChange.service';
-import { type RequestContext, recordAudit } from '../audit/audit.service';
+import { type RequestContext, recordAccessDenied, recordAudit } from '../audit/audit.service';
+import { issueOutdated, makeIssue, noSupplier } from '../bills/billIssue';
 import { assertDocumentDate, fieldError, regNumberOf } from '../documents/document.rules';
 import { loadChangeable, loadDocument } from '../documents/document.service';
+import { issueNextBillNumber } from '../numbering/numbering.service';
 import { deleteStoredFile } from '../scans/scan.storage';
+import { priceProtocolInForce } from '../priceProtocols/priceProtocol.service';
+import { loadSupplierDetails } from '../supplier/supplier.service';
+import { priceDateOf } from '../technicalConditions/technicalConditions.price';
 import {
   TECHNICAL_CONDITIONS,
   type TechnicalConditionsRecord,
   technicalConditionsDto,
 } from '../technicalConditions/technicalConditions.service';
 import { paymentFiles, type TuPaymentRecord } from './tuPayment.dto';
+import { tuIssueInput } from './tuPayment.issue';
 import { TuPayment } from './tuPayment.model';
 
 const ALREADY_ENTERED = 'Рахунок до цих технічних умов уже внесено. Оновіть сторінку.';
@@ -155,13 +162,15 @@ export async function saveTuPayment(
   context: RequestContext,
 ) {
   const { app, tu } = await loadPaymentTarget(applicationId, tuId, actor);
+  // The sum is the price of the conditions by the price protocol (2026-12-21), whatever is sent;
+  // older sets without one keep the sum typed.
+  if (tu.price) input = { ...input, amount: fromKopecks(tu.price.amountKopecks) };
   for (const [field, label] of DATE_FIELDS) {
     const value = input[field];
     if (value) await assertDocumentDate(app, field, value, label);
   }
   if (input.actTransferMonth) assertTransferMonth(app, input.actTransferMonth);
   const values = {
-    invoiceNumber: input.invoiceNumber,
     invoiceDate: fromIsoDate(input.invoiceDate),
     amountKopecks: toKopecks(input.amount),
     paidDate: input.paidDate ? fromIsoDate(input.paidDate) : null,
@@ -174,17 +183,44 @@ export async function saveTuPayment(
 
   if (input.version === undefined) {
     if (current) throw new ApiError(409, 'PAYMENT_EXISTS', ALREADY_ENTERED);
+    // The engineer sets the price; the invoice is someone else's (2026-12-21).
+    if (!entersTuInvoices(actor.role)) {
+      await recordAccessDenied(actor.id, { applicationId, required: 'TU_INVOICE' }, context);
+      throw ApiError.forbidden('Рахунок за ТУ вносить не інженер');
+    }
     if (tu.connectionType === 'STANDARD') {
       throw new ApiError(409, 'STANDARD_CONNECTION', STANDARD_HAS_NO_PAYMENT);
     }
+    // The sum comes from the price protocol (2026-12-21): its item is chosen first.
+    if (!tu.price && (await priceProtocolInForce(priceDateOf(tu.preparedDate)))) {
+      throw new ApiError(
+        409,
+        'NO_TU_PRICE',
+        'Спершу визначте вартість ТУ: оберіть пункт протоколу цін («Вартість ТУ»).',
+      );
+    }
     let created;
     try {
-      created = await TuPayment.create({
-        ...values,
-        technicalConditionsId: tu._id,
-        applicationId: app._id,
-        department: app.department,
-        createdBy: actor.id,
+      // An empty number: the next of the registry's numbering, in the invoice's year — in the
+      // transaction, so a failed save gives the number back (2026-12-20).
+      created = await inTransaction(async (session) => {
+        const invoiceNumber =
+          input.invoiceNumber ??
+          String(await issueNextBillNumber(Number(input.invoiceDate.slice(0, 4)), session));
+        const [row] = await TuPayment.create(
+          [
+            {
+              ...values,
+              invoiceNumber,
+              technicalConditionsId: tu._id,
+              applicationId: app._id,
+              department: app.department,
+              createdBy: actor.id,
+            },
+          ],
+          { session },
+        );
+        return row!;
       });
     } catch (error) {
       if (isContractNumberTaken(error)) throw contractNumberTaken(input.contractNumber);
@@ -202,6 +238,15 @@ export async function saveTuPayment(
 
   if (!current) throw paymentNotFound();
   if (input.version !== current.version) throw paymentConflict();
+  const invoiceNumber = input.invoiceNumber ?? current.invoiceNumber;
+  // The bill made by the registry is printed with its number and date: they stay (2026-12-20).
+  if (current.issue) {
+    const locked = `Рахунок № ${current.invoiceNumber} сформовано: його № і дату не змінюють.`;
+    if (invoiceNumber !== current.invoiceNumber) throw fieldError('invoiceNumber', locked);
+    if (input.invoiceDate !== toIsoDate(current.invoiceDate)) {
+      throw fieldError('invoiceDate', locked);
+    }
+  }
   const shown = {
     invoiceNumber: current.invoiceNumber,
     invoiceDate: toIsoDate(current.invoiceDate),
@@ -216,6 +261,7 @@ export async function saveTuPayment(
   };
   const wanted = {
     ...input,
+    invoiceNumber,
     amount: formatHryvnias(input.amount),
     paidAmount: input.paidAmount === null ? null : formatHryvnias(input.paidAmount),
   };
@@ -227,7 +273,7 @@ export async function saveTuPayment(
   try {
     const { matchedCount } = await TuPayment.updateOne(
       { _id: current._id, version: current.version },
-      { $set: { ...values, updatedBy: actor.id }, $inc: { version: 1 } },
+      { $set: { ...values, invoiceNumber, updatedBy: actor.id }, $inc: { version: 1 } },
     );
     if (matchedCount === 0) throw paymentConflict();
   } catch (error) {
@@ -239,10 +285,63 @@ export async function saveTuPayment(
     actor,
     app,
     tu,
-    { _id: current._id, invoiceNumber: input.invoiceNumber },
+    { _id: current._id, invoiceNumber },
     context,
     { changes },
   );
+  return technicalConditionsDto(app, tuId);
+}
+
+/**
+ * «Сформувати рахунок» for the payment (agreed 2026-12-20): the bill on payment with the NBU
+ * QR code, under the payment's number and date (given by the registry or the accounts
+ * department). Its text — sum, the customer and address as in the conditions, the contract,
+ * the supplier's details, the purpose also in the QR code — is kept as made: printing it again
+ * gives the same bill. When the payment or the conditions changed since and the bill says other
+ * (`issueOutdated`), it is made again with the changes, under the same number and date.
+ */
+export async function issueTuPayment(
+  applicationId: string,
+  tuId: string,
+  actor: Actor,
+  context: RequestContext,
+) {
+  const { app, tu } = await loadPaymentTarget(applicationId, tuId, actor);
+  const current = await findPayment(tu);
+  if (!current) throw paymentNotFound();
+  const input = tuIssueInput(current, tu, app);
+  if (current.issue && !issueOutdated(current.issue, input)) {
+    return technicalConditionsDto(app, tuId);
+  }
+  const supplier = await loadSupplierDetails();
+  if (!supplier) throw noSupplier();
+  const issue = await makeIssue({ ...input, supplier, seq: null, actorId: actor.id });
+  await inTransaction(async (session) => {
+    const { matchedCount } = await TuPayment.updateOne(
+      { _id: current._id, version: current.version },
+      { $set: { issue, updatedBy: actor.id }, $inc: { version: 1 } },
+      { session },
+    );
+    if (matchedCount === 0) throw paymentConflict();
+    await auditPayment(
+      'TU_PAYMENT_FORMED',
+      actor,
+      app,
+      tu,
+      current,
+      context,
+      {
+        changes: [
+          {
+            field: 'issue',
+            from: current.issue ? 'сформовано' : null,
+            to: current.issue ? 'сформовано заново зі змінами' : 'сформовано',
+          },
+        ],
+      },
+      session,
+    );
+  });
   return technicalConditionsDto(app, tuId);
 }
 

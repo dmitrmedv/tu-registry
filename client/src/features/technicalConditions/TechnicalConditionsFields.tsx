@@ -2,7 +2,6 @@ import {
   CONNECTION_POINTS,
   type ConnectionType,
   connectionDetailsRequired,
-  type Department,
   GAS_PRESSURES,
   kyivCalendarDate,
   RESPONSIBLE_PARTIES,
@@ -10,22 +9,16 @@ import {
 import type { CSSProperties } from 'react';
 import { useFormContext } from 'react-hook-form';
 import { applicationFormStyles as styles } from '@/features/applications';
-import { useEngineerOptions } from '@/features/engineers';
 import {
   CONNECTION_POINT_LABELS,
-  CONNECTION_TYPE_LABELS,
   GAS_PRESSURE_LABELS,
   RESPONSIBLE_PARTY_LABELS,
 } from '@/shared/lib/labels';
-import {
-  ChoiceField,
-  LoadFailed,
-  SelectField,
-  Spinner,
-  TextAreaField,
-  TextField,
-} from '@/shared/ui';
-import type { FormInput } from './technicalConditionsForm';
+import { toApiError } from '@/shared/api/apiError';
+import { notifyError } from '@/shared/lib/notify';
+import { Button, ChoiceField, TextAreaField, TextField } from '@/shared/ui';
+import { useNextTechnicalConditionsNumber } from './queries';
+import { type FormInput, formSchema } from './technicalConditionsForm';
 import { useDayOff } from '@/features/calendar';
 import layout from './TechnicalConditionsForm.module.scss';
 
@@ -40,6 +33,14 @@ const CONNECTION_TYPE_ORDER: readonly ConnectionType[] = [
   'NON_STANDARD_CAPACITY',
 ];
 
+/** The types as the mock-up of 2026-12-16 (211:1937) names them on the buttons. */
+const SHORT_TYPE_LABELS: Record<ConnectionType, string> = {
+  NON_STANDARD: 'Нестандарт',
+  STANDARD: 'Стандарт',
+  RECONSTRUCTION: 'Реконструкція',
+  NON_STANDARD_CAPACITY: 'Нестандартне (збільшення потужності)',
+};
+
 /** «Надземний», «Підземний»: the legend says it is the pipeline, as in the mock-up. */
 const SHORT_POINT_LABELS = Object.fromEntries(
   CONNECTION_POINTS.map((point) => [
@@ -51,60 +52,91 @@ const SHORT_POINT_LABELS = Object.fromEntries(
 /** Up to three segments in a row; the rest wrap, a lone last one across the whole row. */
 const columns = (count: number) => ({ '--choices': Math.min(count, 3) }) as CSSProperties;
 
-/** Number, date and engineer: the document itself, side by side. */
-export function DocumentFields({
-  department,
-  engineerId,
-}: {
-  department: Department;
-  /** Kept on offer even when deactivated since. */
-  engineerId?: string;
-}) {
+type DocumentFieldsProps = {
+  executor: string | null;
+  applicationId: string;
+  /** The set being edited: its own number is free to it. */
+  tuId?: string;
+};
+
+/**
+ * Number and date: the document itself, side by side, then «Реєстрація ТУ» (2026-12-19). No
+ * engineer to choose: the conditions are written to the application's executor, named here.
+ */
+export function DocumentFields({ executor, applicationId, tuId }: DocumentFieldsProps) {
   const dayOff = useDayOff();
   const {
     register,
     watch,
+    getValues,
+    setValue,
     formState: { errors },
   } = useFormContext<FormInput>();
-  const { query: engineers, options: engineerOptions } = useEngineerOptions(department, engineerId);
+  const next = useNextTechnicalConditionsNumber(applicationId);
+  // Every required field filled: the form's own rules, the number and date aside; not once
+  // both are there (2026-12-19).
+  const registered = !!watch('tuNumber') && !!watch('preparedDate');
+  const ready =
+    executor !== null &&
+    !registered &&
+    formSchema.safeParse({ ...watch(), tuNumber: null, preparedDate: null, overdueReason: '' })
+      .success;
+  // The smallest free number in the date's year (today's, if none); both may be typed instead.
+  const registerTu = async () => {
+    const date = (getValues('preparedDate') as string | null | undefined) || kyivCalendarDate();
+    try {
+      const tuNumber = await next.mutateAsync({ date, tuId });
+      const options = { shouldDirty: true, shouldValidate: true };
+      setValue('preparedDate', date, options);
+      setValue('tuNumber', tuNumber, options);
+    } catch (error) {
+      notifyError(toApiError(error).message);
+    }
+  };
   return (
-    <div className={layout.documentRow}>
-      <TextField
-        label="Номер ТУ"
-        autoComplete="off"
-        error={errors.tuNumber?.message}
-        {...register('tuNumber')}
-      />
-      <TextField
-        label="Дата ТУ"
-        type="date"
-        max={kyivCalendarDate()}
-        error={errors.preparedDate?.message ?? dayOff(watch('preparedDate'))}
-        {...register('preparedDate')}
-      />
-      {engineers.isPending ? (
-        // An uncontrolled select would otherwise settle on whichever option comes first.
-        <Spinner label="Завантаження інженерів…" />
-      ) : engineers.isError ? (
-        <LoadFailed error={engineers.error} onRetry={() => engineers.refetch()} />
-      ) : (
-        <SelectField
-          label="Виконавець"
-          options={engineerOptions}
-          hint={
-            engineerOptions.length === 1
-              ? 'В управлінні ще немає інженерів: їх додає адміністратор'
-              : undefined
-          }
-          error={errors.engineer?.message}
-          {...register('engineer')}
+    <>
+      <div className={layout.documentRow}>
+        {/* Given once agreed (2026-12-19): optional, so no * on them; the date is today's by
+            default, sent only with a number. */}
+        <TextField
+          label="Номер ТУ"
+          autoComplete="off"
+          error={errors.tuNumber?.message}
+          {...register('tuNumber')}
         />
+        <TextField
+          label="Дата ТУ"
+          type="date"
+          max={kyivCalendarDate()}
+          error={
+            errors.preparedDate?.message ??
+            dayOff((watch('preparedDate') as string | null | undefined) ?? '')
+          }
+          {...register('preparedDate')}
+        />
+        <div className={layout.registerTu}>
+          <span className={layout.labelSpace} aria-hidden="true">
+            &nbsp;
+          </span>
+          <Button variant="primary" disabled={!ready} loading={next.isPending} onClick={registerTu}>
+            Реєстрація ТУ
+          </Button>
+        </div>
+      </div>
+      {executor === null && (
+        <p className={layout.noExecutor} role="alert">
+          Виконавця заяви не призначено: ТУ записуються на виконавця, тож спершу призначте його в
+          картці заяви.
+        </p>
       )}
-    </div>
+    </>
   );
 }
 
-/** Customer and address as written in the conditions (the application's by default). */
+/**
+ * Customer, the object's name and purpose and its location as written in the conditions (the
+ * application's customer and address by default; Figma 2026-12-16).
+ */
 export function CustomerFields() {
   const {
     register,
@@ -112,15 +144,42 @@ export function CustomerFields() {
   } = useFormContext<FormInput>();
   return (
     <>
-      <TextField
+      {/* As the name (2026-12-19): a long customer wraps. */}
+      <TextAreaField
         label="Замовник за ТУ"
+        aria-required
+        rows={3}
+        autoGrow
         autoComplete="off"
+        className={styles.address}
         error={errors.customer?.message}
         {...register('customer')}
       />
       <TextAreaField
-        label="Адреса за ТУ"
+        label="Назва"
+        aria-required
         rows={3}
+        autoGrow
+        autoComplete="off"
+        className={styles.address}
+        error={errors.objectName?.message}
+        {...register('objectName')}
+      />
+      <TextAreaField
+        label="Функціональне призначення"
+        aria-required
+        rows={3}
+        autoGrow
+        autoComplete="off"
+        className={styles.address}
+        error={errors.functionalPurpose?.message}
+        {...register('functionalPurpose')}
+      />
+      <TextAreaField
+        label="Адреса"
+        aria-required
+        rows={3}
+        autoGrow
         autoComplete="off"
         className={styles.address}
         error={errors.address?.message}
@@ -131,10 +190,10 @@ export function CustomerFields() {
 }
 
 /**
- * For a reconstruction capacity, pressure and point may stay empty (2026-11-26): said in the
- * label, so the card keeps its height (2026-12-12); a second click clears a chosen segment.
+ * Required fields carry a red * (the application form's styles, `aria-required`); for a
+ * reconstruction capacity, pressure and point may stay empty (2026-11-26), so theirs goes
+ * (2026-12-19, was «(необовʼязково)» in the label); a second click clears a chosen segment.
  */
-const OPTIONAL = ' (необовʼязково)';
 
 /**
  * The connection's type, pressure and point, who does what, the capacity: the
@@ -147,9 +206,8 @@ export function ConnectionFields() {
     formState: { errors },
   } = useFormContext<FormInput>();
   const type = watch('connectionType');
-  const optional = !!type && !connectionDetailsRequired(type);
-  const optionalMark = optional ? OPTIONAL : '';
-  const types = options(CONNECTION_TYPE_ORDER, CONNECTION_TYPE_LABELS);
+  const required = !type || connectionDetailsRequired(type);
+  const types = options(CONNECTION_TYPE_ORDER, SHORT_TYPE_LABELS);
   const pressures = options(GAS_PRESSURES, GAS_PRESSURE_LABELS);
   const points = options(CONNECTION_POINTS, SHORT_POINT_LABELS);
   const parties = options(RESPONSIBLE_PARTIES, RESPONSIBLE_PARTY_LABELS);
@@ -158,6 +216,7 @@ export function ConnectionFields() {
       <div style={columns(types.length)}>
         <ChoiceField
           legend="Тип приєднання"
+          aria-required
           options={types}
           error={errors.connectionType?.message}
           {...register('connectionType')}
@@ -165,7 +224,8 @@ export function ConnectionFields() {
       </div>
       <div style={columns(pressures.length)}>
         <ChoiceField
-          legend={`Тиск газу${optionalMark}`}
+          legend="Тиск газу"
+          aria-required={required}
           options={pressures}
           error={errors.gasPressure?.message}
           {...register('gasPressure')}
@@ -173,7 +233,8 @@ export function ConnectionFields() {
       </div>
       <div style={columns(points.length)}>
         <ChoiceField
-          legend={`Точка приєднання${optionalMark}`}
+          legend="Точка приєднання"
+          aria-required={required}
           options={points}
           error={errors.connectionPoint?.message}
           {...register('connectionPoint')}
@@ -192,7 +253,8 @@ export function ConnectionFields() {
         {...register('meterInstaller')}
       />
       <TextField
-        label={`Потужність, м³/год${optionalMark}`}
+        label="Q, м³/год"
+        aria-required={required}
         className={layout.capacity}
         inputMode="decimal"
         autoComplete="off"
@@ -204,19 +266,35 @@ export function ConnectionFields() {
   );
 }
 
-/** The comment to the conditions (2026-12-12). */
-export function CommentField() {
+/**
+ * Where the capacity is provided, the object's connection point and the forecast metering point
+ * (2026-12-19): in the third card, written like the name.
+ */
+export function PointFields() {
   const {
     register,
     formState: { errors },
   } = useFormContext<FormInput>();
-  return (
+  const field = (
+    name: 'capacityLocation' | 'objectConnectionPoint' | 'meteringPoint',
+    label: string,
+  ) => (
     <TextAreaField
-      label="Коментар"
+      label={label}
+      aria-required
       rows={3}
-      className={styles.comment}
-      error={errors.comment?.message}
-      {...register('comment')}
+      autoGrow
+      autoComplete="off"
+      className={styles.address}
+      error={errors[name]?.message}
+      {...register(name)}
     />
+  );
+  return (
+    <>
+      {field('capacityLocation', 'Місце забезпечення потужності')}
+      {field('objectConnectionPoint', 'Точка приєднання обʼєкта')}
+      {field('meteringPoint', 'Прогнозована точка вимірювання')}
+    </>
   );
 }

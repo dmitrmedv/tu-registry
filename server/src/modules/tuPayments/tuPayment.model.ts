@@ -5,6 +5,7 @@ import {
   TU_PAYMENT_CONTRACT_NUMBER_MAX,
 } from '@tu-registry/shared';
 import { type InferSchemaType, Schema, model } from 'mongoose';
+import { issueSchema } from '../bills/bill.model';
 import { scanRecordSchema } from '../scans/scanRecord.schema';
 
 /**
@@ -63,6 +64,8 @@ const tuPaymentSchema = new Schema(
     // The signed contract's scan (PDF) and the contract as a Word document (DOCX).
     contractScan: { type: scanRecordSchema, default: undefined },
     contractDocument: { type: scanRecordSchema, default: undefined },
+    // The bill on payment with the QR code the registry made (2026-12-20), kept as made.
+    issue: { type: issueSchema, default: undefined },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     version: { type: Number, default: 1, min: 1 },

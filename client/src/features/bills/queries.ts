@@ -82,3 +82,9 @@ export const useDeleteBill = (applicationId: string) =>
   useBillMutation(({ id, version }: { id: string; version: number }) =>
     api.remove(applicationId, id, version),
   );
+
+/** «Сформувати рахунок» (2026-12-20): the bill changed goes into the list at once, like a scan. */
+export const useIssueBillLine = (applicationId: string) =>
+  useBillScanMutation(applicationId, ({ id, key }: { id: string; key: string }) =>
+    api.issue(applicationId, id, key),
+  );

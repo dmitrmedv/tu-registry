@@ -48,6 +48,7 @@ describe('settlement, area type and the registry search and sort', () => {
     expect((await list({})).body.data[0]).toMatchObject({
       settlement: 'с. Гора',
       areaType: 'RURAL',
+      submissionMethod: 'IN_PERSON',
     });
   });
 
@@ -91,6 +92,7 @@ describe('settlement, area type and the registry search and sort', () => {
       customer: 'Б',
       settlement: 'с. Гора',
       areaType: 'RURAL',
+      submissionMethod: 'IN_PERSON',
       customerRepresentative: 'Коваль Олена',
     });
 
@@ -112,6 +114,34 @@ describe('settlement, area type and the registry search and sort', () => {
 
     const change = await ApplicationChange.findOne({ action: 'UPDATED' }).lean();
     expect(change!.changes).toEqual([{ field: 'areaType', oldValue: 'URBAN', newValue: 'RURAL' }]);
+  });
+
+  it('requires the submission method; filters, sorts and records its change (2026-12-17)', async () => {
+    const { submissionMethod: _m, ...without } = applicationFields;
+    const refused = await request(app).post(APPLICATIONS).set(user.auth).send(without);
+    expect(refused.body.error.details.fieldErrors).toEqual({
+      submissionMethod: ['Оберіть спосіб надання заяви'],
+    });
+
+    const personal = await register({ customer: 'А' });
+    await register({ customer: 'Б', submissionMethod: 'SERVICE' });
+    expect((await Application.findById(personal.id).lean())!.submissionMethod).toBe('IN_PERSON');
+    expect(await customers({ submissionMethod: 'SERVICE' })).toEqual(['Б']);
+    // By the name: «Особисто» before «Через сервіс».
+    expect(await customers({ sort: 'submissionMethod' })).toEqual(['А', 'Б']);
+    expect(await customers({ sort: '-submissionMethod' })).toEqual(['Б', 'А']);
+
+    // An older record has none until edited; the change is in the history.
+    await Application.updateOne({ _id: personal.id }, { $unset: { submissionMethod: 1 } });
+    expect((await list({ submissionMethod: 'IN_PERSON' })).body.data).toEqual([]);
+    await request(app)
+      .patch(`${APPLICATIONS}/${personal.id}`)
+      .set(user.auth)
+      .send({ submissionMethod: 'SERVICE', version: 1 });
+    const change = await ApplicationChange.findOne({ action: 'UPDATED' }).lean();
+    expect(change!.changes).toEqual([
+      { field: 'submissionMethod', oldValue: null, newValue: 'SERVICE' },
+    ]);
   });
 
   describe('sorting', () => {
@@ -321,7 +351,12 @@ describe('a long address (2026-12-05)', () => {
       .post(`${APPLICATIONS}/${id}/technical-conditions`)
       .set(owner.auth)
       .send({
-        tuNumber: '0032/ТУ',
+        tuNumber: '32',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
         preparedDate: saved.body.regDate,
         engineer: engineer.body.id,
         gasFlow: '2,5',

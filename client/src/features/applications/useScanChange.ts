@@ -10,6 +10,8 @@ const KEEP: ScanChange = { kind: 'keep' };
 type Actions = {
   upload: (file: File, onProgress?: (percent: number) => void) => Promise<unknown>;
   remove: () => Promise<unknown>;
+  /** What the notification calls the file: «Скан» by default. */
+  label?: string;
 };
 
 /** The scan change chosen on an edit page, applied by its form after the fields are saved. */
@@ -30,7 +32,7 @@ export function useScanChange(actions: Actions) {
       setChange(KEEP);
     } catch (failure) {
       const action = change.kind === 'remove' ? 'видалено' : 'завантажено';
-      notifyError(`Скан не ${action}: ${toApiError(failure).message}`);
+      notifyError(`${actions.label ?? 'Скан'} не ${action}: ${toApiError(failure).message}`);
       throw failure;
     } finally {
       setProgress(null);

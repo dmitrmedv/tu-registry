@@ -14,7 +14,7 @@ import { invoiceFiles } from '../invoices/invoice.service';
 import { Project } from '../projects/project.model';
 import { PROJECT_FILE_FIELDS, type ProjectRecord, projectFiles } from '../projects/project.service';
 import { departmentCode } from '../departments/department.service';
-import { documentFileIds } from '../documents/document.dto';
+import { documentFileIds, wordDocumentFiles } from '../documents/document.dto';
 import { PAYMENT_FILE_FIELDS, paymentFiles } from '../tuPayments/tuPayment.dto';
 import { TuPayment } from '../tuPayments/tuPayment.model';
 import { ApplicationResponse } from '../responses/response.model';
@@ -50,14 +50,12 @@ export async function deleteApplication(
   const conditions = await TechnicalConditions.find(byApplication)
     .select('scan previousScans document')
     .lean();
-  const documents = [
-    ...(await ApplicationResponse.find(byApplication).select('scan previousScans').lean()),
-    ...conditions,
-  ];
-  // The conditions' Word documents (2026-12-19).
-  const tuDocuments = conditions.flatMap((tu) =>
-    tu.document ? [{ fileId: tu.document.fileId, type: 'docx' as const }] : [],
-  );
+  const responses = await ApplicationResponse.find(byApplication)
+    .select('scan previousScans document')
+    .lean();
+  const documents = [...responses, ...conditions];
+  // The Word documents of the conditions (2026-12-19) and the responses (2026-12-26).
+  const wordDocuments = wordDocumentFiles(documents);
   const payments = await TuPayment.find(byApplication).select(PAYMENT_FILE_FIELDS).lean();
   const contracts = await Contract.find(byApplication).select('document scan').lean();
   const projects = await Project.find(byApplication)
@@ -108,7 +106,7 @@ export async function deleteApplication(
   await Promise.all([
     ...files.map(deleteScanFile),
     ...[
-      ...tuDocuments,
+      ...wordDocuments,
       ...paymentFiles(payments),
       ...contractFiles(contracts),
       ...projectFiles(projects),

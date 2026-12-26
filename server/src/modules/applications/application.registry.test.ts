@@ -7,6 +7,7 @@ import {
   applicationFields,
   registerApplication,
   signedInWithAuth,
+  RESPONSE_REMARKS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -52,8 +53,8 @@ describe('registry: stage, documents, engineers', () => {
     const respond = (id: string, outgoingNumber: string, responseDate: string, engineer = boiko) =>
       request(app)
         .post(`${APPLICATIONS}/${id}/responses`)
-        .set(owner.auth)
-        .send({ outgoingNumber, responseDate, engineer });
+        .set(admin.auth)
+        .send({ outgoingNumber, responseDate, engineer, ...RESPONSE_REMARKS });
     await respond(ids.answered, '125/01-15', '2026-11-04', tkach);
     const resumed = await respond(ids.resumed, '130/01-15', '2026-11-05');
     await request(app)

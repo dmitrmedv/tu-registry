@@ -144,8 +144,10 @@ test('the head of the ВТВ, from another department, assigns the engineer in t
   });
   expect(lateAssigned.ok(), await lateAssigned.text()).toBe(true);
   await engineerPage.goto(`/applications/${lateApp.id}`);
-  // Stage 5: the card says the TU term has passed.
-  await expect(engineerPage.getByText(/^Строк видачі ТУ минув/)).toBeVisible();
+  // The card's title says the TU term has passed (2026-12-26).
+  await expect(engineerPage.getByRole('group', { name: 'Стан заяви' })).toContainText(
+    'ТУ прострочено',
+  );
   await addModule(engineerPage, 'Відповідь');
   const responseDialog = engineerPage.getByRole('dialog', { name: 'Нова відповідь' });
   await responseDialog.getByLabel('Дата відповіді').fill('2025-10-15');

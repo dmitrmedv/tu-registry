@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   AnnulDialog,
+  canAddResponse,
   ApplicationDetails,
   canAnnul,
   canAssign,
@@ -28,7 +29,7 @@ import {
 } from '@/features/cardModules';
 import { useContracts } from '@/features/contracts';
 import { ScanButton, TabToolsContext } from '@/features/documents';
-import { ProcessingSection, TuDeadlineNotice } from '@/features/processing';
+import { ApplicationStatus, ProcessingSection } from '@/features/processing';
 import { tuTitle, useTechnicalConditions } from '@/features/technicalConditions';
 import { toApiError } from '@/shared/api/apiError';
 import { useHeightVariable } from '@/shared/hooks/useHeightVariable';
@@ -149,7 +150,7 @@ export function ApplicationPage() {
         <div className={styles.column}>
           <div className={styles.title}>
             <h1>Заява {app.regNumber}</h1>
-            {/* No stage badge (agreed 2026-11-17): the timeline and the tabs show it. */}
+            {/* The state itself is on the right of the title (2026-12-26). */}
             {app.status === 'ANNULLED' && <Badge tone="danger">Анульовано</Badge>}
           </div>
           {/* A long address (2026-12-05): shortened with «…», all of it on hover. */}
@@ -177,9 +178,9 @@ export function ApplicationPage() {
             <p className={styles.columnTitle}>інв. №{app.inventoryNumber}</p>
           </div>
         )}
-        {/* The TU's term, on the right of the title (mock-up of 2026-12-19). */}
+        {/* The state and the TU's term, on the right of the title (2026-12-26). */}
         <div className={styles.notice}>
-          <TuDeadlineNotice app={app} />
+          <ApplicationStatus app={app} />
         </div>
       </header>
 
@@ -291,7 +292,10 @@ export function ApplicationPage() {
       )}
       {dialog === 'module' && (
         <ChooseModuleDialog
-          modules={modules}
+          modules={modules.filter(
+            // A registrar gives no response (2026-12-26): not offered.
+            (module) => module.id !== 'response' || canAddResponse(app, user),
+          )}
           added={(module) => presence[module] !== false}
           onClose={closeDialog}
           onChoose={(module) => {

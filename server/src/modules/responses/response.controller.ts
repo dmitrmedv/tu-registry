@@ -136,3 +136,30 @@ export const downloadScan: RequestHandler = async (req, res, next) => {
     await scanService.responseScanFile(params.id, params.rid, query.file, req.user!),
   );
 };
+
+/** The response's Word document (2026-12-26), optional: added, replaced or removed. */
+export const uploadDocument: RequestHandler = async (req, res) => {
+  const { params } = parseRequest(req, { params: responseParamsSchema });
+  if (!req.file) throw ApiError.badRequest('Оберіть файл .docx');
+  res.json(
+    await scanService.attachResponseDocument(
+      params.id,
+      params.rid,
+      req.file,
+      req.user!,
+      requestContext(req),
+    ),
+  );
+};
+
+export const downloadDocument: RequestHandler = async (req, res, next) => {
+  const { params } = parseRequest(req, { params: responseParamsSchema });
+  sendScanFile(res, next, await scanService.responseDocumentFile(params.id, params.rid, req.user!));
+};
+
+export const removeDocument: RequestHandler = async (req, res) => {
+  const { params } = parseRequest(req, { params: responseParamsSchema });
+  res.json(
+    await scanService.removeResponseDocument(params.id, params.rid, req.user!, requestContext(req)),
+  );
+};

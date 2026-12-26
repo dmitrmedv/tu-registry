@@ -38,6 +38,7 @@ test('every page fits a 375 px phone screen', async ({ page }, testInfo) => {
     headers,
     data: {
       outgoingNumber: '12345/01-15/2026-ДОВГИЙ-НОМЕР-ВИХІДНОГО',
+      description: 'Уточнити площу будинку',
       responseDate: today,
       engineer: ((await engineer.json()) as { id: string }).id,
     },

@@ -425,7 +425,7 @@ describe('ApplicationPage', () => {
   });
 
   it('keeps the tab in the address, switches tabs with the arrows', async () => {
-    const { user } = openCard(owner, makeApplication(), { search: '?tab=tu', withDocuments: true });
+    const { user } = openCard(admin, makeApplication(), { search: '?tab=tu', withDocuments: true });
 
     const tu = await screen.findByRole('tab', { name: 'ТУ' });
     expect(tu).toHaveAttribute('aria-selected', 'true');

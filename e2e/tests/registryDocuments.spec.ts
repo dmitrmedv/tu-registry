@@ -27,7 +27,12 @@ test('the registry shows, sorts, filters and searches by responses and technical
   await createApplication(page.request, headers, { customer: `${prefix} без документів` });
   const response = await page.request.post(`/api/v1/applications/${answered.id}/responses`, {
     headers,
-    data: { outgoingNumber: '125/01-15', responseDate: today, engineer: engineer.id },
+    data: {
+      outgoingNumber: '125/01-15',
+      responseDate: today,
+      engineer: engineer.id,
+      description: 'Уточнити площу',
+    },
   });
   expect(response.ok(), await response.text()).toBe(true);
   const tu = await page.request.post(`/api/v1/applications/${prepared.id}/technical-conditions`, {

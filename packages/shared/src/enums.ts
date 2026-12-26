@@ -16,6 +16,13 @@ export const seesAllDepartments = (role: Role) => role === 'ADMIN' || role === '
 export const canAssignEngineers = (role: Role) => role === 'ADMIN' || role === 'VTV_HEAD';
 
 /**
+ * Who gives a response (2026-12-26): the engineer the application is assigned to — an engineer
+ * sees no others — and the head of the ВТВ or an admin, who alone may give one past its term;
+ * never a registrar, who still marks how it was delivered and when the documents came.
+ */
+export const canCreateResponses = (role: Role) => role !== 'USER';
+
+/**
  * Who registers applications and so edits and annuls them, sees «Фактично внесено» (2026-12-19):
  * registrars and admins; never the ВТВ's engineers or head.
  */

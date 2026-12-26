@@ -180,14 +180,15 @@ describe('the head of the ВТВ dashboard (2026-12-19)', () => {
     expect(overdue).toHaveTextContent('Бойко А.');
     expect(free).toHaveTextContent('Не призначено');
     expect(prepared).toHaveTextContent('Бойко А.');
-    // Coloured by the term: overdue, ≤ 3 days (orange), paused, prepared.
+    // Coloured by the term: overdue, ≤ 5 days (orange), paused, prepared.
     expect(overdue.className).toMatch(/overdue/);
     expect(free.className).toMatch(/urgent/);
     expect(paused.className).toMatch(/paused/);
     expect(prepared.className).toMatch(/prepared/);
     expect(free).toHaveTextContent('2 роб. дн.');
     expect(free).toHaveTextContent('Не розписано');
-    expect(paused).toHaveTextContent('на паузі (7 роб. дн.)');
+    expect(paused).toHaveTextContent('на паузі');
+    expect(paused).not.toHaveTextContent('роб. дн.');
     expect(paused).toHaveTextContent('Уточнення даних');
     // Prepared: in how many working days of the term (2026-12-19).
     expect(prepared).toHaveTextContent('за 8 з 10 роб. дн.');
@@ -263,6 +264,14 @@ describe('the head of the ВТВ dashboard (2026-12-19)', () => {
     const [tr] = within(table).getAllByRole('row').slice(1) as [HTMLElement];
     expect(tr.className).toMatch(/inWork/);
     expect(tr).toHaveTextContent('Гук О.В.');
+  });
+
+  it('colours a row orange from 5 working days left, as the card does (2026-12-26)', async () => {
+    serveBoard([row({ status: 'IN_WORK', tu: clock({ remaining: 5 }) })]);
+    renderApp('/');
+    const table = await screen.findByRole('table', { name: 'Заяви ВТВ' });
+    const [tr] = within(table).getAllByRole('row').slice(1) as [HTMLElement];
+    expect(tr.className).toMatch(/urgent/);
   });
 
   it('shows TU without a number «На узгодженні», the row blue (2026-12-20)', async () => {

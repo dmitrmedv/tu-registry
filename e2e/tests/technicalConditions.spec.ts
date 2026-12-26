@@ -30,7 +30,12 @@ test('technical conditions after a response: one valid set, replaced only after 
   const response = (await (
     await page.request.post(`/api/v1/applications/${id}/responses`, {
       headers,
-      data: { outgoingNumber: '125/01-15', responseDate: today, engineer: engineer.id },
+      data: {
+        outgoingNumber: '125/01-15',
+        responseDate: today,
+        engineer: engineer.id,
+        description: 'Уточнити площу',
+      },
     })
   ).json()) as { id: string };
   await page.request.patch(`/api/v1/applications/${id}/responses/${response.id}`, {

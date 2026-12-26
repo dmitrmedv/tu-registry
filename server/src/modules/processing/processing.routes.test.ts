@@ -7,6 +7,7 @@ import {
   type ApiSession,
   registerApplication,
   signedInWithAuth,
+  RESPONSE_REMARKS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -61,11 +62,12 @@ describe('processing of an application: stage, deadlines, timeline', () => {
     (
       await request(app)
         .post(at('/responses'))
-        .set(owner.auth)
+        .set(admin.auth)
         .send({
           outgoingNumber: '125/01-15',
           responseDate: '2026-11-04',
           engineer: engineerId,
+          ...RESPONSE_REMARKS,
           ...body,
         })
     ).body as { id: string; version: number };
@@ -108,19 +110,19 @@ describe('processing of an application: stage, deadlines, timeline', () => {
     expect(await stage()).toBe('RESPONDED');
     await documentsCame(first, '2026-11-05');
     expect(await stage()).toBe('IN_PROGRESS');
-    // Another response after the documents: answered again, waiting again.
-    const second = await respond({ outgoingNumber: '130/01-15', responseDate: '2026-11-05' });
-    expect(await stage()).toBe('RESPONDED');
 
     now.mockReturnValue(new Date('2026-11-13T09:00:00Z'));
     const tu = await prepareTu();
     expect(await stage()).toBe('TU_PREPARED');
 
     await cancel('technical-conditions', tu.id, 1);
-    expect(await stage()).toBe('RESPONDED');
-    await cancel('responses', second.id, 1);
     expect(await stage()).toBe('IN_PROGRESS');
-    expect((await processing()).body.stage).toBe('IN_PROGRESS');
+    await cancel('responses', first.id, 2);
+    expect(await stage()).toBe('REGISTERED');
+    // Given anew in place of the cancelled one: waiting for documents again.
+    await respond({ outgoingNumber: '130/01-15', responseDate: '2026-11-05' });
+    expect(await stage()).toBe('RESPONDED');
+    expect((await processing()).body.stage).toBe('RESPONDED');
   });
 
   it('keeps a summary of the documents in force for the registry', async () => {
@@ -151,8 +153,13 @@ describe('processing of an application: stage, deadlines, timeline', () => {
 
     const res = await request(app)
       .post(at('/responses'))
-      .set(owner.auth)
-      .send({ outgoingNumber: '125/01-15', responseDate: '2026-11-04', engineer: engineerId });
+      .set(admin.auth)
+      .send({
+        outgoingNumber: '125/01-15',
+        responseDate: '2026-11-04',
+        engineer: engineerId,
+        ...RESPONSE_REMARKS,
+      });
 
     expect(res.status).toBe(500);
     expect(await ApplicationResponse.countDocuments()).toBe(0);
@@ -185,6 +192,31 @@ describe('processing of an application: stage, deadlines, timeline', () => {
         paused: true,
       },
     });
+  });
+
+  it('tells the state of the card as the registry does (2026-12-26)', async () => {
+    const status = async () => (await processing()).body.status;
+    expect(await status()).toBe('UNASSIGNED');
+    await Application.updateOne(
+      { _id: applicationId },
+      { $set: { assignment: { engineer: engineerId, engineerName: 'Бойко Андрій' } } },
+    );
+    expect(await status()).toBe('IN_WORK');
+    const response = await respond();
+    expect(await status()).toBe('CLARIFICATION');
+    await cancel('responses', response.id, 1);
+
+    now.mockReturnValue(new Date('2026-11-20T09:00:00Z'));
+    expect(await status()).toBe('OVERDUE');
+    now.mockReturnValue(new Date('2026-11-13T09:00:00Z'));
+    await prepareTu();
+    expect(await status()).toBe('TU_PREPARED');
+    // A later document: from the stored summary, which counts them all.
+    await Application.updateOne(
+      { _id: applicationId },
+      { $set: { 'processing.stage': 'BILL_ISSUED' } },
+    );
+    expect(await status()).toBe('BILL_ISSUED');
   });
 
   it('counts by the calendar and shows what is overdue', async () => {
@@ -241,10 +273,10 @@ describe('processing of an application: stage, deadlines, timeline', () => {
   });
 
   it('lays out the timeline in the order things happened, cancelled ones in place', async () => {
-    const first = await respond({ responseDate: '2026-11-04' });
-    await documentsCame(first, '2026-11-05');
     const wrong = await respond({ outgoingNumber: 'помилкова', responseDate: '2026-11-05' });
     await cancel('responses', wrong.id, 1);
+    const first = await respond({ responseDate: '2026-11-04' });
+    await documentsCame(first, '2026-11-05');
     now.mockReturnValue(new Date('2026-11-13T09:00:00Z'));
     await prepareTu({ preparedDate: '2026-11-12' });
 

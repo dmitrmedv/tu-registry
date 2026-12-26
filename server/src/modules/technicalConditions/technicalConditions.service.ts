@@ -24,8 +24,19 @@ import { loadApplication, loadEditableApplication } from '../applications/applic
 import { recordAccessDenied, type RequestContext } from '../audit/audit.service';
 import { loadExceptions } from '../calendar/calendar.service';
 import { countWorkingDays } from '../calendar/workingDays';
-import { type DocumentRecord, documentDtoParts, documentFileIds } from '../documents/document.dto';
-import { assertDocumentDate, fieldError, resolveEngineer } from '../documents/document.rules';
+import {
+  type DocumentRecord,
+  documentDtoParts,
+  documentFileIds,
+  type ScanRecord,
+  wordDocumentDtos,
+} from '../documents/document.dto';
+import {
+  assertDocumentDate,
+  executorOf,
+  fieldError,
+  resolveEngineer,
+} from '../documents/document.rules';
 import {
   auditDocument,
   cancelDocument,
@@ -41,8 +52,6 @@ import { overdueReasonFor } from '../processing/overdue';
 import { deleteScanFile, deleteStoredFile } from '../scans/scan.storage';
 import { paymentDtos, paymentFiles } from '../tuPayments/tuPayment.dto';
 import { TuPayment } from '../tuPayments/tuPayment.model';
-import { findUserSummaries } from '../users/user.service';
-import type { ScanRecord } from '../documents/document.dto';
 import { TechnicalConditions } from './technicalConditions.model';
 import {
   priceDateOf,
@@ -94,6 +103,7 @@ export const TECHNICAL_CONDITIONS: DocumentKind<TechnicalConditionsRecord> = {
   // Not numbered yet (2026-12-19): a dash.
   history: { kind: 'TECHNICAL_CONDITIONS', number: (tu) => tu.tuNumber ?? '—' },
   messages: {
+    noWordDocument: 'Документ ТУ не знайдено',
     notFound: 'Технічні умови не знайдено',
     conflict:
       'Технічні умови щойно змінив інший користувач. Завантажте актуальні дані й повторіть зміни.',
@@ -109,33 +119,17 @@ export const TECHNICAL_CONDITIONS: DocumentKind<TechnicalConditionsRecord> = {
 
 const alreadyValid = () => new ApiError(409, 'DOCUMENT_TAKEN', ALREADY_VALID);
 
-/**
- * Who the conditions are written to (2026-12-19): the application's executor, kept even when
- * deactivated since. `requested` counts only for an application nobody is assigned to (older
- * clients); without either the conditions wait for the assignment.
- */
-async function executorOf(app: ApplicationDocument, requested: string | undefined) {
-  const assigned = app.assignment?.engineerId ? String(app.assignment.engineerId) : null;
-  if (assigned) return resolveEngineer(app, assigned, assigned);
-  if (requested) return resolveEngineer(app, requested);
-  throw new ApiError(
-    409,
-    'NOT_ASSIGNED',
-    'Виконавця заяви не призначено: ТУ записуються на виконавця, тож спершу призначте його в картці заяви.',
-  );
-}
-
 /** Technical conditions with their working days from the registration (current calendar). */
 async function toDtos(
   app: ApplicationDocument,
   rows: TechnicalConditionsRecord[],
 ): Promise<TechnicalConditionsDto[]> {
   const regDate = toIsoDate(app.regDate);
-  const [exceptions, common, payments, uploaders] = await Promise.all([
+  const [exceptions, common, payments, wordDocument] = await Promise.all([
     loadExceptions(regDate),
     documentDtoParts(rows),
     paymentDtos(app, rows),
-    findUserSummaries(rows.map((row) => (row.document ? String(row.document.uploadedBy) : null))),
+    wordDocumentDtos(rows),
   ]);
   return rows.map((row) => ({
     ...common(row),
@@ -152,17 +146,7 @@ async function toDtos(
     capacityLocation: row.capacityLocation ?? null,
     objectConnectionPoint: row.objectConnectionPoint ?? null,
     meteringPoint: row.meteringPoint ?? null,
-    document: row.document
-      ? {
-          name: row.document.name,
-          size: row.document.size,
-          uploadedAt: row.document.uploadedAt.toISOString(),
-          uploadedBy: {
-            id: String(row.document.uploadedBy),
-            fullName: uploaders.get(String(row.document.uploadedBy))?.fullName ?? '—',
-          },
-        }
-      : null,
+    document: wordDocument(row),
     projectDeveloper: row.projectDeveloper ?? null,
     meterInstaller: row.meterInstaller ?? null,
     comment: row.comment ?? null,
@@ -202,7 +186,7 @@ export async function createTechnicalConditions(
   if (await TechnicalConditions.exists({ applicationId: app._id, active: true })) {
     throw alreadyValid();
   }
-  const engineer = await executorOf(app, input.engineer);
+  const engineer = await executorOf(app, input.engineer, 'ТУ записуються');
   // Number and date together (the schema), the number free in the date's year (2026-12-19).
   const tuYear = input.tuNumber && input.preparedDate ? tuYearOf(input.preparedDate) : undefined;
   if (tuYear) await assertTuNumberFree(app.department, tuYear, input.tuNumber!);

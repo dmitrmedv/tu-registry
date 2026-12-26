@@ -4,17 +4,17 @@ import { ADMIN } from '../support/accounts';
 import {
   addModule,
   apiLogin,
+  assignEngineer,
   createApplication,
   kyivTodayText,
   signIn,
   uniqueName,
 } from '../support/api';
 
-const PDF = Buffer.from('%PDF-1.4\n% E2E response\n%%EOF\n');
+const DOCX = Buffer.from('PK\x03\x04 E2E response', 'latin1');
 
-test('responses: added with a scan and a status, another paged to, cancelled, deleted; the journal links back', async ({
+test('responses: added with a Word document and a status, cancelled, another in its place, deleted; the journal links back', async ({
   page,
-  context,
 }) => {
   const headers = await apiLogin(page.request, ADMIN);
   const engineerName = uniqueName('Інженер');
@@ -24,6 +24,9 @@ test('responses: added with a scan and a status, another paged to, cancelled, de
   });
   expect(engineer.ok(), await engineer.text()).toBe(true);
   const { id, regNumber } = await createApplication(page.request, headers, { department: 'ODESA' });
+  // The response is written to the application's executor (2026-12-26).
+  const engineerId = ((await engineer.json()) as { id: string }).id;
+  await assignEngineer(page.request, headers, id, engineerId);
   await signIn(page, ADMIN, `/applications/${id}`);
 
   // No response yet: no tab, the module is added through «Додати модуль».
@@ -31,12 +34,12 @@ test('responses: added with a scan and a status, another paged to, cancelled, de
   await expect(page.getByRole('tab', { name: 'Відповідь' })).toHaveCount(0);
   await addModule(page, 'Відповідь');
   const dialog = page.getByRole('dialog', { name: 'Нова відповідь' });
-  await dialog.getByLabel('Номер вихідного').fill('125/01-15');
-  await dialog.getByLabel('Інженер').selectOption({ label: engineerName });
-  await dialog.getByLabel('PDF-файл скану').setInputFiles({
-    name: 'Відповідь.pdf',
-    mimeType: 'application/pdf',
-    buffer: PDF,
+  await dialog.getByLabel('№ Відповіді').fill('125/01-15');
+  await dialog.getByLabel('Перелік зауважень').fill('Уточнити площу будинку');
+  await dialog.getByLabel('Файл DOCX').setInputFiles({
+    name: 'Відповідь.docx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    buffer: DOCX,
   });
   await dialog.getByRole('button', { name: 'Додати' }).click();
   await expect(page.getByText('Відповідь № 125/01-15 додано')).toBeVisible();
@@ -50,25 +53,14 @@ test('responses: added with a scan and a status, another paged to, cancelled, de
   const item = section.getByRole('region', { name: /^Відповідь № 125\/01-15/ });
   await expect(item.getByTitle(engineerName)).toBeVisible();
   await expect(item).toContainText(`Дата реєстрації${kyivTodayText()}`);
-  // The scan opens in a new tab (the headless shell turns it into a download, a real Chrome
-  // shows it): either way the tab gets the PDF.
-  const [pdfTab] = await Promise.all([
-    context.waitForEvent('page'),
-    section.getByRole('button', { name: 'Відкрити скан' }).click(),
+  await expect(item).toContainText('Перелік зауваженьУточнити площу будинку');
+  // The Word document is downloaded as it was sent.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    section.getByRole('button', { name: 'Завантажити документ' }).click(),
   ]);
-  const head = await Promise.race([
-    pdfTab
-      .waitForEvent('download')
-      .then(async (download) =>
-        (await readFile((await download.path())!)).subarray(0, 5).toString('latin1'),
-      ),
-    expect
-      .poll(() => pdfTab.url())
-      .toMatch(/^blob:/)
-      .then(() => '%PDF-'),
-  ]);
-  expect(head).toBe('%PDF-');
-  await pdfTab.close();
+  expect(download.suggestedFilename()).toBe('Відповідь.docx');
+  expect(await readFile((await download.path())!)).toEqual(DOCX);
 
   // Its status is added from its own part (2026-12-11): nothing in the rows until then.
   const status = section.getByRole('region', { name: /^Статус відповіді/ });
@@ -82,11 +74,29 @@ test('responses: added with a scan and a status, another paged to, cancelled, de
   await expect(status).toContainText(`Отримано особисто${kyivTodayText()}`);
   await expect(status.getByRole('button', { name: 'Змінити статус' })).toBeVisible();
 
+  // One valid response (2026-12-26): no ＋ until it is cancelled.
+  const add = page.getByRole('button', { name: 'Додати відповідь' });
+  await expect(add).toHaveCount(0);
+  const cancelFirst = async () => {
+    await item.getByRole('button', { name: 'Скасувати' }).click();
+    const cancel = page.getByRole('dialog', { name: 'Скасувати відповідь № 125/01-15?' });
+    await cancel.getByLabel('Причина скасування').fill('Внесено помилково');
+    await cancel.getByRole('button', { name: 'Скасувати документ' }).click();
+    // The cancelled response keeps its place, muted, with the reason.
+    await expect(page.getByText('Скасовано', { exact: true })).toBeVisible();
+    await expect(item).toContainText('Внесено помилково');
+  };
+  await cancelFirst();
+  await item.getByRole('button', { name: 'Відновити' }).click();
+  await expect(page.getByText('Скасовано', { exact: true })).toHaveCount(0);
+  await expect(item.getByRole('button', { name: 'Редагувати' })).toBeVisible();
+  await cancelFirst();
+
   // Another response with ＋ in the header: shown in place of the first, paged with ‹ ›.
-  await page.getByRole('button', { name: 'Додати відповідь' }).click();
+  await add.click();
   const next = page.getByRole('dialog', { name: 'Нова відповідь' });
-  await next.getByLabel('Номер вихідного').fill('140/01-15');
-  await next.getByLabel('Інженер').selectOption({ label: engineerName });
+  await next.getByLabel('№ Відповіді').fill('140/01-15');
+  await next.getByLabel('Перелік зауважень').fill('Надати план БТІ');
   await next.getByRole('button', { name: 'Додати' }).click();
   await expect(page.getByText('Відповідь № 140/01-15 додано')).toBeVisible();
   const second = section.getByRole('region', { name: /^Відповідь № 140\/01-15/ });
@@ -99,17 +109,10 @@ test('responses: added with a scan and a status, another paged to, cancelled, de
   expect(right!.x).toBeGreaterThan(left!.x + left!.width - 1);
   expect(Math.abs(right!.y - left!.y)).toBeLessThan(1);
 
+  // The cancelled one cannot come back beside it.
   await page.getByRole('button', { name: 'Попередня відповідь' }).click();
-  await item.getByRole('button', { name: 'Скасувати' }).click();
-  const cancel = page.getByRole('dialog', { name: 'Скасувати відповідь № 125/01-15?' });
-  await cancel.getByLabel('Причина скасування').fill('Внесено помилково');
-  await cancel.getByRole('button', { name: 'Скасувати документ' }).click();
-  // The cancelled response keeps its place, muted, with the reason.
-  await expect(page.getByText('Скасовано', { exact: true })).toBeVisible();
   await expect(item).toContainText('Внесено помилково');
-  await item.getByRole('button', { name: 'Відновити' }).click();
-  await expect(page.getByText('Скасовано', { exact: true })).toHaveCount(0);
-  await expect(item.getByRole('button', { name: 'Редагувати' })).toBeVisible();
+  await expect(item.getByRole('button', { name: 'Відновити' })).toHaveCount(0);
 
   // An admin deletes the second one for good, after confirming.
   await page.getByRole('button', { name: 'Наступна відповідь' }).click();

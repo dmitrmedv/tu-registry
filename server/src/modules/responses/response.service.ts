@@ -1,18 +1,33 @@
-import type {
-  CancelDocumentInput,
-  CreateResponseInput,
-  ResponseDto,
-  UpdateResponseInput,
+import {
+  type CancelDocumentInput,
+  canCreateResponses,
+  type CreateResponseInput,
+  type ResponseDto,
+  type UpdateResponseInput,
 } from '@tu-registry/shared';
+import mongoose, { type ClientSession } from 'mongoose';
+import { ApiError } from '../../utils/ApiError';
 import { fromIsoDate, kyivToday, toIsoDate } from '../../utils/kyivDate';
 import type { Actor } from '../applications/application.access';
 import type { ApplicationDocument } from '../applications/application.dto';
 import { loadApplication, loadEditableApplication } from '../applications/application.edit.service';
-import type { RequestContext } from '../audit/audit.service';
+import { type RequestContext, recordAccessDenied } from '../audit/audit.service';
 import { loadExceptions } from '../calendar/calendar.service';
 import { countWorkingDays } from '../calendar/workingDays';
-import { type DocumentRecord, documentDtoParts, documentFileIds } from '../documents/document.dto';
-import { assertDocumentDate, fieldError, resolveEngineer } from '../documents/document.rules';
+import {
+  type DocumentRecord,
+  documentDtoParts,
+  documentFileIds,
+  type WithWordDocument,
+  wordDocumentDtos,
+  wordDocumentFiles,
+} from '../documents/document.dto';
+import {
+  assertDocumentDate,
+  executorOf,
+  fieldError,
+  resolveEngineer,
+} from '../documents/document.rules';
 import {
   auditDocument,
   cancelDocument,
@@ -25,17 +40,19 @@ import {
   versionConflict,
 } from '../documents/document.service';
 import { overdueReasonFor } from '../processing/overdue';
-import { deleteScanFile } from '../scans/scan.storage';
+import { deleteScanFile, deleteStoredFile } from '../scans/scan.storage';
 import { ApplicationResponse } from './response.model';
 
-export type ResponseRecord = DocumentRecord & {
-  outgoingNumber: string;
-  responseDate: Date;
-  documentsReceivedAt?: Date | null;
-  emailSentAt?: Date | null;
-  emailSentTo?: string | null;
-  handedOverAt?: Date | null;
-};
+export type ResponseRecord = DocumentRecord &
+  WithWordDocument & {
+    description?: string | null;
+    outgoingNumber: string;
+    responseDate: Date;
+    documentsReceivedAt?: Date | null;
+    emailSentAt?: Date | null;
+    emailSentTo?: string | null;
+    handedOverAt?: Date | null;
+  };
 
 const isoOrNull = (date: Date | null | undefined) => (date ? toIsoDate(date) : null);
 
@@ -55,6 +72,26 @@ const RESPONSE_DATES = {
   },
 } as const;
 
+/**
+ * One valid response per application (2026-12-26): the request to the customer lists every
+ * remark at once. A wrong one is cancelled first. Applications from before may have several:
+ * they stay. Inside a transaction it also holds for simultaneous ones: each change of a document
+ * writes the application's summary, so the later is retried and sees the earlier.
+ */
+async function assertNoValidResponse(app: ApplicationDocument, session?: ClientSession) {
+  const taken = await ApplicationResponse.exists({
+    applicationId: app._id,
+    cancellation: mongoose.trusted({ $exists: false }),
+  }).session(session ?? null);
+  if (taken) {
+    throw new ApiError(
+      409,
+      'DOCUMENT_TAKEN',
+      'На заяву вже надано відповідь: спершу скасуйте її, якщо вона помилкова',
+    );
+  }
+}
+
 export const RESPONSE: DocumentKind<ResponseRecord> = {
   model: ApplicationResponse,
   entityType: 'ApplicationResponse',
@@ -64,9 +101,13 @@ export const RESPONSE: DocumentKind<ResponseRecord> = {
     restored: 'RESPONSE_RESTORED',
   },
   auditDetails: (response) => ({ outgoingNumber: response.outgoingNumber }),
+  // May well name the customer or their papers: its text stays out of the audit.
+  customerFields: ['description'],
+  assertRestorable: assertNoValidResponse,
   history: { kind: 'RESPONSE', number: (response) => response.outgoingNumber },
   messages: {
     notFound: 'Відповідь не знайдено',
+    noWordDocument: 'Документ відповіді не знайдено',
     conflict:
       'Відповідь щойно змінив інший користувач. Завантажте актуальні дані й повторіть зміни.',
     cancelled: 'Відповідь скасовано: її не можна змінювати',
@@ -77,11 +118,17 @@ export const RESPONSE: DocumentKind<ResponseRecord> = {
 /** Responses with their working days from the registration, by the current calendar. */
 async function toDtos(app: ApplicationDocument, rows: ResponseRecord[]): Promise<ResponseDto[]> {
   const regDate = toIsoDate(app.regDate);
-  const [exceptions, common] = await Promise.all([loadExceptions(regDate), documentDtoParts(rows)]);
+  const [exceptions, common, wordDocument] = await Promise.all([
+    loadExceptions(regDate),
+    documentDtoParts(rows),
+    wordDocumentDtos(rows),
+  ]);
   return rows.map((row) => ({
     ...common(row),
     outgoingNumber: row.outgoingNumber,
     responseDate: toIsoDate(row.responseDate),
+    description: row.description ?? null,
+    document: wordDocument(row),
     documentsReceivedAt: isoOrNull(row.documentsReceivedAt),
     emailSentAt: isoOrNull(row.emailSentAt),
     emailSentTo: row.emailSentAt ? (row.emailSentTo ?? null) : null,
@@ -103,20 +150,25 @@ export async function listResponses(applicationId: string, actor: Actor) {
   return toDtos(app, rows);
 }
 
+/** The old register (`importRegister`) does not know the remarks. */
+type NewResponse = Omit<CreateResponseInput, 'description'> &
+  Partial<Pick<CreateResponseInput, 'description'>>;
+
 export async function createResponse(
   applicationId: string,
-  input: CreateResponseInput,
+  input: NewResponse,
   actor: Actor,
   context: RequestContext,
 ) {
   const app = await loadEditableApplication(applicationId, actor);
-  const {
-    outgoingNumber,
-    responseDate,
-    engineer: engineerId,
-  } = input as Required<Pick<CreateResponseInput, 'outgoingNumber' | 'responseDate' | 'engineer'>>;
+  if (!canCreateResponses(actor.role)) {
+    await recordAccessDenied(actor.id, { applicationId, required: 'ENGINEER' }, context);
+    throw ApiError.forbidden('Відповідь надає інженер, на якого розписано заяву');
+  }
+  await assertNoValidResponse(app);
+  const { outgoingNumber, responseDate, description } = input;
   await assertDocumentDate(app, 'responseDate', responseDate, 'Дата відповіді');
-  const engineer = await resolveEngineer(app, engineerId);
+  const engineer = await executorOf(app, input.engineer, 'відповідь записується');
   // Past its term: not by an engineer, by the head with the reason (2026-12-19).
   const overdueReason = await overdueReasonFor(
     app,
@@ -125,8 +177,9 @@ export async function createResponse(
     input.overdueReason as string | null | undefined,
     actor,
   );
-  const [created] = await changeDocuments(app, (session) =>
-    ApplicationResponse.create(
+  const [created] = await changeDocuments(app, async (session) => {
+    await assertNoValidResponse(app, session);
+    return ApplicationResponse.create(
       [
         {
           applicationId: app._id,
@@ -134,13 +187,14 @@ export async function createResponse(
           responseDate: fromIsoDate(responseDate),
           engineer: engineer._id,
           engineerName: engineer.fullName,
+          ...(description && { description }),
           ...(overdueReason && { overdueReason }),
           createdBy: actor.id,
         },
       ],
       { session },
-    ),
-  );
+    );
+  });
   const record = created!.toObject() as unknown as ResponseRecord;
   await auditDocument(RESPONSE, 'RESPONSE_CREATED', actor, app, record, context, {
     responseDate,
@@ -161,6 +215,7 @@ export async function updateResponse(
     outgoingNumber: current.outgoingNumber,
     responseDate: toIsoDate(current.responseDate),
     engineer: current.engineerName,
+    description: current.description ?? null,
     documentsReceivedAt: isoOrNull(current.documentsReceivedAt),
     emailSentAt: isoOrNull(current.emailSentAt),
     emailSentTo: current.emailSentAt ? (current.emailSentTo ?? null) : null,
@@ -172,6 +227,7 @@ export async function updateResponse(
     outgoingNumber: input.outgoingNumber ?? was.outgoingNumber,
     responseDate: input.responseDate ?? was.responseDate,
     engineer: was.engineer,
+    description: input.description ?? was.description,
     documentsReceivedAt: given(input.documentsReceivedAt, was.documentsReceivedAt),
     emailSentAt: given(input.emailSentAt, was.emailSentAt),
     // Cleared with its date; a new date comes with its address (the schema asks for both).
@@ -235,6 +291,7 @@ export async function updateResponse(
   }
   if (next.emailSentTo) $set.emailSentTo = next.emailSentTo;
   else $unset.emailSentTo = 1;
+  if (next.description) $set.description = next.description;
   if (next.overdueReason) $set.overdueReason = next.overdueReason;
   else $unset.overdueReason = 1;
   const update: Record<string, unknown> = { $set, $inc: { version: 1 } };
@@ -301,5 +358,8 @@ export async function deleteResponse(
     await auditDocument(RESPONSE, 'RESPONSE_DELETED', actor, app, current, context, {}, session);
   });
   // After the commit: a failed deletion must not lose the files of a still existing response.
-  await Promise.all(documentFileIds([current]).map(deleteScanFile));
+  await Promise.all([
+    ...documentFileIds([current]).map(deleteScanFile),
+    ...wordDocumentFiles([current]).map(({ fileId, type }) => deleteStoredFile(fileId, type)),
+  ]);
 }

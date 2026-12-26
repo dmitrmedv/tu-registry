@@ -1,0 +1,47 @@
+// The state in the card's title: grey while nobody has the application, else coloured
+// as the rows of the ВТВ's dashboard.
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  font-size: var(--text-sm);
+}
+
+.title {
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.inWork {
+  border-color: var(--color-primary);
+  background: var(--color-info-bg);
+}
+
+.urgent {
+  border-color: #ea6a0c;
+  background: #ffe9d2;
+}
+
+.paused {
+  border-color: #e0b400;
+  background: #fff8d6;
+}
+
+.overdue {
+  border-color: var(--color-danger);
+  background: var(--color-danger-bg);
+
+  .title {
+    color: var(--color-danger);
+  }
+}
+
+.prepared {
+  border-color: var(--color-success);
+  background: var(--color-success-bg);
+}

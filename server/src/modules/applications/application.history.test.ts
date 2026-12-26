@@ -8,6 +8,7 @@ import {
   designOrganizationId,
   registerApplication,
   signedInWithAuth,
+  RESPONSE_REMARKS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -73,12 +74,13 @@ describe('history of an application: its documents too', () => {
   it('records a response: added, renumbered, its scan, cancelled, restored, deleted', async () => {
     const created = await request(app)
       .post(`${base()}/responses`)
-      .set(owner.auth)
+      .set(admin.auth)
       // Day 6 of 5: past the term, given with the reason (2026-12-19).
       .send({
         outgoingNumber: '125/01',
         responseDate: '2026-11-10',
         engineer: engineerId,
+        ...RESPONSE_REMARKS,
         overdueReason: 'Замовник не відповідав',
       });
     const url = `/responses/${created.body.id}`;

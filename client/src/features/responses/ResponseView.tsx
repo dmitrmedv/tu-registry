@@ -1,6 +1,7 @@
 import type { ResponseDto } from '@tu-registry/shared';
 import { formatCalendarDate, formatDateTime, shortName } from '@/shared/lib/format';
 import { DataList, DataRow } from '@/shared/ui';
+import styles from './ResponseView.module.scss';
 
 /** The response itself: the left part of the «Відповідь» tab, «Загальна інформація». */
 export function ResponseInfo({ response }: { response: ResponseDto }) {
@@ -10,6 +11,9 @@ export function ResponseInfo({ response }: { response: ResponseDto }) {
       <DataRow label="Дата реєстрації">{formatCalendarDate(response.responseDate)}</DataRow>
       <DataRow label="Виконавець">
         <span title={response.engineer.fullName}>{shortName(response.engineer.fullName)}</span>
+      </DataRow>
+      <DataRow label="Перелік зауважень">
+        {response.description && <span className={styles.lines}>{response.description}</span>}
       </DataRow>
       <DataRow label="Фактична дата отримання">{formatDateTime(response.createdAt)}</DataRow>
     </DataList>

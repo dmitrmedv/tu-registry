@@ -28,6 +28,34 @@ export type DocumentRecord = {
 
 const allScans = (row: DocumentRecord) => [...(row.scan ? [row.scan] : []), ...row.previousScans];
 
+/** Documents that are also kept as a Word document (.docx): technical conditions, responses. */
+export type WithWordDocument = { document?: ScanRecord | null };
+
+/** The stored Word documents of `rows`, for deleting them. */
+export const wordDocumentFiles = (rows: WithWordDocument[]) =>
+  rows.flatMap((row) =>
+    row.document ? [{ fileId: row.document.fileId, type: 'docx' as const }] : [],
+  );
+
+/** The Word documents of `rows` in their API shape, the uploaders' names in one query. */
+export async function wordDocumentDtos(rows: WithWordDocument[]) {
+  const names = await findUserSummaries(
+    rows.map((row) => (row.document ? String(row.document.uploadedBy) : null)),
+  );
+  return ({ document }: WithWordDocument): ScanDto | null =>
+    document
+      ? {
+          name: document.name,
+          size: document.size,
+          uploadedAt: document.uploadedAt.toISOString(),
+          uploadedBy: {
+            id: String(document.uploadedBy),
+            fullName: names.get(String(document.uploadedBy))?.fullName ?? '—',
+          },
+        }
+      : null;
+}
+
 /** The stored files of `rows`, every version: for deleting them with their application. */
 export const documentFileIds = (rows: Pick<DocumentRecord, 'scan' | 'previousScans'>[]) =>
   rows.flatMap((row) => allScans(row as DocumentRecord).map((scan) => scan.fileId));

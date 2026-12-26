@@ -9,13 +9,15 @@ import { type FieldChange, recordDocumentChange } from '../applications/applicat
 import { type RequestContext, recordAudit } from '../audit/audit.service';
 import {
   deleteScanFile,
+  deleteStoredFile,
+  looksLikeDocx,
   looksLikePdf,
   removeFile,
   scanDisplayName,
   scanPath,
   storeScan,
 } from '../scans/scan.storage';
-import type { DocumentRecord } from './document.dto';
+import type { DocumentRecord, WithWordDocument } from './document.dto';
 import { recomputeProcessing } from '../processing/processing.summary';
 import { regNumberOf } from './document.rules';
 
@@ -41,12 +43,16 @@ export type DocumentKind<R extends DocumentRecord> = {
     conflict: string;
     cancelled: string;
     notCancelled: string;
+    /** No Word document (kinds that keep one). */
+    noWordDocument?: string;
     /** Restoring would break a unique rule (one valid technical conditions). */
     restoreTaken?: string;
   };
   /** Set together with cancelling and restoring (technical conditions toggle `active`). */
   onCancel?: Record<string, unknown>;
   onRestore?: Record<string, unknown>;
+  /** A rule to hold when restoring, checked in the same transaction (one valid response). */
+  assertRestorable?: (app: ApplicationDocument, session: ClientSession) => Promise<void>;
   /** This kind's own customer data, besides `CUSTOMER_FIELDS`: values out of the audit. */
   customerFields?: readonly string[];
 };
@@ -203,8 +209,9 @@ export async function restoreDocument<R extends DocumentRecord>(
   }
   if (version !== current.version) throw versionConflict(kind);
   try {
-    await changeDocuments(app, (session) =>
-      updateSeen(
+    await changeDocuments(app, async (session) => {
+      await kind.assertRestorable?.(app, session);
+      return updateSeen(
         kind,
         current,
         {
@@ -213,8 +220,8 @@ export async function restoreDocument<R extends DocumentRecord>(
           $inc: { version: 1 },
         },
         session,
-      ),
-    );
+      );
+    });
   } catch (error) {
     if (isDuplicateKey(error) && kind.messages.restoreTaken) {
       throw new ApiError(409, 'DOCUMENT_TAKEN', kind.messages.restoreTaken);
@@ -315,4 +322,92 @@ export function documentScanFile(record: DocumentRecord, fileId: string | undefi
     : record.scan;
   if (!scan) throw ApiError.notFound('Скан не знайдено');
   return { path: scanPath(scan.fileId), name: scan.name };
+}
+
+const noWordDocument = (kind: { messages: { noWordDocument?: string } }) =>
+  ApiError.notFound(kind.messages.noWordDocument ?? 'Документ не знайдено');
+
+/**
+ * Adds or replaces a document's Word file (the TU 2026-12-19, responses 2026-12-26), optional;
+ * the replaced file is deleted. Like a scan it does not bump the version.
+ */
+export async function attachWordDocument<R extends DocumentRecord & WithWordDocument>(
+  kind: DocumentKind<R>,
+  load: () => Promise<{ app: ApplicationDocument; current: R }>,
+  file: UploadedFile,
+  actor: Actor,
+  context: RequestContext,
+) {
+  try {
+    const { app, current } = await load();
+    if (!(await looksLikeDocx(file.path))) {
+      throw new ApiError(400, 'NOT_DOCX', 'Файл не є документом Word (.docx)');
+    }
+    const previous = current.document ?? null;
+    const fileId = await storeScan(file.path, 'docx');
+    const document = {
+      fileId,
+      name: scanDisplayName(file.originalname),
+      size: file.size,
+      uploadedAt: clock.now(),
+      uploadedBy: actor.id,
+    };
+    // The document seen is the one replaced: a concurrent upload makes this one a conflict.
+    const { matchedCount } = await kind.model.updateOne(
+      {
+        _id: current._id,
+        cancellation: mongoose.trusted({ $exists: false }),
+        'document.fileId': previous ? previous.fileId : mongoose.trusted({ $exists: false }),
+      },
+      { $set: { document, updatedBy: actor.id } },
+    );
+    if (matchedCount === 0) {
+      await deleteStoredFile(fileId, 'docx');
+      throw versionConflict(kind);
+    }
+    // Not the file name: it may well name the customer.
+    await auditDocument(kind, kind.actions.updated, actor, app, current, context, {
+      changes: [{ field: 'document', from: previous ? 'файл' : null, to: 'новий файл' }],
+    });
+    if (previous) await deleteStoredFile(previous.fileId, 'docx');
+    return app;
+  } finally {
+    // Whatever happened, nothing stays in the upload folder (a moved file is already gone).
+    await removeFile(file.path);
+  }
+}
+
+/** Removes a document's Word file; the file goes after the change. */
+export async function removeWordDocument<R extends DocumentRecord & WithWordDocument>(
+  kind: DocumentKind<R>,
+  load: () => Promise<{ app: ApplicationDocument; current: R }>,
+  actor: Actor,
+  context: RequestContext,
+) {
+  const { app, current } = await load();
+  if (!current.document) throw noWordDocument(kind);
+  const { matchedCount } = await kind.model.updateOne(
+    {
+      _id: current._id,
+      cancellation: mongoose.trusted({ $exists: false }),
+      'document.fileId': current.document.fileId,
+    },
+    { $unset: { document: 1 }, $set: { updatedBy: actor.id } },
+  );
+  if (matchedCount === 0) throw versionConflict(kind);
+  await auditDocument(kind, kind.actions.updated, actor, app, current, context, {
+    changes: [{ field: 'document', from: 'файл', to: null }],
+  });
+  // After the change: a refused removal must not lose the file still in place.
+  await deleteStoredFile(current.document.fileId, 'docx');
+  return app;
+}
+
+/** The Word file of a document the actor may see, cancelled ones included. */
+export function wordDocumentFile<R extends DocumentRecord & WithWordDocument>(
+  kind: DocumentKind<R>,
+  { document }: R,
+) {
+  if (!document) throw noWordDocument(kind);
+  return { path: scanPath(document.fileId, 'docx'), name: document.name, type: 'docx' as const };
 }

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { createApp } from '../../app';
@@ -6,12 +7,14 @@ import {
   type ApiSession,
   registerApplication,
   signedInWithAuth,
+  RESPONSE_REMARKS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
 import { ApplicationChange } from '../applications/applicationChange.model';
 import { AuditLog } from '../audit/auditLog.model';
 import { Engineer } from '../engineers/engineer.model';
+import { scanPath } from '../scans/scan.storage';
 import { ApplicationResponse } from './response.model';
 
 const app = createApp();
@@ -22,6 +25,7 @@ describe('responses to an application', () => {
   let now: MockInstance<() => Date>;
   let owner: ApiSession;
   let colleague: ApiSession;
+  let head: ApiSession;
   let elsewhere: ApiSession;
   let admin: ApiSession;
   let applicationId: string;
@@ -32,6 +36,7 @@ describe('responses to an application', () => {
     now = vi.spyOn(clock, 'now').mockReturnValue(new Date('2026-11-02T09:00:00Z'));
     owner = await signedInWithAuth(app, { login: 'owner' });
     colleague = await signedInWithAuth(app, { login: 'colleague' });
+    head = await signedInWithAuth(app, { login: 'head', role: 'VTV_HEAD' });
     elsewhere = await signedInWithAuth(app, { login: 'elsewhere', department: 'RENI' });
     admin = await signedInWithAuth(app, { login: 'boss', role: 'ADMIN' });
     applicationId = (await registerApplication(app, owner)).id;
@@ -52,7 +57,7 @@ describe('responses to an application', () => {
   });
 
   const url = (path = '') => `${APPLICATIONS}/${applicationId}/responses${path}`;
-  const add = (body: Record<string, unknown> = {}, who = owner) =>
+  const add = (body: Record<string, unknown> = {}, who = head) =>
     request(app)
       .post(url())
       .set(who.auth)
@@ -60,6 +65,7 @@ describe('responses to an application', () => {
         outgoingNumber: '125/01-15',
         responseDate: '2026-11-06',
         engineer: engineerId,
+        ...RESPONSE_REMARKS,
         ...body,
       });
   const list = (who = owner) => request(app).get(url()).set(who.auth);
@@ -86,7 +92,7 @@ describe('responses to an application', () => {
       scan: null,
       previousScans: [],
       cancellation: null,
-      createdBy: { id: owner.user.id },
+      createdBy: { id: head.user.id },
       version: 1,
     });
     expect(await AuditLog.findOne({ action: 'RESPONSE_CREATED' }).lean()).toMatchObject({
@@ -100,16 +106,48 @@ describe('responses to an application', () => {
     });
   });
 
-  it('keeps several responses in date order; a colleague of the department may add one', async () => {
-    // The first one is past its term until the other comes: given with the reason (2026-12-19).
-    await add({ outgoingNumber: 'друга', responseDate: '2026-11-12', overdueReason: 'Пізно' });
-    await add({ outgoingNumber: 'перша', responseDate: '2026-11-04' }, colleague);
+  it('allows one valid response: another only once it is cancelled (2026-12-26)', async () => {
+    const { body: first } = await add();
+    const second = await add({ outgoingNumber: '126/01-15' }, admin);
+    expect(second.status).toBe(409);
+    expect(second.body.error.code).toBe('DOCUMENT_TAKEN');
+
+    const cancelled = await request(app)
+      .post(url(`/${first.id}/cancel`))
+      .set(owner.auth)
+      .send({ version: 1, reason: 'Помилка' });
+    expect(cancelled.status).toBe(200);
+    expect((await add({ outgoingNumber: '126/01-15' })).status).toBe(201);
+    // The cancelled one cannot come back beside it.
+    const restored = await request(app)
+      .post(url(`/${first.id}/restore`))
+      .set(admin.auth)
+      .send({ version: 2 });
+    expect(restored.status).toBe(409);
+    expect(restored.body.error.code).toBe('DOCUMENT_TAKEN');
+    expect((await list()).body).toHaveLength(2);
+  });
+
+  it('keeps one of two responses sent at once', async () => {
+    const results = await Promise.all([add(), add({ outgoingNumber: '126/01-15' })]);
+    expect(results.map((res) => res.status).sort()).toEqual([201, 409]);
+    expect((await list()).body).toHaveLength(1);
+  });
+
+  it('still shows the several responses of an application from before, in date order', async () => {
+    const { body: first } = await add();
+    const { _id, ...stored } = (await ApplicationResponse.findById(first.id).lean())!;
+    expect(String(_id)).toBe(first.id);
+    await ApplicationResponse.create({
+      ...stored,
+      outgoingNumber: 'перша',
+      responseDate: new Date('2026-11-03T00:00:00Z'),
+    });
 
     const rows = (await list()).body as { outgoingNumber: string; workingDays: number }[];
-    expect(rows.map((row) => [row.outgoingNumber, row.workingDays])).toEqual([
-      ['перша', 2],
-      ['друга', 8],
-    ]);
+    expect(rows.map((row) => row.outgoingNumber)).toEqual(['перша', first.outgoingNumber]);
+    // Each may still be changed.
+    expect((await patch(first.id, { version: 1, outgoingNumber: '127/01-15' })).status).toBe(200);
   });
 
   it('dates a response between the registration and today', async () => {
@@ -124,7 +162,106 @@ describe('responses to an application', () => {
     expect((await add({ responseDate: '2026-11-02' })).body.workingDays).toBe(0);
   });
 
-  it("takes an active engineer of the application's department only", async () => {
+  it('is not given by a registrar, who still marks what came of it (2026-12-26)', async () => {
+    const refused = await add({}, colleague);
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.message).toBe('Відповідь надає інженер, на якого розписано заяву');
+    expect(await ApplicationResponse.countDocuments()).toBe(0);
+    expect(await AuditLog.countDocuments({ action: 'ACCESS_DENIED' })).toBe(1);
+
+    const { body: response } = await add();
+    const marked = await patch(response.id, { version: 1, handedOverAt: '2026-11-09' }, colleague);
+    expect(marked.status).toBe(200);
+    expect(marked.body.handedOverAt).toBe('2026-11-09');
+  });
+
+  it('asks for the remarks, which stay out of the audit (2026-12-26)', async () => {
+    const missing = await add({ description: ' ' });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error.details.fieldErrors).toMatchObject({
+      description: ['Вкажіть перелік зауважень'],
+    });
+
+    const { body: response } = await add({ description: ' Уточнити площу ' });
+    expect(response.description).toBe('Уточнити площу');
+    const changed = await patch(response.id, { version: 1, description: 'Надати план' });
+    expect(changed.body).toMatchObject({ description: 'Надати план', version: 2 });
+    const entry = await AuditLog.findOne({ action: 'RESPONSE_UPDATED' }).lean();
+    expect((entry!.details as { changes: unknown }).changes).toEqual([{ field: 'description' }]);
+    expect((await patch(response.id, { version: 2, description: '' })).status).toBe(400);
+  });
+
+  it('still marks a response from before, with no remarks', async () => {
+    const { body: response } = await add();
+    await ApplicationResponse.updateOne({ _id: response.id }, { $unset: { description: 1 } });
+    const marked = await patch(response.id, { version: 1, handedOverAt: '2026-11-09' });
+    expect(marked.status).toBe(200);
+    expect(marked.body.description).toBeNull();
+  });
+
+  it('keeps the response as a Word document, optional (2026-12-26)', async () => {
+    const { id } = (await add()).body;
+    const url = `${APPLICATIONS}/${applicationId}/responses/${id}/document`;
+    const put = (text: string, filename: string) =>
+      request(app).put(url).set(owner.auth).attach('document', Buffer.from(text, 'latin1'), {
+        filename,
+        contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      });
+    const stored = async () => (await ApplicationResponse.findById(id).lean())!.document!.fileId;
+    expect((await put('not a zip', 'Відповідь.docx')).body.error.code).toBe('NOT_DOCX');
+    const first = await put('PK\x03\x04first', 'Відповідь.docx');
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ document: { name: 'Відповідь.docx' }, version: 1 });
+    const firstFile = await stored();
+
+    expect((await put('PK\x03\x04second', 'Нова.docx')).body.document.name).toBe('Нова.docx');
+    expect(existsSync(scanPath(firstFile, 'docx'))).toBe(false);
+    const download = await request(app).get(url).set(owner.auth).responseType('blob');
+    expect(Buffer.from(download.body as Buffer).toString('latin1')).toContain('second');
+    expect((await request(app).get(url).set(elsewhere.auth)).status).toBe(404);
+
+    const secondFile = await stored();
+    expect((await request(app).delete(url).set(owner.auth)).body.document).toBeNull();
+    expect(existsSync(scanPath(secondFile, 'docx'))).toBe(false);
+    expect((await request(app).get(url).set(owner.auth)).status).toBe(404);
+
+    // Deleted for good with the response.
+    await put('PK\x03\x04third', 'Відповідь.docx');
+    const thirdFile = await stored();
+    const removed = await request(app)
+      .delete(`${APPLICATIONS}/${applicationId}/responses/${id}`)
+      .query({ version: 1 })
+      .set(admin.auth);
+    expect(removed.status).toBe(204);
+    expect(existsSync(scanPath(thirdFile, 'docx'))).toBe(false);
+  });
+
+  it('is written to the executor, whoever is asked for; waits for one (2026-12-26)', async () => {
+    const waiting = await add({ engineer: undefined });
+    expect(waiting.status).toBe(409);
+    expect(waiting.body.error.code).toBe('NOT_ASSIGNED');
+
+    const other = await Engineer.create({
+      fullName: 'Ткач Ярослав',
+      department: 'ODESA',
+      createdBy: admin.user._id,
+    });
+    const assigned = await request(app)
+      .put(`${APPLICATIONS}/${applicationId}/assignment`)
+      .set(admin.auth)
+      .send({ engineerId: String(other._id), version: 1 });
+    expect(assigned.status).toBe(200);
+    const { body: own } = await add({ engineer: undefined });
+    expect(own.engineer.fullName).toBe('Ткач Ярослав');
+    await request(app)
+      .post(url(`/${own.id}/cancel`))
+      .set(owner.auth)
+      .send({ version: 1, reason: 'Помилка' });
+    const asked = await add({ outgoingNumber: '126/01-15', engineer: engineerId });
+    expect(asked.body.engineer.fullName).toBe('Ткач Ярослав');
+  });
+
+  it("takes an active engineer of the application's department only, while nobody is assigned", async () => {
     const reni = await Engineer.create({
       fullName: 'Ренійський Інженер',
       department: 'RENI',

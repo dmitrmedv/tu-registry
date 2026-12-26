@@ -1,5 +1,4 @@
 export { CancelDocumentDialog } from './CancelDocumentDialog';
-export { DocumentScanField } from './DocumentScanField';
 export { DocumentFrame } from './DocumentFrame';
 export { DateEventDialog } from './DateEventDialog';
 export { EventRow } from './EventRow';

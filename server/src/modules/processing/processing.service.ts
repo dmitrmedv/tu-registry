@@ -1,4 +1,5 @@
 import {
+  AFTER_TU_STAGES,
   type ProcessingDto,
   RESPONSE_DEADLINE_DAYS,
   type TimelineEventDto,
@@ -39,6 +40,7 @@ import type { TuPaymentRecord } from '../tuPayments/tuPayment.dto';
 import { TuPayment } from '../tuPayments/tuPayment.model';
 import { findUserSummaries } from '../users/user.service';
 import { deadlinesTracked } from './deadlinesTracked';
+import { preTuStatusOf } from './preTuStatus';
 import { byResponseOrder, stageOf } from './processing.summary';
 
 function actTransferPlace(payment: TuPaymentRecord) {
@@ -329,10 +331,24 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
     .map(({ dto }) => dto);
 
   const firstResponse = inForce[0];
+  const stage = stageOf(inForce, validTu);
+  const tracked = deadlinesTracked(app.regDate);
+  const tuDeadline = clockAt(validTu?.preparedDate ? toIsoDate(validTu.preparedDate) : null);
+  // The summary knows the later documents too; without one yet, the TU decide.
+  const reached = app.processing?.stage ?? stage;
+  const afterTu = AFTER_TU_STAGES.find((item) => item === reached);
   return {
-    stage: stageOf(inForce, validTu),
+    stage,
+    status:
+      afterTu ??
+      preTuStatusOf(
+        // Not tracked: never told to be overdue (decision 28).
+        { ...tuDeadline, overdueBy: tracked ? tuDeadline.overdueBy : 0 },
+        Boolean(app.assignment),
+        tus.some((tu) => !tu.cancellation && !tu.tuNumber),
+      ),
     deadlines: {
-      tracked: deadlinesTracked(app.regDate),
+      tracked,
       // Technical conditions without any response: no response was due.
       response:
         validTu && !firstResponse
@@ -346,7 +362,7 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
               },
               exceptions,
             ),
-      tu: clockAt(validTu?.preparedDate ? toIsoDate(validTu.preparedDate) : null),
+      tu: tuDeadline,
     },
     events,
   };

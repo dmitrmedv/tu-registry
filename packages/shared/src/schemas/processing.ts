@@ -1,4 +1,4 @@
-import type { ProcessingStage } from '../enums';
+import type { ProcessingStage, RegistryStage } from '../enums';
 import type { DeadlineDto } from './calendar';
 
 /** What happened in the processing of an application, in the order it happened. */
@@ -55,6 +55,11 @@ export type TimelineEventDto = {
 
 export type ProcessingDto = {
   stage: ProcessingStage;
+  /**
+   * The state shown in the card's title (2026-12-26), by the registry's rule: the ВТВ's status
+   * before the TU, then the furthest stage. An annulled application is told by its own status.
+   */
+  status: Exclude<RegistryStage, 'ANNULLED'>;
   deadlines: {
     /** False for applications registered before deadlines were tracked: no warnings. */
     tracked: boolean;

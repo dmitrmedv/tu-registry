@@ -125,16 +125,15 @@ const assigneeOf = (row: Row) => (row.assignment ? shortName(row.assignment.engi
 
 /**
  * The row's colour (2026-12-19): the TU prepared — green; past the term — pale pink; paused —
- * yellow; 3 working days left or fewer — orange; in work — blue. «Не розписано» stays white
+ * yellow; 5 working days left or fewer — orange, as in the card (2026-12-26); in work — blue. «Не розписано» stays white
  * until the term makes it pink or orange.
  */
 type RowTone = 'prepared' | 'overdue' | 'paused' | 'urgent' | 'inWork' | 'none';
-const URGENT_DAYS = 3;
 function rowTone(row: Row): RowTone {
   if (row.status === 'PREPARED' || !row.tu) return 'prepared';
   if (row.tu.paused) return 'paused';
   if (row.tu.overdueBy > 0) return 'overdue';
-  if (row.tu.remaining <= URGENT_DAYS) return 'urgent';
+  if (row.tu.remaining <= DUE_SOON_DAYS) return 'urgent';
   return row.status === 'IN_WORK' || row.status === 'AGREEMENT' ? 'inWork' : 'none';
 }
 const ROW_TONES: Record<RowTone, string | undefined> = {
@@ -171,7 +170,11 @@ function DaysLeft({ row }: { row: Row }) {
       </span>
     );
   }
-  if (row.tu.paused) return <Badge tone="info">на паузі ({row.tu.remaining} роб. дн.)</Badge>;
+  // Paused: no days left, as in the card (2026-12-26); only days already lost are told.
+  if (row.tu.paused) {
+    const late = row.tu.overdueBy > 0 ? ` (-${row.tu.overdueBy} роб. дн.)` : '';
+    return <Badge tone="info">на паузі{late}</Badge>;
+  }
   // Past the term: the days as a negative number; «Прострочено» is the status (2026-12-19).
   if (row.tu.overdueBy > 0)
     return <span className={styles.overdueDays}>-{row.tu.overdueBy} роб. дн.</span>;

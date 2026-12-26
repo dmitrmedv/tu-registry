@@ -1,0 +1,36 @@
+@use '@/styles/mixins' as *;
+
+// By the mock-up of 2026-12-26: the fields on the left, the Word document on the right; one
+// under another on a phone.
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  align-items: start;
+
+  @include up(md) {
+    // The text gets a little more than the file.
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+
+  label {
+    font-weight: 700;
+  }
+}
+
+// The number and the date in a line, of one size, the remarks under both.
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-items: start;
+
+  // The browser's calendar button makes a date field taller than a text one.
+  input {
+    height: 42px;
+  }
+}
+
+.description {
+  grid-column: 1 / -1;
+}

@@ -1,14 +1,24 @@
 import type { ApplicationDto, EngineerDto, ResponseDto, UserDto } from '@tu-registry/shared';
 import { screen, waitFor, within } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import { http as mock, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { makeApplication, makePdf, makeProcessing, makeResponse } from '@/test/fixtures';
+import { makeApplication, makeDocx, makeProcessing, makeResponse } from '@/test/fixtures';
 import { addModule, renderApp } from '@/test/renderApp';
 import { apiError, makeUser, server, signedInAs } from '@/test/server';
 
-const owner = makeUser({ id: 'owner000000000000000001', role: 'USER' });
+const owner = makeUser({ id: 'owner000000000000000001', role: 'VTV_HEAD' });
+const registrar = makeUser({ id: 'user0000000000000000001', role: 'USER' });
 const admin = makeUser({ id: 'admin000000000000000001', role: 'ADMIN' });
-const APP = makeApplication();
+// Written to the application's executor (2026-12-26): no engineer to choose.
+const APP = makeApplication({
+  assignment: {
+    engineerId: 'e00000000000000000000001',
+    engineerName: 'Бойко Андрій',
+    assignedAt: '2026-03-12T10:00:00.000Z',
+    assignedBy: { id: 'head0000000000000000001', fullName: 'Гук Олена' },
+  },
+});
 const RESPONSES = `*/api/v1/applications/${APP.id}/responses`;
 
 const engineers: EngineerDto[] = [
@@ -70,7 +80,21 @@ async function moduleChoices(user: ReturnType<typeof renderApp>['user']) {
     .map((choice) => [choice.textContent, (choice as HTMLButtonElement).disabled]);
 }
 
+/** Required (2026-12-26). */
+async function fillRemarks(user: UserEvent, dialog: HTMLElement) {
+  await user.type(within(dialog).getByLabelText('Перелік зауважень'), 'Надати план БТІ');
+}
+
 describe('responses in the application card', () => {
+  it('asks for the remarks before sending (2026-12-26)', async () => {
+    const { user } = openCard([]);
+    await addModule(user, 'Відповідь');
+    const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
+    await user.type(within(dialog).getByLabelText('№ Відповіді'), '1');
+    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    expect(await within(dialog).findByText('Вкажіть перелік зауважень')).toBeVisible();
+  });
+
   it('shows one response at a time, the latest first, paging with ‹ › in the header', async () => {
     const { user } = openCard([
       makeResponse({ workingDays: 4, documentsReceivedAt: '2026-03-20' }),
@@ -104,6 +128,7 @@ describe('responses in the application card', () => {
       'Відповідь№ 130/01-15',
       'Дата реєстрації25.03.2026',
       'ВиконавецьБойко А.',
+      'Перелік зауваженьУточнити площу',
       'Фактична дата отримання16.03.2026, 11:00',
     ]) {
       expect(latest).toHaveTextContent(row);
@@ -176,9 +201,12 @@ describe('responses in the application card', () => {
     );
     expect(within(dialog).getByRole('button', { name: 'Додати' })).toBeDisabled();
     expect(within(dialog).queryByLabelText('Причина прострочення')).toBeNull();
+    expect(within(dialog).queryByText('Строк — до 19.03.2026')).toBeNull();
     // In time again: the button comes back.
     await user.clear(within(dialog).getByLabelText('Дата відповіді'));
     await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-19');
+    // The last day is told ahead, under the date (2026-12-26).
+    expect(within(dialog).getByText('Строк — до 19.03.2026')).toBeVisible();
     expect(within(dialog).queryByRole('alert')).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Додати' })).toBeEnabled();
   });
@@ -209,10 +237,10 @@ describe('responses in the application card', () => {
     );
     await addModule(user, 'Відповідь');
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
-    await user.type(within(dialog).getByLabelText('Номер вихідного'), '125/01-15');
+    await user.type(within(dialog).getByLabelText('№ Відповіді'), '125/01-15');
+    await fillRemarks(user, dialog);
     await user.clear(within(dialog).getByLabelText('Дата відповіді'));
     await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-20');
-    await user.selectOptions(await within(dialog).findByLabelText('Інженер'), 'Бойко Андрій');
     expect(within(dialog).getByRole('status')).toHaveTextContent(
       'Строк надання відповіді минув 19.03.2026. Вкажіть причину прострочення.',
     );
@@ -232,7 +260,7 @@ describe('responses in the application card', () => {
     expect(posted[1]).toMatchObject({ overdueReason: 'Замовник не надав план' });
   });
 
-  it('adds a response with its scan, offering active engineers only', async () => {
+  it('adds a response with its Word document, with no engineer to choose', async () => {
     const { user, current } = openCard([]);
     const posted: unknown[] = [];
     let uploaded: File | null = null;
@@ -242,26 +270,21 @@ describe('responses in the application card', () => {
         current.rows = [makeResponse()];
         return HttpResponse.json(makeResponse(), { status: 201 });
       }),
-      mock.put(`${RESPONSES}/resp0000000000000000001/scan`, async ({ request }) => {
-        uploaded = (await request.formData()).get('scan') as File;
+      mock.put(`${RESPONSES}/resp0000000000000000001/document`, async ({ request }) => {
+        uploaded = (await request.formData()).get('document') as File;
         return HttpResponse.json(makeResponse({ scan: null }));
       }),
     );
 
     await addModule(user, 'Відповідь');
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
-    const engineer = await within(dialog).findByLabelText('Інженер');
-    expect(
-      within(engineer)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['Оберіть інженера', 'Бойко Андрій', 'Ткач Ярослав']);
+    expect(within(dialog).queryByLabelText('Інженер')).toBeNull();
 
-    await user.type(within(dialog).getByLabelText('Номер вихідного'), '125/01-15');
+    await user.type(within(dialog).getByLabelText('№ Відповіді'), '125/01-15');
+    await fillRemarks(user, dialog);
     await user.clear(within(dialog).getByLabelText('Дата відповіді'));
     await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-16');
-    await user.selectOptions(engineer, 'Бойко Андрій');
-    await user.upload(within(dialog).getByLabelText('PDF-файл скану'), makePdf('Відповідь.pdf'));
+    await user.upload(within(dialog).getByLabelText('Файл DOCX'), makeDocx('Відповідь.docx'));
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
 
     expect(await screen.findByText('Відповідь № 125/01-15 додано')).toBeVisible();
@@ -269,10 +292,10 @@ describe('responses in the application card', () => {
       {
         outgoingNumber: '125/01-15',
         responseDate: '2026-03-16',
-        engineer: 'e00000000000000000000001',
+        description: 'Надати план БТІ',
       },
     ]);
-    expect(uploaded!.name).toBe('Відповідь.pdf');
+    expect(uploaded!.name).toBe('Відповідь.docx');
     // The new module's tab opens, and the module cannot be added again.
     expect(await onlyFrame()).toHaveAccessibleName('Відповідь № 125/01-15 від 16.03.2026');
     expect(screen.getByRole('tab', { name: 'Відповідь' })).toHaveAttribute('aria-selected', 'true');
@@ -289,9 +312,48 @@ describe('responses in the application card', () => {
     ]);
   });
 
-  it('adds another response from the tab with ＋', async () => {
+  it('lets a registrar mark the status, but not add a response (2026-12-26)', async () => {
+    openCard([makeResponse()], registrar);
+    await section();
+    expect(await screen.findByRole('button', { name: 'Додати статус відповіді' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Додати відповідь' })).toBeNull();
+  });
+
+  it('does not offer a registrar the response among the modules', async () => {
+    const { user } = openCard([], registrar);
+    const names = (await moduleChoices(user)).map(([name]) => name);
+    expect(names).toContain('Технічні умови');
+    expect(names).not.toContain('Відповідь');
+  });
+
+  it('waits for the application’s executor (2026-12-26)', async () => {
+    const { user } = openCard([], owner, makeApplication());
+    await addModule(user, 'Відповідь');
+    const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
+    expect(within(dialog).getByText(/^Виконавця заяви не призначено/)).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: 'Додати' })).toBeDisabled();
+  });
+
+  const cancelled = makeResponse({
+    version: 2,
+    cancellation: {
+      reason: 'x',
+      at: '2026-03-17T10:00:00.000Z',
+      by: { id: owner.id, fullName: 'О' },
+    },
+  });
+
+  it('offers no second response while there is a valid one (2026-12-26)', async () => {
+    openCard([makeResponse()], admin);
+    expect(
+      await within(await onlyFrame()).findByRole('button', { name: 'Редагувати' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Додати відповідь' })).toBeNull();
+  });
+
+  it('adds another response with ＋ once the first is cancelled', async () => {
     const posted: unknown[] = [];
-    const { user, current: rows } = openCard([makeResponse()]);
+    const { user, current: rows } = openCard([cancelled], admin);
     server.use(
       mock.post(RESPONSES, async ({ request }) => {
         posted.push(await request.json());
@@ -300,17 +362,17 @@ describe('responses in the application card', () => {
           outgoingNumber: '140/01-15',
           responseDate: '2026-03-30',
         });
-        rows.rows = [makeResponse(), second];
+        rows.rows = [cancelled, second];
         return HttpResponse.json(second, { status: 201 });
       }),
     );
 
     await user.click(await screen.findByRole('button', { name: 'Додати відповідь' }));
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
-    await user.type(within(dialog).getByLabelText('Номер вихідного'), '140/01-15');
+    await user.type(within(dialog).getByLabelText('№ Відповіді'), '140/01-15');
+    await fillRemarks(user, dialog);
     await user.clear(within(dialog).getByLabelText('Дата відповіді'));
     await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-30');
-    await user.selectOptions(await within(dialog).findByLabelText('Інженер'), 'Бойко Андрій');
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
 
     expect(await screen.findByText('Відповідь № 140/01-15 додано')).toBeVisible();
@@ -322,41 +384,47 @@ describe('responses in the application card', () => {
     expect(screen.getByText('2 з 2')).toBeVisible();
   });
 
-  it('keeps a saved response when only its scan fails, and sends just the file again', async () => {
+  it('keeps a saved response when only its document fails, and sends just the file again', async () => {
+    // Saved as filled in: nothing but the file is left to send.
+    const saved = makeResponse({
+      description: 'Надати план БТІ',
+    });
     const { user } = openCard([]);
     let posts = 0;
     let uploads = 0;
     server.use(
       mock.post(RESPONSES, () => {
         posts += 1;
-        return HttpResponse.json(makeResponse(), { status: 201 });
+        return HttpResponse.json(saved, { status: 201 });
       }),
-      mock.put(`${RESPONSES}/resp0000000000000000001/scan`, () => {
+      mock.put(`${RESPONSES}/resp0000000000000000001/document`, () => {
         uploads += 1;
         return uploads === 1
-          ? apiError(400, 'SCAN_NOT_PDF', 'Файл не є PDF-документом')
+          ? apiError(400, 'NOT_DOCX', 'Файл не є документом Word (.docx)')
           : HttpResponse.json(makeResponse());
       }),
     );
 
     await addModule(user, 'Відповідь');
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
-    await user.type(within(dialog).getByLabelText('Номер вихідного'), '125/01-15');
+    await user.type(within(dialog).getByLabelText('№ Відповіді'), '125/01-15');
+    await fillRemarks(user, dialog);
     await user.clear(within(dialog).getByLabelText('Дата відповіді'));
     await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-16');
-    await user.selectOptions(await within(dialog).findByLabelText('Інженер'), 'Бойко Андрій');
-    await user.upload(within(dialog).getByLabelText('PDF-файл скану'), makePdf());
+    await user.upload(within(dialog).getByLabelText('Файл DOCX'), makeDocx());
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
 
-    // The response stands, the scan does not: two notifications; the dialog stays for the file.
+    // The response stands, the document does not: two notifications; the dialog stays for the file.
     expect(await screen.findByText('Відповідь № 125/01-15 збережено')).toBeVisible();
-    expect(await screen.findByText('Скан не завантажено: Файл не є PDF-документом')).toBeVisible();
+    expect(
+      await screen.findByText('Документ не завантажено: Файл не є документом Word (.docx)'),
+    ).toBeVisible();
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
     expect(await screen.findByText('Відповідь № 125/01-15 додано')).toBeVisible();
     expect([posts, uploads]).toEqual([1, 2]);
   });
 
-  it('edits only what changed, keeping a deactivated engineer on offer', async () => {
+  it('edits only what changed; the engineer stays, with no choice', async () => {
     const patched: unknown[] = [];
     const { user } = openCard([
       makeResponse({ engineer: { id: 'e00000000000000000000003', fullName: 'Колишній Інженер' } }),
@@ -370,50 +438,59 @@ describe('responses in the application card', () => {
 
     await user.click(await within(await section()).findByRole('button', { name: 'Редагувати' }));
     const dialog = screen.getByRole('dialog', { name: 'Відповідь № 125/01-15' });
-    expect(await within(dialog).findByLabelText('Інженер')).toHaveDisplayValue(
-      'Колишній Інженер (неактивний)',
-    );
-    await user.clear(within(dialog).getByLabelText('Номер вихідного'));
-    await user.type(within(dialog).getByLabelText('Номер вихідного'), '125/01-16');
+    expect(within(dialog).queryByLabelText('Інженер')).toBeNull();
+    await user.clear(within(dialog).getByLabelText('№ Відповіді'));
+    await user.type(within(dialog).getByLabelText('№ Відповіді'), '125/01-16');
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
     expect(await screen.findByText('Відповідь № 125/01-16 збережено')).toBeVisible();
     expect(patched).toEqual([{ version: 1, outgoingNumber: '125/01-16' }]);
   });
 
-  it('removes a wrong scan from the edit dialog, after confirming', async () => {
-    const scan = {
-      name: 'помилковий.pdf',
+  it('removes a wrong document and changes the remarks on «Зберегти»', async () => {
+    const document = {
+      name: 'помилковий.docx',
       size: 2048,
       uploadedAt: '2026-03-17T10:00:00.000Z',
       uploadedBy: { id: owner.id, fullName: 'Олена Коваль' },
     };
-    let removed = 0;
-    const { user } = openCard([makeResponse({ scan })]);
+    const sent: unknown[] = [];
+    const { user } = openCard([makeResponse({ document, description: 'Уточнити площу' })]);
     server.use(
-      mock.delete(`${RESPONSES}/resp0000000000000000001/scan`, () => {
-        removed += 1;
-        return HttpResponse.json(makeResponse({ scan: null }));
+      mock.patch(`${RESPONSES}/resp0000000000000000001`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(makeResponse({ document, version: 2 }));
+      }),
+      mock.delete(`${RESPONSES}/resp0000000000000000001/document`, () => {
+        sent.push('document removed');
+        return HttpResponse.json(makeResponse());
       }),
     );
 
-    await user.click(await within(await section()).findByRole('button', { name: 'Редагувати' }));
+    const card = await section();
+    expect(await within(card).findByText('Уточнити площу')).toBeVisible();
+    expect(within(card).getByRole('button', { name: 'Завантажити документ' })).toBeVisible();
+    await user.click(within(card).getByRole('button', { name: 'Редагувати' }));
     const dialog = screen.getByRole('dialog', { name: 'Відповідь № 125/01-15' });
-    const zone = within(dialog).getByRole('region', { name: 'Скан відповіді' });
-    expect(within(zone).getByText('Скан додано')).toBeVisible();
-    expect(within(zone).getByRole('button', { name: 'Переглянути скан' })).toBeEnabled();
-    expect(within(zone).getByRole('button', { name: 'Замінити скан' })).toBeEnabled();
-    await user.click(within(dialog).getByRole('button', { name: 'Видалити скан' }));
-    const confirm = screen.getByRole('dialog', { name: 'Видалити скан?' });
-    expect(confirm).toHaveTextContent('відповіді № 125/01-15 назавжди');
-    await user.click(within(confirm).getByRole('button', { name: 'Видалити' }));
+    const zone = within(dialog).getByRole('region', { name: 'Документ відповіді додано' });
+    // As the TU's document: removed, then added; no replacing.
+    expect(within(zone).queryByRole('button', { name: 'Замінити документ' })).toBeNull();
+    await user.click(within(zone).getByRole('button', { name: 'Видалити документ' }));
+    expect(within(zone).getByText('Документ буде видалено після збереження.')).toBeVisible();
+    expect(sent).toEqual([]);
+    const remarks = within(dialog).getByLabelText('Перелік зауважень');
+    await user.clear(remarks);
+    await user.type(remarks, 'Надати план');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
-    // A notification, shown over the dialog.
-    expect(await screen.findByText('Скан видалено')).toBeVisible();
-    expect(removed).toBe(1);
-    expect(screen.queryByRole('dialog', { name: 'Видалити скан?' })).toBeNull();
-    expect(within(zone).getByText('Скан не додано.')).toBeVisible();
-    expect(within(zone).getByRole('button', { name: 'Обрати файл' })).toBeVisible();
+    expect(await screen.findByText('Відповідь № 125/01-15 збережено')).toBeVisible();
+    expect(sent).toEqual([
+      {
+        version: 1,
+        description: 'Надати план',
+      },
+      'document removed',
+    ]);
   });
 
   it('cancels with a reason', async () => {
@@ -437,21 +514,12 @@ describe('responses in the application card', () => {
     expect(sent).toEqual([{ reason: 'Внесено помилково', version: 1 }]);
   });
 
-  const cancelled = makeResponse({
-    version: 2,
-    cancellation: {
-      reason: 'x',
-      at: '2026-03-17T10:00:00.000Z',
-      by: { id: owner.id, fullName: 'О' },
-    },
-  });
-
   it('does not let a user restore a cancelled response', async () => {
     openCard([cancelled]);
     await onlyFrame();
     expect(screen.getByText('Скасовано')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Відновити' })).toBeNull();
-    // Another response can still be added in the tab.
+    // Another response can be added in its place.
     expect(screen.getByRole('button', { name: 'Додати відповідь' })).toBeVisible();
   });
 

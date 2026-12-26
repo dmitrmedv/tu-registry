@@ -25,6 +25,17 @@ export function useOverdueDue(
   return date > term.dueDate ? term.dueDate : null;
 }
 
+/**
+ * The last day for the application's first response, 5 working days from the registration
+ * (shown in its window, 2026-12-26); null once one is given, or without a tracked term. A later
+ * response is judged by the TU's clock, so it has no day of its own to show.
+ */
+export function useResponseDueDate(app: ApplicationDto) {
+  const { data } = useProcessing(app.id);
+  const term = data?.deadlines.response;
+  return data?.deadlines.tracked && term && !term.done ? term.dueDate : null;
+}
+
 /** A ВТВ engineer cannot save past the term: the button waits for another date. */
 export function useOverdueBlocked(dueDate: string | null, refusal: string | null) {
   const user = useCurrentUser();

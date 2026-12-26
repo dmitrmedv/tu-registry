@@ -1,11 +1,15 @@
-import { OUTGOING_NUMBER_MAX, OVERDUE_REASON_MAX } from '@tu-registry/shared';
+import {
+  OUTGOING_NUMBER_MAX,
+  OVERDUE_REASON_MAX,
+  RESPONSE_DESCRIPTION_MAX,
+} from '@tu-registry/shared';
 import { type InferSchemaType, Schema, model } from 'mongoose';
 import { cancellationSchema } from '../documents/document.model';
 import { scanRecordSchema } from '../scans/scanRecord.schema';
 
 /**
  * A response to an application (stage 17.3), when technical conditions cannot be prepared
- * yet. Several per application; none closes it. Dates are calendar dates (midnight UTC).
+ * yet. One valid per application (2026-12-26); it does not close it. Dates are calendar dates (midnight UTC).
  */
 const responseSchema = new Schema(
   {
@@ -15,6 +19,14 @@ const responseSchema = new Schema(
     engineer: { type: Schema.Types.ObjectId, ref: 'Engineer', required: true },
     // As it was when chosen: renaming or deactivating the engineer changes no history.
     engineerName: { type: String, required: true },
+    // The list of remarks (2026-12-26): asked for by the API, absent in responses from before
+    // and imported ones.
+    description: {
+      type: String,
+      trim: true,
+      maxlength: RESPONSE_DESCRIPTION_MAX,
+      default: undefined,
+    },
     // The customer brought the missing documents: processing goes on.
     documentsReceivedAt: { type: Date, default: undefined },
     // How it reached the customer (2026-12-11): sent by email (the date and the address), received
@@ -22,6 +34,9 @@ const responseSchema = new Schema(
     emailSentAt: { type: Date, default: undefined },
     emailSentTo: { type: String, default: undefined },
     handedOverAt: { type: Date, default: undefined },
+    // The response as a Word document (.docx, 2026-12-26): optional, one.
+    document: { type: scanRecordSchema, default: undefined },
+    // The PDF of older responses.
     scan: { type: scanRecordSchema, default: undefined },
     // Replaced scans are kept: they were part of the processing.
     previousScans: { type: [scanRecordSchema], default: [] },

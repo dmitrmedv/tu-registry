@@ -3,8 +3,11 @@ import { loadApplication, loadEditableApplication } from '../applications/applic
 import type { RequestContext } from '../audit/audit.service';
 import {
   attachDocumentScan,
+  attachWordDocument,
   documentScanFile,
   removeDocumentScan,
+  removeWordDocument,
+  wordDocumentFile,
   loadChangeable,
   loadDocument,
 } from '../documents/document.service';
@@ -66,4 +69,46 @@ export async function responseScanFile(
 ) {
   const app = await loadApplication(applicationId, actor);
   return documentScanFile(await loadDocument(RESPONSE, app, responseId), fileId);
+}
+
+/** Adds or replaces the response's Word document (2026-12-26), optional. */
+export async function attachResponseDocument(
+  applicationId: string,
+  responseId: string,
+  file: UploadedFile,
+  actor: Actor,
+  context: RequestContext,
+) {
+  const app = await attachWordDocument(
+    RESPONSE,
+    () => loadScanEditable(applicationId, responseId, actor),
+    file,
+    actor,
+    context,
+  );
+  return responseDto(app, responseId);
+}
+
+export async function removeResponseDocument(
+  applicationId: string,
+  responseId: string,
+  actor: Actor,
+  context: RequestContext,
+) {
+  const app = await removeWordDocument(
+    RESPONSE,
+    () => loadScanEditable(applicationId, responseId, actor),
+    actor,
+    context,
+  );
+  return responseDto(app, responseId);
+}
+
+export async function responseDocumentFile(
+  applicationId: string,
+  responseId: string,
+  actor: Actor,
+) {
+  const app = await loadApplication(applicationId, actor);
+  return wordDocumentFile(RESPONSE, await loadDocument(RESPONSE, app, responseId));
 }

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireRole } from '../../middlewares/authenticate';
-import { uploadScan } from '../../middlewares/upload';
+import { uploadDocx, uploadScan } from '../../middlewares/upload';
 import * as controller from './response.controller';
 
 /**
@@ -19,3 +19,12 @@ responseRouter.delete('/:rid', requireRole('ADMIN'), controller.remove);
 responseRouter.put('/:rid/scan', controller.checkScanEditable, uploadScan, controller.uploadScan);
 responseRouter.get('/:rid/scan', controller.downloadScan);
 responseRouter.delete('/:rid/scan', controller.removeScan);
+// The response as a Word document (2026-12-26), optional.
+responseRouter.put(
+  '/:rid/document',
+  controller.checkScanEditable,
+  uploadDocx,
+  controller.uploadDocument,
+);
+responseRouter.get('/:rid/document', controller.downloadDocument);
+responseRouter.delete('/:rid/document', controller.removeDocument);

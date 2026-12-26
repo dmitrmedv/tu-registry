@@ -75,3 +75,8 @@ export const NON_STANDARD_CONTRACT_TERMS = {
   projectDeveloper: 'CUSTOMER',
   meterInstaller: 'GRM_OPERATOR',
 };
+
+/** What every new response must have besides its number and date (2026-12-26). */
+export const RESPONSE_REMARKS = {
+  description: 'Уточнити площу будинку',
+};

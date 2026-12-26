@@ -8,6 +8,7 @@ import {
   type ApiSession,
   registerApplication,
   signedInWithAuth,
+  RESPONSE_REMARKS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -430,8 +431,13 @@ describe('technical conditions of an application', () => {
   it('follows a response whose documents came, without closing anything', async () => {
     const response = await request(app)
       .post(`${APPLICATIONS}/${applicationId}/responses`)
-      .set(owner.auth)
-      .send({ outgoingNumber: '125', responseDate: '2026-11-06', engineer: engineerId });
+      .set(admin.auth)
+      .send({
+        outgoingNumber: '125',
+        responseDate: '2026-11-06',
+        engineer: engineerId,
+        ...RESPONSE_REMARKS,
+      });
     await request(app)
       .patch(`${APPLICATIONS}/${applicationId}/responses/${response.body.id}`)
       .set(owner.auth)

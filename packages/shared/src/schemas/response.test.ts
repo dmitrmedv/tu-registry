@@ -7,6 +7,12 @@ import {
 } from './response';
 
 const ENGINEER = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+const VALID = {
+  outgoingNumber: '125',
+  responseDate: '2026-11-06',
+  engineer: ENGINEER,
+  description: 'Уточнити площу',
+};
 
 describe('response schemas', () => {
   it('takes a trimmed number, a date and an engineer', () => {
@@ -15,18 +21,22 @@ describe('response schemas', () => {
         outgoingNumber: ' 125/01-15 ',
         responseDate: '2026-11-06',
         engineer: ENGINEER,
+        description: 'Уточнити площу',
       }),
-    ).toEqual({ outgoingNumber: '125/01-15', responseDate: '2026-11-06', engineer: ENGINEER });
+    ).toEqual({ ...VALID, outgoingNumber: '125/01-15' });
   });
 
   it.each([
-    { outgoingNumber: '', responseDate: '2026-11-06', engineer: ENGINEER },
-    { outgoingNumber: '1'.repeat(51), responseDate: '2026-11-06', engineer: ENGINEER },
-    { outgoingNumber: '125', responseDate: '06.11.2026', engineer: ENGINEER },
-    { outgoingNumber: '125', responseDate: '2026-11-06', engineer: 'Бойко' },
-    { outgoingNumber: '125', responseDate: '2026-11-06', engineer: ENGINEER, scan: 'x' },
+    { outgoingNumber: '' },
+    { outgoingNumber: '1'.repeat(51) },
+    { responseDate: '06.11.2026' },
+    { engineer: 'Бойко' },
+    { scan: 'x' },
+    { description: undefined },
+    { description: '  ' },
+    { description: 'о'.repeat(5001) },
   ])('rejects %j', (input) => {
-    expect(createResponseSchema.safeParse(input).success).toBe(false);
+    expect(createResponseSchema.safeParse({ ...VALID, ...input }).success).toBe(false);
   });
 
   it('edits any field with the version seen; the documents date may be cleared', () => {
@@ -35,6 +45,10 @@ describe('response schemas', () => {
       documentsReceivedAt: null,
     });
     expect(updateResponseSchema.safeParse({ version: 2 }).success).toBe(false);
+    // The remarks may not be emptied (2026-12-26).
+    for (const input of [{ description: null }, { description: ' ' }]) {
+      expect(updateResponseSchema.safeParse({ version: 2, ...input }).success).toBe(false);
+    }
     expect(updateResponseSchema.safeParse({ outgoingNumber: '1' }).success).toBe(false);
   });
 

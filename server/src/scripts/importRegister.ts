@@ -246,7 +246,10 @@ async function planRow(row: ExcelJS.Row, today: string): Promise<Plan> {
   const responseNumber = text(cell(COL.responseNumber));
   if (responseNumber) {
     plan.response = { outgoingNumber: responseNumber, responseDate: date(cell(COL.responseDate)) };
-    const parsed = createResponseSchema.safeParse({ ...plan.response, engineer: ANY_ID });
+    // The old register has no remarks (required since 2026-12-26).
+    const parsed = createResponseSchema
+      .partial({ description: true })
+      .safeParse({ ...plan.response, engineer: ANY_ID });
     if (!parsed.success) problems.push(...messages(parsed.error).map((m) => `відповідь — ${m}`));
     const late = await dateProblem('дата відповіді', plan.response.responseDate, regDate, today);
     if (late) problems.push(late);

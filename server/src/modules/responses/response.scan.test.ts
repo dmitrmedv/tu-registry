@@ -8,6 +8,7 @@ import {
   type ApiSession,
   registerApplication,
   signedInWithAuth,
+  RESPONSE_REMARKS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -42,8 +43,13 @@ describe('scans of responses', () => {
     responseId = (
       await request(app)
         .post(`${APPLICATIONS}/${applicationId}/responses`)
-        .set(owner.auth)
-        .send({ outgoingNumber: '125', responseDate: '2026-11-10', engineer: String(engineer._id) })
+        .set(admin.auth)
+        .send({
+          outgoingNumber: '125',
+          responseDate: '2026-11-10',
+          engineer: String(engineer._id),
+          ...RESPONSE_REMARKS,
+        })
     ).body.id;
   });
 

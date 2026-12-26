@@ -1,6 +1,7 @@
 import {
   type ApplicationDto,
   canAssignEngineers,
+  canCreateResponses,
   canRegisterApplications,
   seesAllDepartments,
   type UserDto,
@@ -47,6 +48,10 @@ export const canAssign = (app: Application, user: User) =>
 /** Responses and technical conditions: added, edited and cancelled like the application. */
 export const canManageDocuments = (app: Application, user: User) =>
   isActive(app) && worksWith(app, user);
+
+/** A new response (2026-12-26): by the ВТВ or an admin, never a registrar. */
+export const canAddResponse = (app: Application, user: User) =>
+  canManageDocuments(app, user) && canCreateResponses(user.role);
 
 /** A cancelled response or technical conditions come back by an admin's decision. */
 export const canRestoreDocument = (app: Application, user: User) => isActive(app) && isAdmin(user);

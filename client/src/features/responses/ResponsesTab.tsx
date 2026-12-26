@@ -1,6 +1,11 @@
 import type { ApplicationDto, ResponseDto } from '@tu-registry/shared';
 import { useState } from 'react';
-import { canDeleteDocument, canManageDocuments, canRestoreDocument } from '@/features/applications';
+import {
+  canAddResponse,
+  canDeleteDocument,
+  canManageDocuments,
+  canRestoreDocument,
+} from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
 import {
   CancelDocumentDialog,
@@ -12,7 +17,7 @@ import {
   ScanButton,
 } from '@/features/documents';
 import { toApiError } from '@/shared/api/apiError';
-import { openPdf } from '@/shared/lib/pdf';
+import { downloadFile, openPdf } from '@/shared/lib/pdf';
 import { notifyError, notifySuccess } from '@/shared/lib/notify';
 import {
   Badge,
@@ -48,9 +53,9 @@ type DialogState =
 /**
  * The «Відповідь» tab of the card (2026-12-11): one response at a time in two parts — the
  * response itself («Загальна інформація») and what happened after it («Статус відповіді»), each
- * with its own actions at its bottom. The header pages through the responses (‹ 2 з 3 ›) and
- * holds ＋ for the next one — e.g. when the customer has not corrected everything the previous
- * one asked for. The latest response is shown first; a new one is shown once added.
+ * with its own actions at its bottom. One valid response per application (2026-12-26): ＋ in the
+ * header comes once it is cancelled. The header pages through them, cancelled ones and the
+ * several of older applications (‹ 2 з 3 ›); the latest is shown first, a new one once added.
  */
 export function ResponsesTab({ app }: { app: ApplicationDto }) {
   const user = useCurrentUser();
@@ -84,7 +89,8 @@ export function ResponsesTab({ app }: { app: ApplicationDto }) {
   // The response paged to; the latest until the user pages.
   const shown = list.find((response) => response.id === shownId) ?? list.at(-1);
   const position = shown ? list.indexOf(shown) : -1;
-  const addButton = manage && (
+  const hasValid = list.some((response) => !response.cancellation);
+  const addButton = !hasValid && canAddResponse(app, user) && (
     <IconButton
       icon="plus"
       label="Додати відповідь"
@@ -121,6 +127,21 @@ export function ResponsesTab({ app }: { app: ApplicationDto }) {
             cancelled={Boolean(shown.cancellation)}
             footer={
               <>
+                {shown.document && (
+                  <IconButton
+                    icon="download"
+                    label="Завантажити документ"
+                    title={`Завантажити: ${shown.document.name}`}
+                    onClick={() =>
+                      run(() =>
+                        downloadFile(
+                          () => responsesApi.documentFile(app.id, shown.id),
+                          shown.document!.name,
+                        ),
+                      )
+                    }
+                  />
+                )}
                 {shown.scan && (
                   <ScanButton title={shown.scan.name} onClick={() => openScanOf(shown)} />
                 )}
@@ -141,7 +162,7 @@ export function ResponsesTab({ app }: { app: ApplicationDto }) {
                       />
                     </>
                   )}
-                  {shown.cancellation && canRestoreDocument(app, user) && (
+                  {shown.cancellation && !hasValid && canRestoreDocument(app, user) && (
                     <IconButton
                       icon="restore"
                       label="Відновити"
@@ -300,7 +321,7 @@ export function ResponsesTab({ app }: { app: ApplicationDto }) {
             }
           }}
         >
-          <p>Відповідь і всі її скани буде видалено назавжди. Цю дію не можна скасувати.</p>
+          <p>Відповідь і всі її файли буде видалено назавжди. Цю дію не можна скасувати.</p>
         </ConfirmDialog>
       )}
     </>

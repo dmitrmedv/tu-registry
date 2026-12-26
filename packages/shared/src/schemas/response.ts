@@ -3,9 +3,10 @@ import type { ScanDto } from '../scan';
 
 /**
  * A response to an application (stage 17.3): given when technical conditions cannot be
- * prepared yet. An application may get several; none closes it. Cancelled, never deleted.
+ * prepared yet. One valid per application (2026-12-26); it does not close it.
  */
 export const OUTGOING_NUMBER_MAX = 50;
+export const RESPONSE_DESCRIPTION_MAX = 5000;
 export const CANCEL_REASON_MIN = 3;
 export const CANCEL_REASON_MAX = 500;
 
@@ -34,11 +35,29 @@ export const overdueReasonField = z.preprocess(
     .nullish(),
 );
 
+/**
+ * «Перелік зауважень» (2026-12-26, first «Короткий зміст відповіді»): the request lists every
+ * remark at once, as the Gas Distribution Systems Code asks. Responses from before may have none.
+ */
+const descriptionField = z
+  .string('Вкажіть перелік зауважень')
+  .trim()
+  .min(1, 'Вкажіть перелік зауважень')
+  .max(
+    RESPONSE_DESCRIPTION_MAX,
+    `Перелік зауважень: не більше ${RESPONSE_DESCRIPTION_MAX} символів`,
+  );
+
+/**
+ * The response is written to the application's executor (2026-12-26), as the TU are: `engineer`
+ * only counts for an application nobody is assigned to (older clients).
+ */
 export const createResponseSchema = z
   .object({
     outgoingNumber: outgoingNumberField,
     responseDate: documentDateField,
-    engineer: engineerField,
+    engineer: engineerField.optional(),
+    description: descriptionField,
     overdueReason: overdueReasonField,
   })
   .strict();
@@ -60,6 +79,7 @@ export const updateResponseSchema = z
     outgoingNumber: outgoingNumberField.optional(),
     responseDate: documentDateField.optional(),
     engineer: engineerField.optional(),
+    description: descriptionField.optional(),
     documentsReceivedAt: documentDateField.nullable().optional(),
     emailSentAt: documentDateField.nullable().optional(),
     /** Given with `emailSentAt`; cleared with it. */
@@ -104,6 +124,9 @@ export const documentScanQuerySchema = z.object({
     .optional(),
 });
 
+/** The form's fields: no engineer to choose. */
+export const responseFormSchema = createResponseSchema.omit({ engineer: true });
+
 export type CreateResponseInput = z.input<typeof createResponseSchema>;
 export type UpdateResponseInput = z.input<typeof updateResponseSchema>;
 export type CancelDocumentInput = z.input<typeof cancelDocumentSchema>;
@@ -120,6 +143,8 @@ export type ResponseDto = {
   responseDate: string;
   /** The engineer's name as it was when chosen. */
   engineer: Person;
+  /** The list of remarks (2026-12-26); null in responses from before. */
+  description: string | null;
   /** When the customer brought the missing documents after this response. */
   documentsReceivedAt: string | null;
   /** Sent to the customer by email (2026-12-11): the date and the address. */
@@ -131,6 +156,9 @@ export type ResponseDto = {
   workingDays: number;
   /** Why it was given after its term (2026-12-19). */
   overdueReason: string | null;
+  /** The response as a Word document (2026-12-26), optional. */
+  document: ScanDto | null;
+  /** The PDF of older responses: the window takes a Word document only. */
   scan: ScanDto | null;
   previousScans: PreviousScanDto[];
   cancellation: { reason: string; at: string; by: Person } | null;

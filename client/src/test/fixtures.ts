@@ -86,6 +86,8 @@ export function makeResponse(overrides: Partial<ResponseDto> = {}): ResponseDto 
     outgoingNumber: '125/01-15',
     responseDate: '2026-03-16',
     engineer: { id: 'e00000000000000000000001', fullName: 'Бойко Андрій' },
+    description: 'Уточнити площу',
+    document: null,
     documentsReceivedAt: null,
     emailSentAt: null,
     emailSentTo: null,
@@ -149,6 +151,7 @@ export function makeTechnicalConditions(
 export function makeProcessing(overrides: Partial<ProcessingDto> = {}): ProcessingDto {
   return {
     stage: 'REGISTERED',
+    status: 'UNASSIGNED',
     deadlines: {
       tracked: true,
       response: {

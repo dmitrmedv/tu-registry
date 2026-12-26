@@ -6,8 +6,15 @@ import { makeApplication, makeProcessing, makeResponse } from '@/test/fixtures';
 import { addModule, renderApp } from '@/test/renderApp';
 import { makeUser, server, signedInAs } from '@/test/server';
 
-const owner = makeUser({ id: 'owner000000000000000001', role: 'USER' });
-const APP = makeApplication();
+const owner = makeUser({ id: 'owner000000000000000001', role: 'VTV_HEAD' });
+const APP = makeApplication({
+  assignment: {
+    engineerId: 'e00000000000000000000001',
+    engineerName: 'Бойко Андрій',
+    assignedAt: '2026-03-12T10:00:00.000Z',
+    assignedBy: { id: 'head0000000000000000001', fullName: 'Гук Олена' },
+  },
+});
 
 const event = (overrides: Partial<TimelineEventDto>): TimelineEventDto => ({
   type: 'RESPONSE',
@@ -31,6 +38,7 @@ function openCard(processing: ProcessingDto, app: ApplicationDto = APP) {
   const asked = { count: 0 };
   server.use(
     signedInAs(owner),
+    mock.get('*/api/v1/engineers', () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}`, () => HttpResponse.json(app)),
     mock.get(`*/api/v1/applications/${app.id}/processing`, () => {
       asked.count += 1;
@@ -80,28 +88,75 @@ describe('processing in the application card', () => {
   const header = async () =>
     (await screen.findByRole('heading', { level: 1 })).closest('header') as HTMLElement;
 
-  it('warns 5, 2 and 1 working days before the end of the TU term (2026-12-19)', async () => {
-    openCard(withTu({ used: 8, remaining: 2 }));
-    expect(
-      await within(await header()).findByText(
-        'До кінця строку видачі ТУ 2 роб. дн. (до 26.03.2026)',
-      ),
-    ).toBeVisible();
+  const state = async () => within(await header()).findByRole('group', { name: 'Стан заяви' });
+
+  it('always tells the state and the TU term in the title (2026-12-26)', async () => {
+    openCard({ ...withTu({}), status: 'IN_WORK' });
+    expect(await state()).toHaveTextContent(
+      'ТУ в розробціСтрок до 26.03.2026Залишилось 10 роб. дн.',
+    );
   });
 
-  it('tells in the card that the TU term has passed', async () => {
-    openCard(withTu({ used: 11, remaining: -1, overdueBy: 1 }));
-    expect(
-      await within(await header()).findByText(
-        'Строк видачі ТУ минув 26.03.2026: прострочено на 1 роб. дн.',
-      ),
-    ).toBeVisible();
+  it('names the last day of the term', async () => {
+    openCard({ ...withTu({ used: 10, remaining: 0 }), status: 'AGREEMENT' });
+    expect(await state()).toHaveTextContent(
+      'ТУ на узгодженніСтрок до 26.03.2026Сьогодні останній день',
+    );
   });
 
-  it('does not warn while the TU clock waits for the customer', async () => {
-    openCard(withTu({ used: 9, remaining: 1, paused: true, dueDate: null }));
-    await within(await section()).findByRole('listitem', { name: /^Заява/ });
-    expect(within(await header()).queryByText(/строку видачі ТУ/)).toBeNull();
+  it('tells that the TU term has passed', async () => {
+    openCard({ ...withTu({ used: 11, remaining: -1, overdueBy: 1 }), status: 'OVERDUE' });
+    expect(await state()).toHaveTextContent(
+      'ТУ простроченоСтрок був до 26.03.2026Прострочено на 1 роб. дн.',
+    );
+  });
+
+  it('tells that the term is paused while the customer’s documents are awaited', async () => {
+    openCard({
+      ...withTu({ used: 4, remaining: 6, paused: true, dueDate: null }),
+      status: 'CLARIFICATION',
+    });
+    expect((await state()).textContent).toBe('Уточнення данихРозробка ТУ призупинена');
+    expect(await state()).toHaveAttribute(
+      'title',
+      'Видачу ТУ призупинено, доки замовник не надасть уточнюючі дані',
+    );
+  });
+
+  it('tells the days lost before the pause as such (2026-12-26)', async () => {
+    openCard({
+      ...withTu({ used: 253, remaining: -243, overdueBy: 243, paused: true, dueDate: null }),
+      status: 'CLARIFICATION',
+    });
+    expect((await state()).textContent).toBe(
+      'Уточнення данихРозробка ТУ призупиненаПрострочено до паузи: 243 дн.',
+    );
+  });
+
+  it.each([
+    ['nobody has it', 'UNASSIGNED', { remaining: 10 }, null],
+    ['in work', 'IN_WORK', { remaining: 6 }, 'inWork'],
+    ['the term is near', 'IN_WORK', { remaining: 5 }, 'urgent'],
+    ['the term is near, unassigned', 'UNASSIGNED', { remaining: 5 }, 'urgent'],
+    ['paused, however little is left', 'CLARIFICATION', { remaining: 2, paused: true }, 'paused'],
+    ['overdue', 'OVERDUE', { remaining: -1, overdueBy: 1 }, 'overdue'],
+    ['the TU prepared', 'TU_PREPARED', { done: true }, 'prepared'],
+  ] as const)('colours the state: %s', async (_name, status, tu, tone) => {
+    openCard({ ...withTu(tu), status });
+    const { className } = await state();
+    const tones = ['inWork', 'urgent', 'paused', 'overdue', 'prepared'];
+    expect(tones.filter((item) => className.includes(item))).toEqual(tone ? [tone] : []);
+  });
+
+  it('names only the stage once the TU are prepared', async () => {
+    openCard({ ...withTu({ done: true }), status: 'BILL_ISSUED' });
+    expect((await state()).textContent).toBe('Рахунок виставлено');
+  });
+
+  it('shows no term for an application from before the terms were tracked', async () => {
+    const processing = makeProcessing({ status: 'IN_WORK' });
+    openCard({ ...processing, deadlines: { ...processing.deadlines, tracked: false } });
+    expect((await state()).textContent).toBe('ТУ в розробці');
   });
 
   it('lays out the timeline as the server orders it, cancelled documents struck', async () => {
@@ -157,16 +212,6 @@ describe('processing in the application card', () => {
   it('refreshes the stage and the timeline after a document is added', async () => {
     const { user, asked } = openCard(makeProcessing());
     server.use(
-      mock.get('*/api/v1/engineers', () =>
-        HttpResponse.json([
-          {
-            id: 'e00000000000000000000001',
-            fullName: 'Бойко Андрій',
-            department: 'ODESA',
-            isActive: true,
-          },
-        ]),
-      ),
       mock.post(`*/api/v1/applications/${APP.id}/responses`, () =>
         HttpResponse.json(makeResponse(), { status: 201 }),
       ),
@@ -176,8 +221,8 @@ describe('processing in the application card', () => {
 
     await addModule(user, 'Відповідь');
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
-    await user.type(within(dialog).getByLabelText('Номер вихідного'), '125/01-15');
-    await user.selectOptions(await within(dialog).findByLabelText('Інженер'), 'Бойко Андрій');
+    await user.type(within(dialog).getByLabelText('№ Відповіді'), '125/01-15');
+    await user.type(within(dialog).getByLabelText('Перелік зауважень'), 'Уточнити площу');
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
 
     expect(await screen.findByText('Відповідь № 125/01-15 додано')).toBeVisible();

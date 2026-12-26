@@ -8,6 +8,7 @@ import {
   applicationFields,
   registerApplication,
   signedInWithAuth,
+  RESPONSE_REMARKS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -63,8 +64,13 @@ describe('GET /applications/workload', () => {
       (
         await request(app)
           .post(`${APPLICATIONS}/${id}/responses`)
-          .set(owner.auth)
-          .send({ outgoingNumber: '1', responseDate: '2026-11-04', engineer: boiko })
+          .set(head.auth)
+          .send({
+            outgoingNumber: '1',
+            responseDate: '2026-11-04',
+            engineer: boiko,
+            ...RESPONSE_REMARKS,
+          })
       ).body as { id: string };
     await respond(ids.paused);
     const answered = await respond(ids.soon);

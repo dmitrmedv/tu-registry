@@ -60,3 +60,24 @@ export async function resolveEngineer(app: ApplicationDocument, id: string, keep
   }
   return engineer;
 }
+
+/**
+ * Who a response or the TU are written to (2026-12-19, responses 2026-12-26): the application's
+ * executor, kept even when deactivated since. `requested` counts only for an application nobody
+ * is assigned to (older clients); without either the document waits for the assignment.
+ * `written` — «ТУ записуються», the message's subject.
+ */
+export async function executorOf(
+  app: ApplicationDocument,
+  requested: string | undefined,
+  written: string,
+) {
+  const assigned = app.assignment?.engineerId ? String(app.assignment.engineerId) : null;
+  if (assigned) return resolveEngineer(app, assigned, assigned);
+  if (requested) return resolveEngineer(app, requested);
+  throw new ApiError(
+    409,
+    'NOT_ASSIGNED',
+    `Виконавця заяви не призначено: ${written} на виконавця, тож спершу призначте його в картці заяви.`,
+  );
+}

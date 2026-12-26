@@ -97,7 +97,7 @@ describe('a standard connection’s calculation (2026-12-01)', () => {
     await user.click(await screen.findByRole('button', { name: 'Додати модуль' }));
     const modules = within(await screen.findByRole('list', { name: 'Модулі' }));
     expect(modules.getAllByRole('button').map((button) => button.textContent)).toEqual([
-      'Відповідь',
+      // No response for a registrar (2026-12-26).
       'Технічні умовиуже додано',
       'Договіруже додано',
       'Розрахунок',

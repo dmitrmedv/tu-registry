@@ -53,7 +53,7 @@ const addCalendarDay = (request: APIRequestContext, headers: Headers, date: stri
     description: date === WORKING_SATURDAY ? 'Відпрацювання (E2E)' : 'Вихідний (E2E)',
   });
 
-test('a back-dated application through responses to technical conditions, by the calendar', async ({
+test('a back-dated application through a response to technical conditions, by the calendar', async ({
   page,
   browser,
 }) => {
@@ -92,6 +92,7 @@ test('a back-dated application through responses to technical conditions, by the
   const answerNumber = uniqueName('125/01').replace(' ', '-');
   const answer = await post(page.request, headers, responses, {
     outgoingNumber: answerNumber,
+    description: 'Уточнити площу',
     responseDate: '2025-11-07',
     engineer: first.id,
   });
@@ -105,16 +106,11 @@ test('a back-dated application through responses to technical conditions, by the
     data: { version: 1, documentsReceivedAt: '2025-11-10' },
   });
   expect(received.ok(), await received.text()).toBe(true);
-  await post(page.request, headers, responses, {
-    outgoingNumber: `${answerNumber}-2`,
-    responseDate: '2025-11-11',
-    engineer: first.id,
-  });
 
   // Technical conditions through the card, written to the executor (2026-12-19).
   await assignEngineer(page.request, headers, app.id, second.id);
   await signIn(page, ADMIN, `/applications/${app.id}`);
-  // The responses have their tab; the title shows no stage (the registry does).
+  // The response has its tab; the title shows no stage (the registry does).
   await expect(page.getByRole('tab', { name: 'Відповідь' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 }).locator('..')).not.toContainText(
     'Відповідь надана',
@@ -135,10 +131,10 @@ test('a back-dated application through responses to technical conditions, by the
   // The timeline in the card: a document and its date per line.
   const history = page.getByRole('region', { name: 'Історія опрацювання' });
   const events = history.getByRole('listitem', { name: /, \d\d\.\d\d\.\d{4}$/ });
-  await expect(events).toHaveCount(5);
+  await expect(events).toHaveCount(4);
   await expect(events.nth(0)).toContainText('від 03.11.2025');
   await expect(events.nth(2)).toContainText('Документи надійшли');
-  await expect(events.nth(4)).toContainText('Технічні умови № 34');
+  await expect(events.nth(3)).toContainText('Технічні умови № 34');
 
   // The deadlines are counted by the server (the card does not show them for now): the first
   // response counts; the working Saturday makes up for the day off.
@@ -151,7 +147,7 @@ test('a back-dated application through responses to technical conditions, by the
   };
   const counted = await processing();
   expect(counted.deadlines.response).toMatchObject({ used: 3, norm: 5, overdueBy: 0, done: true });
-  expect(counted.deadlines.tu).toMatchObject({ used: 4, norm: 10, overdueBy: 0, done: true });
+  expect(counted.deadlines.tu).toMatchObject({ used: 8, norm: 10, overdueBy: 0, done: true });
   expect(
     counted.events.map((event) => [
       event.type,
@@ -163,7 +159,6 @@ test('a back-dated application through responses to technical conditions, by the
     ['REGISTERED', 0, 0, null],
     ['RESPONSE', 3, 0, null],
     ['DOCUMENTS_RECEIVED', 5, 0, null],
-    ['RESPONSE', 6, 1, null],
     ['TECHNICAL_CONDITIONS', 10, 0, 5],
   ]);
 
@@ -180,7 +175,7 @@ test('a back-dated application through responses to technical conditions, by the
   expect(await tuDays()).toBe(10);
 
   // The registry: the stage and the TU; the search finds the response number.
-  await page.goto(`/?q=${encodeURIComponent(`${answerNumber}-2`)}`);
+  await page.goto(`/?q=${encodeURIComponent(answerNumber)}`);
   const row = page.getByRole('table', { name: 'Реєстр заяв' }).getByRole('row').nth(1);
   await expect(row).toContainText(customer);
   await expect(row).toContainText('ТУ підготовлені');
@@ -201,17 +196,14 @@ test('a back-dated application through responses to technical conditions, by the
   await expect(page.getByRole('row').filter({ hasText: leaving })).toContainText('Неактивний');
   await page.goto(`/applications/${app.id}?tab=response`);
   const responsesTab = page.getByRole('tabpanel', { name: 'Відповідь' });
-  // The deactivated engineer stays on the responses they gave.
+  // The deactivated engineer stays on the response they gave.
   const shownResponse = responsesTab.getByRole('region', { name: /^Відповідь №/ });
   await expect(shownResponse.getByTitle(leaving)).toBeVisible();
-  await page.getByRole('button', { name: 'Попередня відповідь' }).click();
-  await expect(shownResponse.getByTitle(leaving)).toBeVisible();
-  await page.getByRole('button', { name: 'Додати відповідь' }).click();
-  const engineers = page.getByRole('dialog', { name: 'Нова відповідь' }).getByLabel('Інженер');
-  await expect(engineers.getByRole('option', { name: staying })).toHaveCount(1);
-  await expect(engineers.getByRole('option', { name: leaving })).toHaveCount(0);
-  await expect(engineers.getByRole('option', { name: `${leaving} (неактивний)` })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  // The executor is chosen among the active ones only (a response has no choice, 2026-12-26).
+  await page.getByRole('tab', { name: 'Заява' }).click();
+  const executors = page.getByRole('group', { name: 'Виконавець' });
+  await expect(executors.getByTitle(staying)).toHaveCount(1);
+  await expect(executors.getByTitle(leaving)).toHaveCount(0);
 
   // Another department sees nothing of it: not the card, its processing, documents or files.
   const adminHeaders = await apiLogin(page.request, ADMIN);

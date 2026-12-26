@@ -400,7 +400,9 @@ export const DOCUMENT_FIELD_LABELS: Record<string, string> = {
   capacityLocation: 'місце забезпечення потужності',
   objectConnectionPoint: 'точка приєднання обʼєкта',
   meteringPoint: 'прогнозована точка вимірювання',
-  document: 'документ ТУ (.docx)',
+  document: 'документ (.docx)',
+  // What the customer is asked for (2026-12-26).
+  description: 'перелік зауважень',
   // Who does what and the comment by the conditions (2026-12-12).
   projectDeveloper: 'розробник проєкту',
   meterInstaller: 'облаштування ВОГ',

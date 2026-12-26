@@ -6,6 +6,7 @@ import {
   type ApiSession,
   registerApplication,
   signedInWithAuth,
+  RESPONSE_REMARKS,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -58,7 +59,7 @@ describe('documents past their term', () => {
     request(app)
       .post(at('/responses'))
       .set(who.auth)
-      .send({ outgoingNumber: '125/01', engineer: engineerId, ...body });
+      .send({ outgoingNumber: '125/01', engineer: engineerId, ...RESPONSE_REMARKS, ...body });
   const prepare = (body: Record<string, unknown>, who: ApiSession) =>
     request(app)
       .post(at('/technical-conditions'))

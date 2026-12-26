@@ -50,10 +50,10 @@ export const useDeleteResponse = (applicationId: string) =>
     responsesApi.remove(applicationId, id, version),
   );
 
-export const useRemoveResponseScan = (applicationId: string) =>
-  useResponseMutation((id: string) => responsesApi.removeScan(applicationId, id));
+export const useRemoveResponseDocument = (applicationId: string) =>
+  useResponseMutation((id: string) => responsesApi.removeDocument(applicationId, id));
 
-export const useUploadResponseScan = (applicationId: string) =>
+export const useUploadResponseDocument = (applicationId: string) =>
   useResponseMutation(({ id, file }: { id: string; file: File }) =>
-    responsesApi.uploadScan(applicationId, id, file),
+    responsesApi.uploadDocument(applicationId, id, file),
   );

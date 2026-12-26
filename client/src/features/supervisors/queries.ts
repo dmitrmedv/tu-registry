@@ -3,6 +3,7 @@ import type {
   UpdateSupervisorInput,
 } from '@tu-registry/shared';
 import { type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { organizationsApi, supervisorsApi } from './api';
 
 export const supervisorKeys = { all: ['supervisors'] as const };
@@ -23,7 +24,7 @@ function useRegisterMutation<TVariables, TResult>(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+    onSuccess: () => refresh(queryClient, queryKey),
   });
 }
 

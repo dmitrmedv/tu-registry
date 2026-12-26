@@ -4,6 +4,7 @@ import type {
   UpdateAgreementInput,
 } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { agreementsApi as api } from './api';
 
 /** Under the application's key: whatever refreshes the application refreshes these too. */
@@ -23,7 +24,7 @@ function useAgreementMutation<TVariables, TResult>(fn: (v: TVariables) => Promis
   return useMutation({
     mutationFn: fn,
     // The application's history follows its documents.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['applications'] }),
+    onSuccess: () => refresh(queryClient, ['applications']),
   });
 }
 

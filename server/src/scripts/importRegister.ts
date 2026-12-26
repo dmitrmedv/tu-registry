@@ -12,12 +12,14 @@
  */
 import {
   createResponseSchema,
+  OUTGOING_NUMBER_MAX,
   createTechnicalConditionsSchema,
   type Department,
   fullAddress,
   manualApplicationSchema,
   saveContractSchema,
 } from '@tu-registry/shared';
+import { z } from 'zod';
 import ExcelJS from 'exceljs';
 import { connectDb, disconnectDb } from '../config/db';
 import { env } from '../config/env';
@@ -249,6 +251,8 @@ async function planRow(row: ExcelJS.Row, today: string): Promise<Plan> {
     // The old register has no remarks (required since 2026-12-26).
     const parsed = createResponseSchema
       .partial({ description: true })
+      // Its numbers are kept as they are («125/01-15»).
+      .extend({ outgoingNumber: z.string().trim().min(1).max(OUTGOING_NUMBER_MAX) })
       .safeParse({ ...plan.response, engineer: ANY_ID });
     if (!parsed.success) problems.push(...messages(parsed.error).map((m) => `відповідь — ${m}`));
     const late = await dateProblem('дата відповіді', plan.response.responseDate, regDate, today);

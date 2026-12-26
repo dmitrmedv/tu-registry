@@ -165,7 +165,7 @@ describe('processing in the application card', () => {
         events: [
           ...makeProcessing().events,
           event({
-            number: '125/01-15',
+            number: '125',
             date: '2026-03-16',
             person: 'Бойко Андрій',
             documentId: 'resp0000000000000000001',
@@ -195,7 +195,7 @@ describe('processing in the application card', () => {
     });
     expect(items.map((item) => item.getAttribute('aria-label'))).toEqual([
       'Заява № 14т/26-8, 12.03.2026',
-      'Відповідь № 125/01-15, 16.03.2026',
+      'Відповідь № 125, 16.03.2026',
       'Відповідь № помилкова, 16.03.2026',
       'Документи надійшли, 18.03.2026',
       'Технічні умови № 32, 27.03.2026',
@@ -204,7 +204,7 @@ describe('processing in the application card', () => {
     ]);
     // A document and its date per line, nothing else.
     expect(items[0]).toHaveTextContent(/^Заява № 14т\/26-8 від 12\.03\.2026$/);
-    expect(items[1]).toHaveTextContent(/^Відповідь № 125\/01-15 від 16\.03\.2026$/);
+    expect(items[1]).toHaveTextContent(/^Відповідь № 125 від 16\.03\.2026$/);
     expect(items[2]).toHaveTextContent('скасовано');
     expect(items[4]).toHaveTextContent(/^Технічні умови № 32 від 27\.03\.2026$/);
   });
@@ -221,11 +221,10 @@ describe('processing in the application card', () => {
 
     await addModule(user, 'Відповідь');
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
-    await user.type(within(dialog).getByLabelText('№ Відповіді'), '125/01-15');
     await user.type(within(dialog).getByLabelText('Перелік зауважень'), 'Уточнити площу');
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
 
-    expect(await screen.findByText('Відповідь № 125/01-15 додано')).toBeVisible();
+    expect(await screen.findByText('Відповідь № 125 додано')).toBeVisible();
     await expect.poll(() => asked.count).toBeGreaterThan(before);
   });
 
@@ -234,7 +233,7 @@ describe('processing in the application card', () => {
       makeProcessing({
         events: [
           ...makeProcessing().events,
-          event({ number: '125/01-15', documentId: 'resp0000000000000000001' }),
+          event({ number: '125', documentId: 'resp0000000000000000001' }),
         ],
       }),
     );
@@ -246,7 +245,7 @@ describe('processing in the application card', () => {
 
     const timeline = await section();
     await user.click(
-      await within(timeline).findByRole('button', { name: 'Відповідь № 125/01-15 від 16.03.2026' }),
+      await within(timeline).findByRole('button', { name: 'Відповідь № 125 від 16.03.2026' }),
     );
     expect(await screen.findByRole('tab', { name: 'Відповідь' })).toHaveAttribute(
       'aria-selected',

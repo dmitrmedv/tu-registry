@@ -6,6 +6,7 @@ import type {
   UpdateInvoiceInput,
 } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { invoicesApi as api } from './api';
 
 /** Under the application's key: whatever refreshes the application refreshes these too. */
@@ -25,7 +26,7 @@ function useInvoiceMutation<TVariables, TResult>(fn: (v: TVariables) => Promise<
   return useMutation({
     mutationFn: fn,
     // The application's timeline and history follow its documents.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['applications'] }),
+    onSuccess: () => refresh(queryClient, ['applications']),
   });
 }
 

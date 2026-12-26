@@ -31,13 +31,12 @@ test('technical conditions after a response: one valid set, replaced only after 
     await page.request.post(`/api/v1/applications/${id}/responses`, {
       headers,
       data: {
-        outgoingNumber: '125/01-15',
         responseDate: today,
         engineer: engineer.id,
         description: 'Уточнити площу',
       },
     })
-  ).json()) as { id: string };
+  ).json()) as { id: string; outgoingNumber: string };
   await page.request.patch(`/api/v1/applications/${id}/responses/${response.id}`, {
     headers,
     data: { version: 1, documentsReceivedAt: today },
@@ -183,7 +182,7 @@ test('technical conditions after a response: one valid set, replaced only after 
   const events = history.getByRole('listitem', { name: /, \d\d\.\d\d\.\d{4}$/ });
   await expect(events).toHaveCount(5);
   await expect(events.nth(0)).toContainText(`Заява № ${regNumber}`);
-  await expect(events.nth(1)).toContainText('Відповідь № 125/01-15');
+  await expect(events.nth(1)).toContainText(`Відповідь № ${response.outgoingNumber}`);
   await expect(events.nth(2)).toContainText('Документи надійшли');
   await expect(events.nth(3)).toContainText('скасовано');
   await expect(events.nth(4)).toContainText(new RegExp(`Технічні умови № ${second}(\\D|$)`));

@@ -1,5 +1,6 @@
 import type { Department, UpdateDepartmentInput } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { useMemo } from 'react';
 import { departmentsApi } from './api';
 
@@ -58,10 +59,7 @@ function useDepartmentsMutation<TVariables, TResult>(fn: (v: TVariables) => Prom
     mutationFn: fn,
     onSuccess: async () => {
       // Names and codes appear in numbers, registry rows and cards.
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: departmentKeys.all }),
-        queryClient.invalidateQueries({ queryKey: ['applications'] }),
-      ]);
+      await refresh(queryClient, departmentKeys.all, ['applications']);
     },
   });
 }

@@ -3,6 +3,7 @@ import {
   cancelDocumentSchema,
   createResponseSchema,
   documentScanQuerySchema,
+  responseFormSchema,
   updateResponseSchema,
 } from './response';
 
@@ -18,17 +19,19 @@ describe('response schemas', () => {
   it('takes a trimmed number, a date and an engineer', () => {
     expect(
       createResponseSchema.parse({
-        outgoingNumber: ' 125/01-15 ',
+        outgoingNumber: ' 125 ',
         responseDate: '2026-11-06',
         engineer: ENGINEER,
         description: 'Уточнити площу',
       }),
-    ).toEqual({ ...VALID, outgoingNumber: '125/01-15' });
+    ).toEqual({ ...VALID, outgoingNumber: '125' });
   });
 
   it.each([
     { outgoingNumber: '' },
-    { outgoingNumber: '1'.repeat(51) },
+    { outgoingNumber: '0' },
+    { outgoingNumber: '125/01-15' },
+    { outgoingNumber: '1'.repeat(10) },
     { responseDate: '06.11.2026' },
     { engineer: 'Бойко' },
     { scan: 'x' },
@@ -37,6 +40,17 @@ describe('response schemas', () => {
     { description: 'о'.repeat(5001) },
   ])('rejects %j', (input) => {
     expect(createResponseSchema.safeParse({ ...VALID, ...input }).success).toBe(false);
+  });
+
+  it('leaves the number of a new one to the server, an older one as it is (2026-12-26)', () => {
+    const { outgoingNumber: _number, engineer: _engineer, ...fields } = VALID;
+    const valid = (outgoingNumber: string, saved?: string) =>
+      responseFormSchema(saved).safeParse({ ...fields, outgoingNumber }).success;
+    expect(createResponseSchema.parse({ ...VALID, outgoingNumber: undefined }).outgoingNumber).toBe(
+      undefined,
+    );
+    expect([valid(''), valid('7'), valid('125/01-15')]).toEqual([true, true, false]);
+    expect([valid('', '7'), valid('125/01-15', '125/01-15')]).toEqual([false, true]);
   });
 
   it('edits any field with the version seen; the documents date may be cleared', () => {

@@ -62,7 +62,7 @@ describe('responses to an application', () => {
       .post(url())
       .set(who.auth)
       .send({
-        outgoingNumber: '125/01-15',
+        outgoingNumber: '125',
         responseDate: '2026-11-06',
         engineer: engineerId,
         ...RESPONSE_REMARKS,
@@ -81,7 +81,7 @@ describe('responses to an application', () => {
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({
       applicationId,
-      outgoingNumber: '125/01-15',
+      outgoingNumber: '125',
       responseDate: '2026-11-06',
       engineer: { id: engineerId, fullName: 'Бойко Андрій' },
       documentsReceivedAt: null,
@@ -100,7 +100,7 @@ describe('responses to an application', () => {
       details: {
         applicationId,
         regNumber: '1т/26-8',
-        outgoingNumber: '125/01-15',
+        outgoingNumber: '125',
         responseDate: '2026-11-06',
       },
     });
@@ -108,7 +108,7 @@ describe('responses to an application', () => {
 
   it('allows one valid response: another only once it is cancelled (2026-12-26)', async () => {
     const { body: first } = await add();
-    const second = await add({ outgoingNumber: '126/01-15' }, admin);
+    const second = await add({ outgoingNumber: '126' }, admin);
     expect(second.status).toBe(409);
     expect(second.body.error.code).toBe('DOCUMENT_TAKEN');
 
@@ -117,7 +117,7 @@ describe('responses to an application', () => {
       .set(owner.auth)
       .send({ version: 1, reason: 'Помилка' });
     expect(cancelled.status).toBe(200);
-    expect((await add({ outgoingNumber: '126/01-15' })).status).toBe(201);
+    expect((await add({ outgoingNumber: '126' })).status).toBe(201);
     // The cancelled one cannot come back beside it.
     const restored = await request(app)
       .post(url(`/${first.id}/restore`))
@@ -129,9 +129,98 @@ describe('responses to an application', () => {
   });
 
   it('keeps one of two responses sent at once', async () => {
-    const results = await Promise.all([add(), add({ outgoingNumber: '126/01-15' })]);
+    const results = await Promise.all([add(), add({ outgoingNumber: '126' })]);
     expect(results.map((res) => res.status).sort()).toEqual([201, 409]);
     expect((await list()).body).toHaveLength(1);
+  });
+
+  describe('numbers (2026-12-26)', () => {
+    const another = async (who = owner) => {
+      now.mockReturnValue(new Date('2026-11-02T09:00:00Z'));
+      const id = (await registerApplication(app, who)).id;
+      now.mockReturnValue(new Date('2026-11-20T09:00:00Z'));
+      return id;
+    };
+    const addTo = (id: string, body: Record<string, unknown> = {}) =>
+      request(app)
+        .post(`${APPLICATIONS}/${id}/responses`)
+        .set(admin.auth)
+        .send({ responseDate: '2026-11-06', engineer: engineerId, ...RESPONSE_REMARKS, ...body });
+    const next = (id: string, date: string) =>
+      request(app)
+        .get(`${APPLICATIONS}/${id}/responses/next-number`)
+        .query({ date })
+        .set(admin.auth);
+
+    it('gives the smallest free one of the year in the department; none twice', async () => {
+      const [first, second, third] = [await another(), await another(), await another()];
+      expect((await addTo(first)).body.outgoingNumber).toBe('1');
+      // Typed instead: the ones between stay for the next.
+      expect((await addTo(second, { outgoingNumber: '03' })).body.outgoingNumber).toBe('3');
+      expect((await next(third, '2026-11-06')).body).toEqual({ outgoingNumber: '2' });
+      const taken = await addTo(third, { outgoingNumber: '3' });
+      expect(taken.status).toBe(400);
+      expect(taken.body.error.details.fieldErrors.outgoingNumber).toEqual([
+        'Відповідь № 3 за 2026 рік уже зареєстровано',
+      ]);
+      expect((await addTo(third, { outgoingNumber: '125/01-15' })).status).toBe(400);
+      expect((await addTo(third)).body.outgoingNumber).toBe('2');
+      // From 1 in another year.
+      expect((await next(third, '2027-01-04')).body).toEqual({ outgoingNumber: '1' });
+    });
+
+    it('numbers each department on its own', async () => {
+      expect((await addTo(await another())).body.outgoingNumber).toBe('1');
+      const reni = await Engineer.create({
+        fullName: 'Ренійський Інженер',
+        department: 'RENI',
+        createdBy: admin.user._id,
+      });
+      const other = await addTo(await another(elsewhere), { engineer: String(reni._id) });
+      expect(other.body.outgoingNumber).toBe('1');
+    });
+
+    it('gives simultaneous responses different numbers', async () => {
+      const ids = [await another(), await another(), await another(), await another()];
+      const results = await Promise.all(ids.map((id) => addTo(id)));
+      expect(results.map((res) => res.body.outgoingNumber).sort()).toEqual(['1', '2', '3', '4']);
+    });
+
+    it('keeps the number of a cancelled one taken; a change is checked too', async () => {
+      const [first, second] = [await another(), await another()];
+      const { body: cancelled } = await addTo(first);
+      await request(app)
+        .post(`${APPLICATIONS}/${first}/responses/${cancelled.id}/cancel`)
+        .set(admin.auth)
+        .send({ version: 1, reason: 'Помилка' });
+      const { body: response } = await addTo(second);
+      expect(response.outgoingNumber).toBe('2');
+      const change = (outgoingNumber: string) =>
+        request(app)
+          .patch(`${APPLICATIONS}/${second}/responses/${response.id}`)
+          .set(admin.auth)
+          .send({ version: 1, outgoingNumber });
+      expect((await change('1')).status).toBe(400);
+      expect((await change('5')).body.outgoingNumber).toBe('5');
+      expect((await next(second, '2026-11-06')).body).toEqual({ outgoingNumber: '2' });
+    });
+
+    it('leaves an older number as it is while other fields change', async () => {
+      const id = await another();
+      const { body: response } = await addTo(id);
+      await ApplicationResponse.updateOne(
+        { _id: response.id },
+        { $set: { outgoingNumber: '125/01-15' }, $unset: { numberYear: 1, department: 1 } },
+      );
+      const changed = await request(app)
+        .patch(`${APPLICATIONS}/${id}/responses/${response.id}`)
+        .set(admin.auth)
+        .send({ version: 1, responseDate: '2026-11-05' });
+      expect(changed.body).toMatchObject({
+        outgoingNumber: '125/01-15',
+        responseDate: '2026-11-05',
+      });
+    });
   });
 
   it('still shows the several responses of an application from before, in date order', async () => {
@@ -147,7 +236,7 @@ describe('responses to an application', () => {
     const rows = (await list()).body as { outgoingNumber: string; workingDays: number }[];
     expect(rows.map((row) => row.outgoingNumber)).toEqual(['перша', first.outgoingNumber]);
     // Each may still be changed.
-    expect((await patch(first.id, { version: 1, outgoingNumber: '127/01-15' })).status).toBe(200);
+    expect((await patch(first.id, { version: 1, outgoingNumber: '127' })).status).toBe(200);
   });
 
   it('dates a response between the registration and today', async () => {
@@ -257,7 +346,7 @@ describe('responses to an application', () => {
       .post(url(`/${own.id}/cancel`))
       .set(owner.auth)
       .send({ version: 1, reason: 'Помилка' });
-    const asked = await add({ outgoingNumber: '126/01-15', engineer: engineerId });
+    const asked = await add({ outgoingNumber: '126', engineer: engineerId });
     expect(asked.body.engineer.fullName).toBe('Ткач Ярослав');
   });
 
@@ -294,7 +383,7 @@ describe('responses to an application', () => {
     // Editing another field does not force a new engineer.
     const edited = await patch(response.id, {
       version: 1,
-      outgoingNumber: '125/01-16',
+      outgoingNumber: '126',
       engineer: engineerId,
     });
     expect(edited.status).toBe(200);
@@ -320,7 +409,7 @@ describe('responses to an application', () => {
       workingDays: 3,
       version: 2,
     });
-    expect((await patch(response.id, { version: 1, outgoingNumber: 'x' })).status).toBe(409);
+    expect((await patch(response.id, { version: 1, outgoingNumber: '7' })).status).toBe(409);
     expect(await AuditLog.findOne({ action: 'RESPONSE_UPDATED' }).lean()).toMatchObject({
       details: {
         changes: [
@@ -330,9 +419,7 @@ describe('responses to an application', () => {
       },
     });
     // Nothing changed: same version back, no audit entry.
-    expect(
-      (await patch(response.id, { version: 2, outgoingNumber: '125/01-15' })).body.version,
-    ).toBe(2);
+    expect((await patch(response.id, { version: 2, outgoingNumber: '125' })).body.version).toBe(2);
     expect(await AuditLog.countDocuments({ action: 'RESPONSE_UPDATED' })).toBe(1);
   });
 
@@ -440,7 +527,7 @@ describe('responses to an application', () => {
       by: { id: owner.user.id },
     });
     expect((await list()).body).toHaveLength(1);
-    expect((await patch(response.id, { version: 2, outgoingNumber: 'x' })).body.error.code).toBe(
+    expect((await patch(response.id, { version: 2, outgoingNumber: '7' })).body.error.code).toBe(
       'DOCUMENT_CANCELLED',
     );
     expect((await cancel({ version: 2, reason: 'Ще раз' })).status).toBe(409);
@@ -485,7 +572,7 @@ describe('responses to an application', () => {
     expect(entry).toMatchObject({
       actor: admin.user._id,
       entityType: 'ApplicationResponse',
-      details: { applicationId, outgoingNumber: '125/01-15' },
+      details: { applicationId, outgoingNumber: '125' },
     });
   });
 
@@ -494,7 +581,7 @@ describe('responses to an application', () => {
 
     expect((await list(elsewhere)).status).toBe(404);
     expect((await add({}, elsewhere)).status).toBe(404);
-    expect((await patch(response.id, { version: 1, outgoingNumber: 'x' }, elsewhere)).status).toBe(
+    expect((await patch(response.id, { version: 1, outgoingNumber: '7' }, elsewhere)).status).toBe(
       404,
     );
     expect((await list(admin)).body).toHaveLength(1);
@@ -504,7 +591,7 @@ describe('responses to an application', () => {
       .set(owner.auth)
       .send({ reason: 'Замовник відкликав', version: 1 });
     expect((await add()).body.error.code).toBe('APPLICATION_ANNULLED');
-    expect((await patch(response.id, { version: 1, outgoingNumber: 'x' })).status).toBe(409);
+    expect((await patch(response.id, { version: 1, outgoingNumber: '7' })).status).toBe(409);
     expect((await list()).body).toHaveLength(1);
   });
 
@@ -528,7 +615,7 @@ describe('responses to an application', () => {
     const res = await request(app)
       .patch(`${APPLICATIONS}/${otherApplication}/responses/${response.id}`)
       .set(owner.auth)
-      .send({ version: 1, outgoingNumber: 'x' });
+      .send({ version: 1, outgoingNumber: '7' });
     expect(res.status).toBe(404);
   });
 });

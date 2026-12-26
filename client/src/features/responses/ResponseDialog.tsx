@@ -5,7 +5,7 @@ import {
   type ResponseDto,
   responseFormSchema,
 } from '@tu-registry/shared';
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { type FieldPath, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { ScanPanel, useScanChange } from '@/features/applications';
@@ -18,6 +18,7 @@ import { Alert, Button, Dialog, TextAreaField, TextField } from '@/shared/ui';
 import { responsesApi } from './api';
 import {
   useCreateResponse,
+  useNextResponseNumber,
   useRemoveResponseDocument,
   useUpdateResponse,
   useUploadResponseDocument,
@@ -31,8 +32,8 @@ import {
   useResponseDueDate,
 } from '@/features/processing';
 
-type FormInput = z.input<typeof responseFormSchema>;
-type FormOutput = z.output<typeof responseFormSchema>;
+type FormInput = z.input<ReturnType<typeof responseFormSchema>>;
+type FormOutput = z.output<ReturnType<typeof responseFormSchema>>;
 type ServerErrorDetails = { fieldErrors?: Record<string, string[] | undefined> };
 
 const FORM_ID = 'response-form';
@@ -66,14 +67,17 @@ export function ResponseDialog({ app, response: initial, onClose, onSaved }: Pro
     label: 'Документ',
   });
   const dayOff = useDayOff();
+  const savedNumber = response?.outgoingNumber;
+  const schema = useMemo(() => responseFormSchema(savedNumber), [savedNumber]);
   const {
     register,
     watch,
     handleSubmit,
     setError,
-    formState: { errors, isSubmitting },
+    setValue,
+    formState: { errors, isSubmitting, dirtyFields },
   } = useForm<FormInput, unknown, FormOutput>({
-    resolver: zodResolver(responseFormSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       outgoingNumber: initial?.outgoingNumber ?? '',
       responseDate: initial?.responseDate ?? kyivCalendarDate(),
@@ -84,6 +88,16 @@ export function ResponseDialog({ app, response: initial, onClose, onSaved }: Pro
   // Past the term (2026-12-19): known ahead for a new response, or refused by the server.
   const [refusal, setRefusal] = useState<{ date: string; message: string } | null>(null);
   const responseDate = watch('responseDate');
+  // The next number shows by itself and may be typed over (2026-12-26). Only a typed one is sent:
+  // otherwise the server takes the free one at the moment of saving.
+  const typedNumber = Boolean(dirtyFields.outgoingNumber);
+  const nextNumber = useNextResponseNumber(
+    app.id,
+    !response && /^\d{4}-\d{2}-\d{2}$/.test(responseDate) ? responseDate : null,
+  ).data;
+  useEffect(() => {
+    if (nextNumber && !typedNumber) setValue('outgoingNumber', nextNumber);
+  }, [nextNumber, typedNumber, setValue]);
   const dueDate = useOverdueDue(app, 'response', responseDate, response?.responseDate);
   // The term itself, until it is missed: then the notice says so.
   const lastDay = useResponseDueDate(app);
@@ -98,9 +112,10 @@ export function ResponseDialog({ app, response: initial, onClose, onSaved }: Pro
   const save = async (values: FormOutput) => {
     if (!response) {
       // The reason only when asked for (past the term).
-      const { overdueReason, ...fields } = values;
+      const { overdueReason, outgoingNumber, ...fields } = values;
       return create.mutateAsync({
         ...fields,
+        ...(typedNumber && { outgoingNumber }),
         ...(overdueReason && { overdueReason }),
       });
     }
@@ -147,6 +162,7 @@ export function ResponseDialog({ app, response: initial, onClose, onSaved }: Pro
     // From here on the dialog changes this response, whatever happens to the file.
     idRef.current = saved.id;
     setResponse(saved);
+    setValue('outgoingNumber', saved.outgoingNumber);
     try {
       await document.apply();
     } catch {

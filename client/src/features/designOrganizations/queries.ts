@@ -1,5 +1,6 @@
 import type { UpdateDesignOrganizationInput } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { designOrganizationsApi } from './api';
 
 export const designOrganizationKeys = { all: ['designOrganizations'] as const };
@@ -17,7 +18,7 @@ function useDesignOrganizationsMutation<TVariables, TResult>(
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: designOrganizationKeys.all }),
+    onSuccess: () => refresh(queryClient, designOrganizationKeys.all),
   });
 }
 

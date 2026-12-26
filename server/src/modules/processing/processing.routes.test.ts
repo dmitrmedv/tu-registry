@@ -64,7 +64,7 @@ describe('processing of an application: stage, deadlines, timeline', () => {
         .post(at('/responses'))
         .set(admin.auth)
         .send({
-          outgoingNumber: '125/01-15',
+          outgoingNumber: '125',
           responseDate: '2026-11-04',
           engineer: engineerId,
           ...RESPONSE_REMARKS,
@@ -120,7 +120,7 @@ describe('processing of an application: stage, deadlines, timeline', () => {
     await cancel('responses', first.id, 2);
     expect(await stage()).toBe('REGISTERED');
     // Given anew in place of the cancelled one: waiting for documents again.
-    await respond({ outgoingNumber: '130/01-15', responseDate: '2026-11-05' });
+    await respond({ outgoingNumber: '130', responseDate: '2026-11-05' });
     expect(await stage()).toBe('RESPONDED');
     expect((await processing()).body.stage).toBe('RESPONDED');
   });
@@ -135,13 +135,13 @@ describe('processing of an application: stage, deadlines, timeline', () => {
     expect(stored!.processing).toMatchObject({
       stage: 'TU_PREPARED',
       lastResponseDate: new Date('2026-11-04T00:00:00Z'),
-      lastResponseNumber: '125/01-15',
+      lastResponseNumber: '125',
       tuDate: new Date('2026-11-12T00:00:00Z'),
       tuNumber: '32',
       gasFlow: 2.5,
       connectionType: 'STANDARD',
       engineerName: 'Бойко Андрій',
-      documentNumbers: ['125/01-15', '32'],
+      documentNumbers: ['125', '32'],
     });
     expect(stored!.processing!.engineerIds.map(String)).toEqual([engineerId]);
     // The summary never conflicts with an edit of the application's fields.
@@ -155,7 +155,7 @@ describe('processing of an application: stage, deadlines, timeline', () => {
       .post(at('/responses'))
       .set(admin.auth)
       .send({
-        outgoingNumber: '125/01-15',
+        outgoingNumber: '125',
         responseDate: '2026-11-04',
         engineer: engineerId,
         ...RESPONSE_REMARKS,
@@ -273,7 +273,7 @@ describe('processing of an application: stage, deadlines, timeline', () => {
   });
 
   it('lays out the timeline in the order things happened, cancelled ones in place', async () => {
-    const wrong = await respond({ outgoingNumber: 'помилкова', responseDate: '2026-11-05' });
+    const wrong = await respond({ outgoingNumber: '999', responseDate: '2026-11-05' });
     await cancel('responses', wrong.id, 1);
     const first = await respond({ responseDate: '2026-11-04' });
     await documentsCame(first, '2026-11-05');
@@ -294,9 +294,9 @@ describe('processing of an application: stage, deadlines, timeline', () => {
     };
     expect(events.map((e) => [e.type, e.date, e.number, e.workingDays, e.cancelled])).toEqual([
       ['REGISTERED', '2026-11-02', '1т/26-8', 0, false],
-      ['RESPONSE', '2026-11-04', '125/01-15', 2, false],
+      ['RESPONSE', '2026-11-04', '125', 2, false],
       // Same day: the response that was given comes before the documents that came.
-      ['RESPONSE', '2026-11-05', 'помилкова', 3, true],
+      ['RESPONSE', '2026-11-05', '999', 3, true],
       ['DOCUMENTS_RECEIVED', '2026-11-05', null, 3, false],
       ['TECHNICAL_CONDITIONS', '2026-11-12', '32', 8, false],
     ]);

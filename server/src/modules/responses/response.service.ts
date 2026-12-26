@@ -41,7 +41,9 @@ import {
 } from '../documents/document.service';
 import { overdueReasonFor } from '../processing/overdue';
 import { deleteScanFile, deleteStoredFile } from '../scans/scan.storage';
+import { yearOf } from '../documents/yearNumbering';
 import { ApplicationResponse } from './response.model';
+import { isWholeNumber, responseNumbering } from './response.numbering';
 
 export type ResponseRecord = DocumentRecord &
   WithWordDocument & {
@@ -150,6 +152,15 @@ export async function listResponses(applicationId: string, actor: Actor) {
   return toDtos(app, rows);
 }
 
+/** Simultaneous responses each take the next free number; more at once than this is an error. */
+const NUMBER_ATTEMPTS = 20;
+
+/** The number a response dated `date` would get now; reserves nothing. */
+export async function nextResponseNumber(applicationId: string, date: string, actor: Actor) {
+  const app = await loadEditableApplication(applicationId, actor);
+  return { outgoingNumber: await responseNumbering.next(app.department, yearOf(date)) };
+}
+
 /** The old register (`importRegister`) does not know the remarks. */
 type NewResponse = Omit<CreateResponseInput, 'description'> &
   Partial<Pick<CreateResponseInput, 'description'>>;
@@ -166,8 +177,12 @@ export async function createResponse(
     throw ApiError.forbidden('Відповідь надає інженер, на якого розписано заяву');
   }
   await assertNoValidResponse(app);
-  const { outgoingNumber, responseDate, description } = input;
+  const { outgoingNumber: typed, responseDate, description } = input;
+  const year = yearOf(responseDate);
   await assertDocumentDate(app, 'responseDate', responseDate, 'Дата відповіді');
+  if (typed && isWholeNumber(typed)) {
+    await responseNumbering.assertFree(app.department, year, typed);
+  }
   const engineer = await executorOf(app, input.engineer, 'відповідь записується');
   // Past its term: not by an engineer, by the head with the reason (2026-12-19).
   const overdueReason = await overdueReasonFor(
@@ -177,29 +192,44 @@ export async function createResponse(
     input.overdueReason as string | null | undefined,
     actor,
   );
-  const [created] = await changeDocuments(app, async (session) => {
-    await assertNoValidResponse(app, session);
-    return ApplicationResponse.create(
-      [
-        {
-          applicationId: app._id,
-          outgoingNumber,
-          responseDate: fromIsoDate(responseDate),
-          engineer: engineer._id,
-          engineerName: engineer.fullName,
-          ...(description && { description }),
-          ...(overdueReason && { overdueReason }),
-          createdBy: actor.id,
-        },
-      ],
-      { session },
-    );
-  });
-  const record = created!.toObject() as unknown as ResponseRecord;
+  const save = (outgoingNumber: string) =>
+    changeDocuments(app, async (session) => {
+      await assertNoValidResponse(app, session);
+      const [row] = await ApplicationResponse.create(
+        [
+          {
+            applicationId: app._id,
+            outgoingNumber,
+            ...(isWholeNumber(outgoingNumber) && { department: app.department, numberYear: year }),
+            responseDate: fromIsoDate(responseDate),
+            engineer: engineer._id,
+            engineerName: engineer.fullName,
+            ...(description && { description }),
+            ...(overdueReason && { overdueReason }),
+            createdBy: actor.id,
+          },
+        ],
+        { session },
+      );
+      return row!;
+    });
+  let created: Awaited<ReturnType<typeof save>> | undefined;
+  for (let attempt = 1; !created; attempt += 1) {
+    // Not typed: the smallest free one (2026-12-26).
+    const number = typed ?? (await responseNumbering.next(app.department, year));
+    try {
+      created = await save(number);
+    } catch (error) {
+      if (!responseNumbering.isTaken(error)) throw error;
+      // Taken a moment ago: a typed number is the user's to change, ours is taken anew.
+      if (typed || attempt === NUMBER_ATTEMPTS) throw responseNumbering.takenError(number, year);
+    }
+  }
+  const record = created.toObject() as unknown as ResponseRecord;
   await auditDocument(RESPONSE, 'RESPONSE_CREATED', actor, app, record, context, {
     responseDate,
   });
-  return responseDto(app, String(created!._id));
+  return responseDto(app, String(created._id));
 }
 
 export async function updateResponse(
@@ -294,10 +324,29 @@ export async function updateResponse(
   if (next.description) $set.description = next.description;
   if (next.overdueReason) $set.overdueReason = next.overdueReason;
   else $unset.overdueReason = 1;
+  // A new number, or a date in another year: free there (2026-12-26). An older number is no part
+  // of the numbering.
+  const year = yearOf(next.responseDate);
+  if (next.outgoingNumber !== was.outgoingNumber || year !== yearOf(was.responseDate)) {
+    if (isWholeNumber(next.outgoingNumber)) {
+      await responseNumbering.assertFree(app.department, year, next.outgoingNumber, responseId);
+      $set.department = app.department;
+      $set.numberYear = year;
+    } else {
+      $unset.numberYear = 1;
+    }
+  }
   const update: Record<string, unknown> = { $set, $inc: { version: 1 } };
   if (Object.keys($unset).length > 0) update.$unset = $unset;
 
-  await changeDocuments(app, (session) => updateSeen(RESPONSE, current, update, session));
+  try {
+    await changeDocuments(app, (session) => updateSeen(RESPONSE, current, update, session));
+  } catch (error) {
+    if (responseNumbering.isTaken(error)) {
+      throw responseNumbering.takenError(next.outgoingNumber, year);
+    }
+    throw error;
+  }
   await auditDocument(
     RESPONSE,
     'RESPONSE_UPDATED',

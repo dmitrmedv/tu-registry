@@ -1,5 +1,6 @@
 import type { EngineerListQuery, UpdateEngineerInput } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { engineersApi } from './api';
 
 export const engineerKeys = {
@@ -24,7 +25,7 @@ function useEngineersMutation<TVariables, TResult>(fn: (v: TVariables) => Promis
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: engineerKeys.all }),
+    onSuccess: () => refresh(queryClient, engineerKeys.all),
   });
 }
 

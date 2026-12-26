@@ -5,6 +5,7 @@ import type {
   UpdateBillInput,
 } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { billsApi as api, type BillScanTarget } from './api';
 
 /** Under the application's key: whatever refreshes the application refreshes these too. */
@@ -24,7 +25,7 @@ function useBillMutation<TVariables, TResult>(fn: (v: TVariables) => Promise<TRe
   return useMutation({
     mutationFn: fn,
     // The application's history follows its documents.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['applications'] }),
+    onSuccess: () => refresh(queryClient, ['applications']),
   });
 }
 
@@ -63,7 +64,7 @@ function useBillScanMutation<TVariables>(
       queryClient.setQueryData<BillDto[]>(billsKeys.list(applicationId), (bills) =>
         bills?.map((bill) => (bill.id === saved.id ? saved : bill)),
       );
-      return queryClient.invalidateQueries({ queryKey: ['applications'] });
+      return refresh(queryClient, ['applications']);
     },
   });
 }

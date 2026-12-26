@@ -1,5 +1,6 @@
 import type { UpdateSignerInput } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { type SignerListParams, signersApi } from './api';
 
 export const signerKeys = {
@@ -20,7 +21,7 @@ function useSignersMutation<TVariables, TResult>(fn: (v: TVariables) => Promise<
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: signerKeys.all }),
+    onSuccess: () => refresh(queryClient, signerKeys.all),
   });
 }
 

@@ -26,6 +26,10 @@ export const server = setupServer(
       items: [],
     }),
   ),
+  // The next response number (2026-12-26).
+  http.get('*/api/v1/applications/:id/responses/next-number', () =>
+    HttpResponse.json({ outgoingNumber: '1' }),
+  ),
   http.get('*/api/v1/users/options', () => HttpResponse.json([])),
   http.get('*/api/v1/engineers', () => HttpResponse.json([])),
   http.get('*/api/v1/departments', () => HttpResponse.json(departmentsList())),

@@ -345,14 +345,14 @@ describe('ApplicationPage', () => {
           makeChange({
             id: 'c2',
             action: 'UPDATED',
-            document: doc('RESPONSE', '126/01'),
+            document: doc('RESPONSE', '126'),
             changes: [
-              { field: 'outgoingNumber', oldValue: '125/01', newValue: '126/01' },
+              { field: 'outgoingNumber', oldValue: '125', newValue: '126' },
               { field: 'responseDate', oldValue: '2026-03-12', newValue: '2026-03-13' },
               { field: 'scan', oldValue: 'файл', newValue: null },
             ],
           }),
-          makeChange({ id: 'c1', action: 'CREATED', document: doc('RESPONSE', '125/01') }),
+          makeChange({ id: 'c1', action: 'CREATED', document: doc('RESPONSE', '125') }),
           makeChange(),
         ]),
       ),
@@ -370,15 +370,15 @@ describe('ApplicationPage', () => {
       'Договір № 6441 — змінено',
       'Технічні умови № 33 — скасовано',
       'Технічні умови № 33 — змінено',
-      'Відповідь № 126/01 — змінено',
-      'Відповідь № 125/01 — додано',
+      'Відповідь № 126 — змінено',
+      'Відповідь № 125 — додано',
       'Зареєстровано',
     ]);
     expect(entries[0]).toHaveTextContent('Дата договору: 03.07.2026 → 04.07.2026');
     expect(entries[0]).toHaveTextContent('Документ договору: додано');
     expect(entries[2]).toHaveTextContent('Номер: 32 → 33');
     expect(entries[2]).toHaveTextContent('Тиск: Низький → Середній');
-    expect(entries[3]).toHaveTextContent('Номер: 125/01 → 126/01');
+    expect(entries[3]).toHaveTextContent('Номер: 125 → 126');
     expect(entries[3]).toHaveTextContent('Дата: 12.03.2026 → 13.03.2026');
     expect(entries[3]).toHaveTextContent('Скан: видалено');
   });

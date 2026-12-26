@@ -15,6 +15,9 @@ const responseSchema = new Schema(
   {
     applicationId: { type: Schema.Types.ObjectId, ref: 'Application', required: true },
     outgoingNumber: { type: String, required: true, trim: true, maxlength: OUTGOING_NUMBER_MAX },
+    // The department and year a whole number belongs to (2026-12-26); none for an older number.
+    department: { type: String, default: undefined },
+    numberYear: { type: Number, default: undefined },
     responseDate: { type: Date, required: true },
     engineer: { type: Schema.Types.ObjectId, ref: 'Engineer', required: true },
     // As it was when chosen: renaming or deactivating the engineer changes no history.
@@ -51,6 +54,15 @@ const responseSchema = new Schema(
 );
 
 responseSchema.index({ applicationId: 1, responseDate: 1, createdAt: 1 });
+// No number twice in a year in a department (2026-12-26); older responses aside.
+responseSchema.index(
+  { department: 1, numberYear: 1, outgoingNumber: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { numberYear: { $type: 'number' } },
+    name: 'response_number_per_year',
+  },
+);
 
 export type ResponseData = InferSchemaType<typeof responseSchema>;
 export const ApplicationResponse = model('ApplicationResponse', responseSchema);

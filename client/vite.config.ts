@@ -12,7 +12,9 @@ export default defineConfig({
     strictPort: true,
     // Same-origin API in development: no CORS, and SameSite=Strict cookies just work.
     // E2E runs its own API on another port (see e2e/playwright.config.ts).
-    proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://localhost:4000' },
+    // By address: the proxy looks the name up for every request, and on macOS «localhost» at times
+    // takes 5 s to resolve (2026-12-26).
+    proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:4000' },
   },
   build: {
     rolldownOptions: {

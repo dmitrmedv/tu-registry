@@ -83,7 +83,7 @@ export function makeResponse(overrides: Partial<ResponseDto> = {}): ResponseDto 
   return {
     id: 'resp0000000000000000001',
     applicationId: 'app00000000000000000001',
-    outgoingNumber: '125/01-15',
+    outgoingNumber: '125',
     responseDate: '2026-03-16',
     engineer: { id: 'e00000000000000000000001', fullName: 'Бойко Андрій' },
     description: 'Уточнити площу',

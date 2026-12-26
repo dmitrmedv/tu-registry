@@ -89,7 +89,7 @@ test('a back-dated application through a response to technical conditions, by th
     regSeq: String(5000 + Math.floor(Math.random() * 4000)),
   });
   const responses = `/api/v1/applications/${app.id}/responses`;
-  const answerNumber = uniqueName('125/01').replace(' ', '-');
+  const answerNumber = String(100_000 + Math.floor(Math.random() * 800_000));
   const answer = await post(page.request, headers, responses, {
     outgoingNumber: answerNumber,
     description: 'Уточнити площу',

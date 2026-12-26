@@ -1,6 +1,7 @@
 import type {
   CancelDocumentInput,
   CreateResponseInput,
+  NextResponseNumberDto,
   ResponseDto,
   UpdateResponseInput,
 } from '@tu-registry/shared';
@@ -11,6 +12,11 @@ const base = (applicationId: string) => `/applications/${applicationId}/response
 
 export const responsesApi = {
   list: (applicationId: string) => http.get<ResponseDto[]>(base(applicationId)).then((r) => r.data),
+  /** The number a response of that date would get (2026-12-26). */
+  nextNumber: (applicationId: string, date: string) =>
+    http
+      .get<NextResponseNumberDto>(`${base(applicationId)}/next-number`, { params: { date } })
+      .then((r) => r.data.outgoingNumber),
   create: (applicationId: string, input: CreateResponseInput) =>
     http.post<ResponseDto>(base(applicationId), input).then((r) => r.data),
   update: (applicationId: string, id: string, input: UpdateResponseInput) =>

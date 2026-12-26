@@ -1,5 +1,6 @@
 import type { SaveTuPaymentInput, SetTuPriceInput, TuPaymentScanKind } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { tuPaymentApi as api } from './api';
 
 function usePaymentMutation<TVariables, TResult>(fn: (v: TVariables) => Promise<TResult>) {
@@ -7,7 +8,7 @@ function usePaymentMutation<TVariables, TResult>(fn: (v: TVariables) => Promise<
   return useMutation({
     mutationFn: fn,
     // The technical conditions and the timeline live under the application's key.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['applications'] }),
+    onSuccess: () => refresh(queryClient, ['applications']),
   });
 }
 

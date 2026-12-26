@@ -77,7 +77,7 @@ describe('history of an application: its documents too', () => {
       .set(admin.auth)
       // Day 6 of 5: past the term, given with the reason (2026-12-19).
       .send({
-        outgoingNumber: '125/01',
+        outgoingNumber: '125',
         responseDate: '2026-11-10',
         engineer: engineerId,
         ...RESPONSE_REMARKS,
@@ -87,7 +87,7 @@ describe('history of an application: its documents too', () => {
     await request(app)
       .patch(`${base()}${url}`)
       .set(owner.auth)
-      .send({ version: 1, outgoingNumber: '126/01' });
+      .send({ version: 1, outgoingNumber: '126' });
     await attach(`${url}/scan`);
     await request(app).delete(`${base()}${url}/scan`).set(owner.auth);
     await request(app)
@@ -98,28 +98,28 @@ describe('history of an application: its documents too', () => {
     await request(app).delete(`${base()}${url}`).query({ version: 4 }).set(admin.auth);
 
     expect(await documentHistory()).toEqual([
-      { action: 'CREATED', document: 'RESPONSE 125/01', changes: [], by: owner.user.fullName },
+      { action: 'CREATED', document: 'RESPONSE 125', changes: [], by: owner.user.fullName },
       {
         action: 'UPDATED',
-        document: 'RESPONSE 126/01',
-        changes: [{ field: 'outgoingNumber', oldValue: '125/01', newValue: '126/01' }],
+        document: 'RESPONSE 126',
+        changes: [{ field: 'outgoingNumber', oldValue: '125', newValue: '126' }],
         by: owner.user.fullName,
       },
       {
         action: 'UPDATED',
-        document: 'RESPONSE 126/01',
+        document: 'RESPONSE 126',
         changes: [{ field: 'scan', oldValue: null, newValue: 'новий файл' }],
         by: owner.user.fullName,
       },
       {
         action: 'UPDATED',
-        document: 'RESPONSE 126/01',
+        document: 'RESPONSE 126',
         changes: [{ field: 'scan', oldValue: 'файл', newValue: null }],
         by: owner.user.fullName,
       },
-      { action: 'CANCELLED', document: 'RESPONSE 126/01', changes: [], by: owner.user.fullName },
-      { action: 'RESTORED', document: 'RESPONSE 126/01', changes: [], by: admin.user.fullName },
-      { action: 'DELETED', document: 'RESPONSE 126/01', changes: [], by: admin.user.fullName },
+      { action: 'CANCELLED', document: 'RESPONSE 126', changes: [], by: owner.user.fullName },
+      { action: 'RESTORED', document: 'RESPONSE 126', changes: [], by: admin.user.fullName },
+      { action: 'DELETED', document: 'RESPONSE 126', changes: [], by: admin.user.fullName },
     ]);
   });
 

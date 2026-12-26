@@ -55,8 +55,8 @@ describe('registry: stage, documents, engineers', () => {
         .post(`${APPLICATIONS}/${id}/responses`)
         .set(admin.auth)
         .send({ outgoingNumber, responseDate, engineer, ...RESPONSE_REMARKS });
-    await respond(ids.answered, '125/01-15', '2026-11-04', tkach);
-    const resumed = await respond(ids.resumed, '130/01-15', '2026-11-05');
+    await respond(ids.answered, '125', '2026-11-04', tkach);
+    const resumed = await respond(ids.resumed, '130', '2026-11-05');
     await request(app)
       .patch(`${APPLICATIONS}/${ids.resumed}/responses/${resumed.body.id}`)
       .set(owner.auth)
@@ -119,7 +119,7 @@ describe('registry: stage, documents, engineers', () => {
     expect(byCustomer['З відповіддю']).toMatchObject({
       stage: 'CLARIFICATION',
       lastResponseDate: '2026-11-04',
-      lastResponseNumber: '125/01-15',
+      lastResponseNumber: '125',
       engineerName: 'Ткач Ярослав',
     });
     expect(byCustomer['Документи надійшли']).toMatchObject({ stage: 'OVERDUE' });
@@ -192,7 +192,7 @@ describe('registry: stage, documents, engineers', () => {
 
   it('finds by a TU or response number in the search box, not by cancelled ones', async () => {
     expect(await customers({ q: '3217' })).toEqual(['З ТУ']);
-    expect(await customers({ q: '125/01' })).toEqual(['З відповіддю']);
+    expect(await customers({ q: '125' })).toEqual(['З відповіддю']);
 
     const tu = (
       await request(app).get(`${APPLICATIONS}/${ids.prepared}/technical-conditions`).set(owner.auth)

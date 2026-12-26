@@ -1,5 +1,6 @@
 import type { SavePriceProtocolInput } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { priceProtocolsApi } from './api';
 
 export const priceProtocolKeys = {
@@ -24,7 +25,7 @@ function usePriceProtocolsMutation<TVariables, TResult>(fn: (v: TVariables) => P
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: priceProtocolKeys.all }),
+    onSuccess: () => refresh(queryClient, priceProtocolKeys.all),
   });
 }
 

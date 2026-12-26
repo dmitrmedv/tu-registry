@@ -5,6 +5,7 @@ import type {
   UpdateApplicationInput,
 } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { applicationsApi, type ManualNumberCheckParams } from './api';
 
 /** Every key starts with "applications", so one invalidation refreshes lists, cards and history. */
@@ -50,7 +51,7 @@ function useApplicationsMutation<TVariables, TResult>(fn: (v: TVariables) => Pro
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: applicationKeys.all }),
+    onSuccess: () => refresh(queryClient, applicationKeys.all),
   });
 }
 

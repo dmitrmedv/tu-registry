@@ -4,11 +4,14 @@ import type {
   UpdateResponseInput,
 } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { responsesApi } from './api';
 
 /** Under the application's key: whatever refreshes the application refreshes these too. */
 export const responseKeys = {
   list: (applicationId: string) => ['applications', applicationId, 'responses'] as const,
+  nextNumber: (applicationId: string, year: string) =>
+    ['applications', applicationId, 'next-response-number', year] as const,
 };
 
 export function useResponses(applicationId: string) {
@@ -18,12 +21,24 @@ export function useResponses(applicationId: string) {
   });
 }
 
+/** The smallest free number in the date's year (2026-12-26); null — not asked. Reserves nothing. */
+export function useNextResponseNumber(applicationId: string, date: string | null) {
+  return useQuery({
+    queryKey: responseKeys.nextNumber(applicationId, date?.slice(0, 4) ?? ''),
+    queryFn: () => responsesApi.nextNumber(applicationId, date!),
+    enabled: date !== null,
+    // Others take numbers meanwhile: asked anew each time the window opens.
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
 function useResponseMutation<TVariables, TResult>(fn: (v: TVariables) => Promise<TResult>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fn,
     // The application's stage, timeline and registry row follow its documents.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['applications'] }),
+    onSuccess: () => refresh(queryClient, ['applications']),
   });
 }
 

@@ -66,7 +66,6 @@ describe('GET /applications/workload', () => {
           .post(`${APPLICATIONS}/${id}/responses`)
           .set(head.auth)
           .send({
-            outgoingNumber: '1',
             responseDate: '2026-11-04',
             engineer: boiko,
             ...RESPONSE_REMARKS,

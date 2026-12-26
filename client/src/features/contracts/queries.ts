@@ -1,5 +1,6 @@
 import type { CancelDocumentInput, ContractFileKind, SaveContractInput } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { contractsApi as api } from './api';
 
 /** Under the application's key: whatever refreshes the application refreshes these too. */
@@ -33,7 +34,7 @@ function useContractMutation<TVariables, TResult>(fn: (v: TVariables) => Promise
   return useMutation({
     mutationFn: fn,
     // The card's tabs, history and the next number follow the contracts.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['applications'] }),
+    onSuccess: () => refresh(queryClient, ['applications']),
   });
 }
 

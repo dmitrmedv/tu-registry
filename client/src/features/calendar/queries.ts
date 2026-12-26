@@ -1,5 +1,6 @@
 import { dayOffMessage, isWorkingDate, type UpdateCalendarDayInput } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { useCallback } from 'react';
 import { calendarApi } from './api';
 
@@ -39,11 +40,7 @@ function useCalendarMutation<TVariables, TResult>(fn: (v: TVariables) => Promise
   return useMutation({
     mutationFn: fn,
     // Deadlines shown with applications follow the calendar.
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: calendarKeys.all }),
-        queryClient.invalidateQueries({ queryKey: ['applications'] }),
-      ]),
+    onSuccess: () => refresh(queryClient, calendarKeys.all, ['applications']),
   });
 }
 

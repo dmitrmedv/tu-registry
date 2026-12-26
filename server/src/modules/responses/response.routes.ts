@@ -10,6 +10,7 @@ import * as controller from './response.controller';
 export const responseRouter = Router({ mergeParams: true });
 
 responseRouter.get('/', controller.list);
+responseRouter.get('/next-number', controller.nextNumber);
 responseRouter.post('/', controller.create);
 responseRouter.patch('/:rid', controller.update);
 responseRouter.post('/:rid/cancel', controller.cancel);

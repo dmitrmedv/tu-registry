@@ -4,6 +4,7 @@ import type {
   UpdateProjectInput,
 } from '@tu-registry/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { projectsApi as api } from './api';
 
 /** Under the application's key: whatever refreshes the application refreshes these too. */
@@ -36,7 +37,7 @@ function useProjectMutation<TVariables, TResult>(fn: (v: TVariables) => Promise<
   return useMutation({
     mutationFn: fn,
     // The application's timeline and history follow its documents.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['applications'] }),
+    onSuccess: () => refresh(queryClient, ['applications']),
   });
 }
 

@@ -1,7 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 import { ADMIN, API_PORT, CLIENT_PORT } from './support/accounts';
 
-const baseURL = `http://localhost:${CLIENT_PORT}`;
+// By address: Node looks «localhost» up for every request of the tests, and on macOS that at times
+// takes 5 s (2026-12-26).
+const HOST = '127.0.0.1';
+const baseURL = `http://${HOST}:${CLIENT_PORT}`;
 
 export default defineConfig({
   testDir: './tests',
@@ -24,7 +27,7 @@ export default defineConfig({
     {
       command: 'npm run e2e:server -w server',
       cwd: '..',
-      url: `http://localhost:${API_PORT}/api/health`,
+      url: `http://${HOST}:${API_PORT}/api/health`,
       // Never reuse: a fresh in-memory database per run keeps the tests independent of history.
       reuseExistingServer: false,
       timeout: 120_000,
@@ -41,12 +44,12 @@ export default defineConfig({
       },
     },
     {
-      command: `npm run dev -w client -- --port ${CLIENT_PORT}`,
+      command: `npm run dev -w client -- --port ${CLIENT_PORT} --host ${HOST}`,
       cwd: '..',
       url: baseURL,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { API_PROXY_TARGET: `http://localhost:${API_PORT}` },
+      env: { API_PROXY_TARGET: `http://${HOST}:${API_PORT}` },
     },
   ],
 });

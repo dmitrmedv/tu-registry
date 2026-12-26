@@ -3,6 +3,7 @@ import {
   createResponseSchema,
   deleteDocumentQuerySchema,
   documentScanQuerySchema,
+  nextResponseNumberQuerySchema,
   restoreDocumentSchema,
   updateResponseSchema,
 } from '@tu-registry/shared';
@@ -23,6 +24,14 @@ const responseParamsSchema = idParamsSchema.extend({
 export const list: RequestHandler = async (req, res) => {
   const { params } = parseRequest(req, { params: idParamsSchema });
   res.json(await responseService.listResponses(params.id, req.user!));
+};
+
+export const nextNumber: RequestHandler = async (req, res) => {
+  const { params, query } = parseRequest(req, {
+    params: idParamsSchema,
+    query: nextResponseNumberQuerySchema,
+  });
+  res.json(await responseService.nextResponseNumber(params.id, query.date, req.user!));
 };
 
 export const create: RequestHandler = async (req, res) => {

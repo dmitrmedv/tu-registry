@@ -1,5 +1,6 @@
 import type { UpdateSubcontractorInput } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { subcontractorsApi } from './api';
 
 export const subcontractorKeys = {
@@ -18,7 +19,7 @@ function useSubcontractorsMutation<TVariables, TResult>(fn: (v: TVariables) => P
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: subcontractorKeys.all }),
+    onSuccess: () => refresh(queryClient, subcontractorKeys.all),
   });
 }
 

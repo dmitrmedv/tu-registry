@@ -34,7 +34,10 @@ test('responses: added with a Word document and a status, cancelled, another in 
   await expect(page.getByRole('tab', { name: 'Відповідь' })).toHaveCount(0);
   await addModule(page, 'Відповідь');
   const dialog = page.getByRole('dialog', { name: 'Нова відповідь' });
-  await dialog.getByLabel('№ Відповіді').fill('125/01-15');
+  // The next free number shows by itself (2026-12-26).
+  const numberField = dialog.getByLabel('№ Відповіді');
+  await expect(numberField).toHaveValue(/^\d+$/);
+  const first = await numberField.inputValue();
   await dialog.getByLabel('Перелік зауважень').fill('Уточнити площу будинку');
   await dialog.getByLabel('Файл DOCX').setInputFiles({
     name: 'Відповідь.docx',
@@ -42,7 +45,7 @@ test('responses: added with a Word document and a status, cancelled, another in 
     buffer: DOCX,
   });
   await dialog.getByRole('button', { name: 'Додати' }).click();
-  await expect(page.getByText('Відповідь № 125/01-15 додано')).toBeVisible();
+  await expect(page.getByText(`Відповідь № ${first} додано`)).toBeVisible();
 
   // Its tab opens; the engineer is shown by surname and initials, the full name on hover.
   await expect(page.getByRole('tab', { name: 'Відповідь' })).toHaveAttribute(
@@ -50,7 +53,7 @@ test('responses: added with a Word document and a status, cancelled, another in 
     'true',
   );
   const section = page.getByRole('tabpanel', { name: 'Відповідь' });
-  const item = section.getByRole('region', { name: /^Відповідь № 125\/01-15/ });
+  const item = section.getByRole('region', { name: new RegExp(`^Відповідь № ${first} `) });
   await expect(item.getByTitle(engineerName)).toBeVisible();
   await expect(item).toContainText(`Дата реєстрації${kyivTodayText()}`);
   await expect(item).toContainText('Перелік зауваженьУточнити площу будинку');
@@ -65,12 +68,12 @@ test('responses: added with a Word document and a status, cancelled, another in 
   // Its status is added from its own part (2026-12-11): nothing in the rows until then.
   const status = section.getByRole('region', { name: /^Статус відповіді/ });
   await status.getByRole('button', { name: 'Додати статус відповіді' }).click();
-  const statusDialog = page.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
+  const statusDialog = page.getByRole('dialog', { name: `Статус відповіді № ${first}` });
   await statusDialog
     .getByLabel('Отримано особисто')
     .fill(kyivTodayText().split('.').reverse().join('-'));
   await statusDialog.getByRole('button', { name: 'Зберегти' }).click();
-  await expect(page.getByText('Статус відповіді № 125/01-15 збережено')).toBeVisible();
+  await expect(page.getByText(`Статус відповіді № ${first} збережено`)).toBeVisible();
   await expect(status).toContainText(`Отримано особисто${kyivTodayText()}`);
   await expect(status.getByRole('button', { name: 'Змінити статус' })).toBeVisible();
 
@@ -79,7 +82,7 @@ test('responses: added with a Word document and a status, cancelled, another in 
   await expect(add).toHaveCount(0);
   const cancelFirst = async () => {
     await item.getByRole('button', { name: 'Скасувати' }).click();
-    const cancel = page.getByRole('dialog', { name: 'Скасувати відповідь № 125/01-15?' });
+    const cancel = page.getByRole('dialog', { name: `Скасувати відповідь № ${first}?` });
     await cancel.getByLabel('Причина скасування').fill('Внесено помилково');
     await cancel.getByRole('button', { name: 'Скасувати документ' }).click();
     // The cancelled response keeps its place, muted, with the reason.
@@ -95,11 +98,14 @@ test('responses: added with a Word document and a status, cancelled, another in 
   // Another response with ＋ in the header: shown in place of the first, paged with ‹ ›.
   await add.click();
   const next = page.getByRole('dialog', { name: 'Нова відповідь' });
-  await next.getByLabel('№ Відповіді').fill('140/01-15');
+  await expect(next.getByLabel('№ Відповіді')).toHaveValue(/^\d+$/);
+  const other = await next.getByLabel('№ Відповіді').inputValue();
+  // The cancelled one keeps its number.
+  expect(other).not.toBe(first);
   await next.getByLabel('Перелік зауважень').fill('Надати план БТІ');
   await next.getByRole('button', { name: 'Додати' }).click();
-  await expect(page.getByText('Відповідь № 140/01-15 додано')).toBeVisible();
-  const second = section.getByRole('region', { name: /^Відповідь № 140\/01-15/ });
+  await expect(page.getByText(`Відповідь № ${other} додано`)).toBeVisible();
+  const second = section.getByRole('region', { name: new RegExp(`^Відповідь № ${other} `) });
   await expect(second).toBeVisible();
   await expect(item).toHaveCount(0);
   await expect(page.getByText('2 з 2')).toBeVisible();
@@ -118,18 +124,16 @@ test('responses: added with a Word document and a status, cancelled, another in 
   await page.getByRole('button', { name: 'Наступна відповідь' }).click();
   await second.getByRole('button', { name: 'Видалити' }).click();
   await page
-    .getByRole('dialog', { name: 'Видалити відповідь № 140/01-15?' })
+    .getByRole('dialog', { name: `Видалити відповідь № ${other}?` })
     .getByRole('button', { name: 'Видалити' })
     .click();
-  await expect(page.getByText('Відповідь № 140/01-15 видалено')).toBeVisible();
+  await expect(page.getByText(`Відповідь № ${other} видалено`)).toBeVisible();
   await expect(second).toHaveCount(0);
   await expect(item).toBeVisible();
   await expect(page.getByRole('button', { name: 'Наступна відповідь' })).toHaveCount(0);
 
   await page.goto('/audit');
-  const link = page
-    .getByRole('link', { name: `Відповідь 125/01-15 до заяви ${regNumber}` })
-    .first();
+  const link = page.getByRole('link', { name: `Відповідь ${first} до заяви ${regNumber}` }).first();
   await expect(link).toBeVisible();
   await link.click();
   await expect(page.getByRole('heading', { name: `Заява ${regNumber}` })).toBeVisible();

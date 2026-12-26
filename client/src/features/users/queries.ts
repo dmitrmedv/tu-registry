@@ -1,5 +1,6 @@
 import type { UpdateUserInput } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { usersApi } from './api';
 
 export const userKeys = { all: ['users'] as const };
@@ -12,7 +13,7 @@ function useUsersMutation<TVariables, TResult>(fn: (variables: TVariables) => Pr
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: userKeys.all }),
+    onSuccess: () => refresh(queryClient, userKeys.all),
   });
 }
 

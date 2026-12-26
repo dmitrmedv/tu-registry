@@ -28,7 +28,6 @@ test('the registry shows, sorts, filters and searches by responses and technical
   const response = await page.request.post(`/api/v1/applications/${answered.id}/responses`, {
     headers,
     data: {
-      outgoingNumber: '125/01-15',
       responseDate: today,
       engineer: engineer.id,
       description: 'Уточнити площу',

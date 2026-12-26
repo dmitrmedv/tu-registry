@@ -10,11 +10,17 @@ export const RESPONSE_DESCRIPTION_MAX = 5000;
 export const CANCEL_REASON_MIN = 3;
 export const CANCEL_REASON_MAX = 500;
 
+/**
+ * A whole number from 1, anew each year in each department (2026-12-26), as the TU's. Responses
+ * from before keep numbers like «125/01-15».
+ */
+const WHOLE_NUMBER = /^0*[1-9]\d{0,8}$/;
+const WHOLE_NUMBER_MESSAGE = 'Номер відповіді — ціле число від 1';
 const outgoingNumberField = z
-  .string('Вкажіть номер вихідного')
+  .string(WHOLE_NUMBER_MESSAGE)
   .trim()
-  .min(1, 'Вкажіть номер вихідного')
-  .max(OUTGOING_NUMBER_MAX, `Номер: не більше ${OUTGOING_NUMBER_MAX} символів`);
+  .regex(WHOLE_NUMBER, WHOLE_NUMBER_MESSAGE)
+  .transform((value) => String(Number(value)));
 const documentDateField = z.iso.date('Вкажіть коректну дату');
 const engineerField = z.string('Оберіть інженера').regex(/^[a-f\d]{24}$/i, 'Оберіть інженера');
 const versionField = z.number('Відсутня версія документа').int().min(1);
@@ -54,7 +60,8 @@ const descriptionField = z
  */
 export const createResponseSchema = z
   .object({
-    outgoingNumber: outgoingNumberField,
+    /** Typed by hand; not given, the server takes the smallest free one. */
+    outgoingNumber: outgoingNumberField.optional(),
     responseDate: documentDateField,
     engineer: engineerField.optional(),
     description: descriptionField,
@@ -124,8 +131,26 @@ export const documentScanQuerySchema = z.object({
     .optional(),
 });
 
-/** The form's fields: no engineer to choose. */
-export const responseFormSchema = createResponseSchema.omit({ engineer: true });
+/**
+ * The form's fields: no engineer to choose. A new response may leave the number to the server;
+ * `savedNumber` — the number of the one being edited, valid as it is (an old «125/01-15»).
+ */
+export const responseFormSchema = (savedNumber?: string) =>
+  createResponseSchema.omit({ engineer: true, outgoingNumber: true }).extend({
+    outgoingNumber: z
+      .string()
+      .trim()
+      .refine(
+        (value) => WHOLE_NUMBER.test(value) || value === (savedNumber ?? ''),
+        WHOLE_NUMBER_MESSAGE,
+      ),
+  });
+
+/** The number a response dated `date` would get (2026-12-26). */
+export const nextResponseNumberQuerySchema = z.object({
+  date: z.iso.date('Вкажіть коректну дату'),
+});
+export type NextResponseNumberDto = { outgoingNumber: string };
 
 export type CreateResponseInput = z.input<typeof createResponseSchema>;
 export type UpdateResponseInput = z.input<typeof updateResponseSchema>;

@@ -80,17 +80,46 @@ async function moduleChoices(user: ReturnType<typeof renderApp>['user']) {
     .map((choice) => [choice.textContent, (choice as HTMLButtonElement).disabled]);
 }
 
+/** Over the number shown by itself (2026-12-26). */
+async function typeNumber(user: UserEvent, dialog: HTMLElement, number: string) {
+  const field = within(dialog).getByLabelText('№ Відповіді');
+  await waitFor(() => expect(field).toHaveValue('1'));
+  await user.clear(field);
+  await user.type(field, number);
+}
+
 /** Required (2026-12-26). */
 async function fillRemarks(user: UserEvent, dialog: HTMLElement) {
   await user.type(within(dialog).getByLabelText('Перелік зауважень'), 'Надати план БТІ');
 }
 
 describe('responses in the application card', () => {
+  it('shows the next number and leaves it to the server unless typed over (2026-12-26)', async () => {
+    const { user, current } = openCard([]);
+    const posted: unknown[] = [];
+    server.use(
+      mock.get(`${RESPONSES}/next-number`, () => HttpResponse.json({ outgoingNumber: '7' })),
+      mock.post(RESPONSES, async ({ request }) => {
+        posted.push(await request.json());
+        // Someone took № 7 meanwhile.
+        current.rows = [makeResponse({ outgoingNumber: '8' })];
+        return HttpResponse.json(current.rows[0], { status: 201 });
+      }),
+    );
+    await addModule(user, 'Відповідь');
+    const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
+    await waitFor(() => expect(within(dialog).getByLabelText('№ Відповіді')).toHaveValue('7'));
+    await fillRemarks(user, dialog);
+    await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
+    expect(await screen.findByText('Відповідь № 8 додано')).toBeVisible();
+    expect(posted[0]).not.toHaveProperty('outgoingNumber');
+  });
+
   it('asks for the remarks before sending (2026-12-26)', async () => {
     const { user } = openCard([]);
     await addModule(user, 'Відповідь');
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
-    await user.type(within(dialog).getByLabelText('№ Відповіді'), '1');
+    await typeNumber(user, dialog, '1');
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
     expect(await within(dialog).findByText('Вкажіть перелік зауважень')).toBeVisible();
   });
@@ -109,23 +138,23 @@ describe('responses in the application card', () => {
       }),
       makeResponse({
         id: 'resp0000000000000000002',
-        outgoingNumber: '130/01-15',
+        outgoingNumber: '130',
         responseDate: '2026-03-25',
         workingDays: 9,
       }),
     ]);
 
     const latest = await onlyFrame();
-    expect(latest).toHaveAccessibleName('Відповідь № 130/01-15 від 25.03.2026');
+    expect(latest).toHaveAccessibleName('Відповідь № 130 від 25.03.2026');
     const region = await section();
     expect(
       within(region).getByRole('heading', { level: 3, name: /^Відповідь №/ }),
-    ).toHaveTextContent('Відповідь № 130/01-15 від 25.03.2026');
+    ).toHaveTextContent('Відповідь № 130 від 25.03.2026');
     expect(screen.getByText('3 з 3')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Наступна відповідь' })).toBeDisabled();
     // Label and value per row, as on the mock-up; no deadline figures.
     for (const row of [
-      'Відповідь№ 130/01-15',
+      'Відповідь№ 130',
       'Дата реєстрації25.03.2026',
       'ВиконавецьБойко А.',
       'Перелік зауваженьУточнити площу',
@@ -156,7 +185,7 @@ describe('responses in the application card', () => {
 
     // The first: its status shown, changed from the part's bottom.
     await user.click(screen.getByRole('button', { name: 'Попередня відповідь' }));
-    expect(await onlyFrame()).toHaveAccessibleName('Відповідь № 125/01-15 від 16.03.2026');
+    expect(await onlyFrame()).toHaveAccessibleName('Відповідь № 125 від 16.03.2026');
     expect(screen.getByRole('button', { name: 'Попередня відповідь' })).toBeDisabled();
     const firstStatus = await statusPart();
     expect(firstStatus).toHaveTextContent('Документи надійшли20.03.2026');
@@ -237,7 +266,7 @@ describe('responses in the application card', () => {
     );
     await addModule(user, 'Відповідь');
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
-    await user.type(within(dialog).getByLabelText('№ Відповіді'), '125/01-15');
+    await typeNumber(user, dialog, '125');
     await fillRemarks(user, dialog);
     await user.clear(within(dialog).getByLabelText('Дата відповіді'));
     await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-20');
@@ -280,24 +309,24 @@ describe('responses in the application card', () => {
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
     expect(within(dialog).queryByLabelText('Інженер')).toBeNull();
 
-    await user.type(within(dialog).getByLabelText('№ Відповіді'), '125/01-15');
+    await typeNumber(user, dialog, '125');
     await fillRemarks(user, dialog);
     await user.clear(within(dialog).getByLabelText('Дата відповіді'));
     await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-16');
     await user.upload(within(dialog).getByLabelText('Файл DOCX'), makeDocx('Відповідь.docx'));
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
 
-    expect(await screen.findByText('Відповідь № 125/01-15 додано')).toBeVisible();
+    expect(await screen.findByText('Відповідь № 125 додано')).toBeVisible();
     expect(posted).toEqual([
       {
-        outgoingNumber: '125/01-15',
+        outgoingNumber: '125',
         responseDate: '2026-03-16',
         description: 'Надати план БТІ',
       },
     ]);
     expect(uploaded!.name).toBe('Відповідь.docx');
     // The new module's tab opens, and the module cannot be added again.
-    expect(await onlyFrame()).toHaveAccessibleName('Відповідь № 125/01-15 від 16.03.2026');
+    expect(await onlyFrame()).toHaveAccessibleName('Відповідь № 125 від 16.03.2026');
     expect(screen.getByRole('tab', { name: 'Відповідь' })).toHaveAttribute('aria-selected', 'true');
     expect(await moduleChoices(user)).toEqual([
       ['Відповідьуже додано', true],
@@ -359,7 +388,7 @@ describe('responses in the application card', () => {
         posted.push(await request.json());
         const second = makeResponse({
           id: 'resp0000000000000000002',
-          outgoingNumber: '140/01-15',
+          outgoingNumber: '140',
           responseDate: '2026-03-30',
         });
         rows.rows = [cancelled, second];
@@ -369,17 +398,17 @@ describe('responses in the application card', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Додати відповідь' }));
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
-    await user.type(within(dialog).getByLabelText('№ Відповіді'), '140/01-15');
+    await typeNumber(user, dialog, '140');
     await fillRemarks(user, dialog);
     await user.clear(within(dialog).getByLabelText('Дата відповіді'));
     await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-30');
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
 
-    expect(await screen.findByText('Відповідь № 140/01-15 додано')).toBeVisible();
+    expect(await screen.findByText('Відповідь № 140 додано')).toBeVisible();
     expect(posted).toHaveLength(1);
     // The new one is shown, the second of two.
     await waitFor(async () =>
-      expect(await onlyFrame()).toHaveAccessibleName('Відповідь № 140/01-15 від 30.03.2026'),
+      expect(await onlyFrame()).toHaveAccessibleName('Відповідь № 140 від 30.03.2026'),
     );
     expect(screen.getByText('2 з 2')).toBeVisible();
   });
@@ -407,7 +436,7 @@ describe('responses in the application card', () => {
 
     await addModule(user, 'Відповідь');
     const dialog = screen.getByRole('dialog', { name: 'Нова відповідь' });
-    await user.type(within(dialog).getByLabelText('№ Відповіді'), '125/01-15');
+    await typeNumber(user, dialog, '125');
     await fillRemarks(user, dialog);
     await user.clear(within(dialog).getByLabelText('Дата відповіді'));
     await user.type(within(dialog).getByLabelText('Дата відповіді'), '2026-03-16');
@@ -415,12 +444,12 @@ describe('responses in the application card', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Додати' }));
 
     // The response stands, the document does not: two notifications; the dialog stays for the file.
-    expect(await screen.findByText('Відповідь № 125/01-15 збережено')).toBeVisible();
+    expect(await screen.findByText('Відповідь № 125 збережено')).toBeVisible();
     expect(
       await screen.findByText('Документ не завантажено: Файл не є документом Word (.docx)'),
     ).toBeVisible();
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
-    expect(await screen.findByText('Відповідь № 125/01-15 додано')).toBeVisible();
+    expect(await screen.findByText('Відповідь № 125 додано')).toBeVisible();
     expect([posts, uploads]).toEqual([1, 2]);
   });
 
@@ -432,19 +461,19 @@ describe('responses in the application card', () => {
     server.use(
       mock.patch(`${RESPONSES}/resp0000000000000000001`, async ({ request }) => {
         patched.push(await request.json());
-        return HttpResponse.json(makeResponse({ outgoingNumber: '125/01-16' }));
+        return HttpResponse.json(makeResponse({ outgoingNumber: '126' }));
       }),
     );
 
     await user.click(await within(await section()).findByRole('button', { name: 'Редагувати' }));
-    const dialog = screen.getByRole('dialog', { name: 'Відповідь № 125/01-15' });
+    const dialog = screen.getByRole('dialog', { name: 'Відповідь № 125' });
     expect(within(dialog).queryByLabelText('Інженер')).toBeNull();
     await user.clear(within(dialog).getByLabelText('№ Відповіді'));
-    await user.type(within(dialog).getByLabelText('№ Відповіді'), '125/01-16');
+    await user.type(within(dialog).getByLabelText('№ Відповіді'), '126');
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
-    expect(await screen.findByText('Відповідь № 125/01-16 збережено')).toBeVisible();
-    expect(patched).toEqual([{ version: 1, outgoingNumber: '125/01-16' }]);
+    expect(await screen.findByText('Відповідь № 126 збережено')).toBeVisible();
+    expect(patched).toEqual([{ version: 1, outgoingNumber: '126' }]);
   });
 
   it('removes a wrong document and changes the remarks on «Зберегти»', async () => {
@@ -471,7 +500,7 @@ describe('responses in the application card', () => {
     expect(await within(card).findByText('Уточнити площу')).toBeVisible();
     expect(within(card).getByRole('button', { name: 'Завантажити документ' })).toBeVisible();
     await user.click(within(card).getByRole('button', { name: 'Редагувати' }));
-    const dialog = screen.getByRole('dialog', { name: 'Відповідь № 125/01-15' });
+    const dialog = screen.getByRole('dialog', { name: 'Відповідь № 125' });
     const zone = within(dialog).getByRole('region', { name: 'Документ відповіді додано' });
     // As the TU's document: removed, then added; no replacing.
     expect(within(zone).queryByRole('button', { name: 'Замінити документ' })).toBeNull();
@@ -483,7 +512,7 @@ describe('responses in the application card', () => {
     await user.type(remarks, 'Надати план');
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
-    expect(await screen.findByText('Відповідь № 125/01-15 збережено')).toBeVisible();
+    expect(await screen.findByText('Відповідь № 125 збережено')).toBeVisible();
     expect(sent).toEqual([
       {
         version: 1,
@@ -504,7 +533,7 @@ describe('responses in the application card', () => {
     );
 
     await user.click(await within(await section()).findByRole('button', { name: 'Скасувати' }));
-    const dialog = screen.getByRole('dialog', { name: 'Скасувати відповідь № 125/01-15?' });
+    const dialog = screen.getByRole('dialog', { name: 'Скасувати відповідь № 125?' });
     await user.click(within(dialog).getByRole('button', { name: 'Скасувати документ' }));
     expect(within(dialog).getByText('Вкажіть причину скасування')).toBeVisible();
     await user.type(within(dialog).getByLabelText('Причина скасування'), 'Внесено помилково');
@@ -533,7 +562,7 @@ describe('responses in the application card', () => {
       }),
     );
     await user.click(await within(await onlyFrame()).findByRole('button', { name: 'Відновити' }));
-    expect(await screen.findByText('Відповідь № 125/01-15 відновлено')).toBeVisible();
+    expect(await screen.findByText('Відповідь № 125 відновлено')).toBeVisible();
     expect(restored).toEqual([{ version: 2 }]);
   });
 
@@ -549,11 +578,11 @@ describe('responses in the application card', () => {
     );
 
     await user.click(await within(await onlyFrame()).findByRole('button', { name: 'Видалити' }));
-    const dialog = screen.getByRole('dialog', { name: 'Видалити відповідь № 125/01-15?' });
+    const dialog = screen.getByRole('dialog', { name: 'Видалити відповідь № 125?' });
     expect(dialog).toHaveTextContent('назавжди');
     await user.click(within(dialog).getByRole('button', { name: 'Видалити' }));
 
-    expect(await screen.findByText('Відповідь № 125/01-15 видалено')).toBeVisible();
+    expect(await screen.findByText('Відповідь № 125 видалено')).toBeVisible();
     expect(deleted).toEqual(['?version=1']);
     expect(screen.queryByRole('dialog')).toBeNull();
     // It was the only one: the module's tab is gone, the card opens «Заява».
@@ -613,13 +642,13 @@ describe('responses in the application card', () => {
     await user.click(
       within(await statusPart()).getByRole('button', { name: 'Додати статус відповіді' }),
     );
-    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
+    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125' });
     expect(within(dialog).getByLabelText('Адреса')).toHaveDisplayValue('office@example.ua');
     await user.selectOptions(within(dialog).getByLabelText('Адреса'), 'second@example.ua');
     await user.type(within(dialog).getByLabelText('Дата відправки'), '2026-03-17');
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
-    expect(await screen.findByText('Статус відповіді № 125/01-15 збережено')).toBeVisible();
+    expect(await screen.findByText('Статус відповіді № 125 збережено')).toBeVisible();
     expect(patched).toEqual([
       { version: 1, emailSentAt: '2026-03-17', emailSentTo: 'second@example.ua' },
     ]);
@@ -639,7 +668,7 @@ describe('responses in the application card', () => {
     await user.click(
       within(await statusPart()).getByRole('button', { name: 'Додати статус відповіді' }),
     );
-    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
+    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125' });
     expect(within(dialog).queryByLabelText('Дата відправки')).toBeNull();
     expect(dialog).toHaveTextContent('У заяві немає email');
     await user.type(within(dialog).getByLabelText('Отримано особисто'), '2026-03-18');
@@ -670,7 +699,7 @@ describe('responses in the application card', () => {
     await user.click(
       within(await statusPart()).getByRole('button', { name: 'Додати статус відповіді' }),
     );
-    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
+    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125' });
     await user.type(within(dialog).getByLabelText('Отримано особисто'), '2026-03-10');
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
@@ -692,11 +721,11 @@ describe('responses in the application card', () => {
     await user.click(
       within(await statusPart()).getByRole('button', { name: 'Додати статус відповіді' }),
     );
-    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125/01-15' });
+    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125' });
     await user.type(within(dialog).getByLabelText('Документи надійшли'), '2026-03-20');
     await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
 
-    expect(await screen.findByText('Статус відповіді № 125/01-15 збережено')).toBeVisible();
+    expect(await screen.findByText('Статус відповіді № 125 збережено')).toBeVisible();
     expect(patched).toEqual([{ version: 1, documentsReceivedAt: '2026-03-20' }]);
   });
 
@@ -713,10 +742,10 @@ describe('responses in the application card', () => {
     );
 
     await user.click(within(await statusPart()).getByRole('button', { name: 'Очистити статус' }));
-    const dialog = screen.getByRole('dialog', { name: 'Очистити статус відповіді № 125/01-15?' });
+    const dialog = screen.getByRole('dialog', { name: 'Очистити статус відповіді № 125?' });
     await user.click(within(dialog).getByRole('button', { name: 'Очистити' }));
 
-    expect(await screen.findByText('Статус відповіді № 125/01-15 очищено')).toBeVisible();
+    expect(await screen.findByText('Статус відповіді № 125 очищено')).toBeVisible();
     expect(patched).toEqual([{ version: 1, handedOverAt: null, documentsReceivedAt: null }]);
   });
 });

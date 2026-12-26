@@ -5,6 +5,7 @@ import type {
   UpdateTieInInput,
 } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { tieInsApi as api } from './api';
 
 /** Under the application's key: whatever refreshes the application refreshes these too. */
@@ -24,7 +25,7 @@ function useTieInMutation<TVariables, TResult>(fn: (v: TVariables) => Promise<TR
   return useMutation({
     mutationFn: fn,
     // The application's stage, timeline and history follow its documents.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['applications'] }),
+    onSuccess: () => refresh(queryClient, ['applications']),
   });
 }
 

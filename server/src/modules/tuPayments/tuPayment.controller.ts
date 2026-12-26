@@ -60,7 +60,13 @@ export const receiveFile: RequestHandler = (req, res, next) =>
 
 export const checkScanEditable: RequestHandler = async (req, _res, next) => {
   const { params } = parseRequest(req, { params: scanParamsSchema });
-  await scanService.assertScanEditable(params.id, params.tid, req.user!);
+  await scanService.assertScanEditable(
+    params.id,
+    params.tid,
+    params.kind,
+    req.user!,
+    requestContext(req),
+  );
   next();
 };
 

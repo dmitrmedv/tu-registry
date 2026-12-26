@@ -28,6 +28,7 @@ export function formDefaults(payment: TuPaymentDto | null, contractNumber?: numb
     actTransferMonth: payment?.actTransferMonth ?? '',
     contractNumber: String(payment?.contractNumber ?? contractNumber ?? ''),
     contractDate: payment?.contractDate ?? '',
+    payer: payment?.payer ?? '',
   };
 }
 

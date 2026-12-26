@@ -1,0 +1,1 @@
+export { TuInvoicePage } from './TuInvoicePage';

@@ -51,6 +51,9 @@ const newContractPage = lazyPage(() =>
 const editContractPage = lazyPage(() =>
   import('@/pages/ContractPage').then((m) => ({ default: m.EditContractPage })),
 );
+const tuInvoicePage = lazyPage(() =>
+  import('@/pages/TuInvoicePage').then((m) => ({ default: m.TuInvoicePage })),
+);
 const usersPage = lazyPage(() =>
   import('@/pages/UsersPage').then((m) => ({ default: m.UsersPage })),
 );
@@ -115,6 +118,8 @@ export const routes: RouteObject[] = [
             path: '/applications/:id/technical-conditions/:tid/edit',
             element: editTechnicalConditionsPage,
           },
+          // The invoice for the conditions (Figma 301:839, 2026-12-23).
+          { path: '/applications/:id/technical-conditions/:tid/invoice', element: tuInvoicePage },
           { path: '/applications/:id/contracts/new', element: newContractPage },
           { path: '/applications/:id/contracts/:cid/edit', element: editContractPage },
           { path: CHANGE_PASSWORD_PATH, element: <ChangePasswordPage /> },

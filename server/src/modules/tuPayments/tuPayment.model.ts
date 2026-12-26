@@ -1,6 +1,7 @@
 import {
   MONTH_PATTERN,
   TU_INVOICE_NUMBER_MAX,
+  TU_PAYER_MAX,
   TU_PAYMENT_AMOUNT_MAX,
   TU_PAYMENT_CONTRACT_NUMBER_MAX,
 } from '@tu-registry/shared';
@@ -61,6 +62,8 @@ const tuPaymentSchema = new Schema(
       },
     },
     contractDate: { type: Date, default: null },
+    // A third party that pays (2026-12-23); null — the customer of the conditions, as they say now.
+    payer: { type: String, trim: true, maxlength: TU_PAYER_MAX, default: null },
     // The signed contract's scan (PDF) and the contract as a Word document (DOCX).
     contractScan: { type: scanRecordSchema, default: undefined },
     contractDocument: { type: scanRecordSchema, default: undefined },

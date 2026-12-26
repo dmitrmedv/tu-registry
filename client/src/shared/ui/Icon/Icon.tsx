@@ -25,6 +25,8 @@ const PATHS = {
     'M20 11A8 8 0 0 0 5.3 6.3L3 8.6 M3 3v5.6h5.6 M4 13a8 8 0 0 0 14.7 4.7l2.3-2.3 M21 21v-5.6h-5.6',
   filterOff: 'M3 5h18l-7 8v6l-4 2v-8Z M3 3l18 18',
   mail: 'M3 6h18v12H3Z M3 6l9 7 9-7',
+  // The hryvnia sign: a bill on payment (2026-12-22).
+  hryvnia: 'M7 6.5C8 1.5 17 1.5 17 7c0 4.5-10 5.5-10 10 0 5.5 9 5.5 10 .5 M4 9.8h16 M4 14.2h16',
   printer: 'M7 8V3h10v5 M7 17H4v-9h16v9h-3 M7 13h10v8H7Z',
 } as const;
 

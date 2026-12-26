@@ -113,8 +113,8 @@ export function ContractForm({
     </div>
   );
   const comment = (
-    <fieldset className={formStyles.section}>
-      <legend>Додатково</legend>
+    <fieldset className={clsx(formStyles.section, styles.part)}>
+      <legend className="visually-hidden">Додатково</legend>
       <TextAreaField
         label="Коментар (необовʼязково)"
         rows={4}
@@ -132,8 +132,8 @@ export function ContractForm({
         noValidate
       >
         {/* Figma 2026-12-16 (225:284): the parties on the left, the connection on the right. */}
-        <div className={styles.cards}>
-          <fieldset className={clsx(formStyles.section, styles.card)}>
+        <div className={styles.columns}>
+          <fieldset className={clsx(formStyles.section, styles.part)}>
             <legend className="visually-hidden">Договір</legend>
             <div className={styles.numberRow}>
               <TextField
@@ -177,7 +177,7 @@ export function ContractForm({
             />
           </fieldset>
 
-          <fieldset className={clsx(formStyles.section, styles.card)}>
+          <fieldset className={clsx(formStyles.section, styles.part)}>
             <legend className="visually-hidden">Приєднання</legend>
             <TextAreaField
               label="Місце забезпечення потужності"
@@ -217,7 +217,7 @@ export function ContractForm({
           </fieldset>
         </div>
 
-        <fieldset className={formStyles.section}>
+        <fieldset className={clsx(formStyles.section, styles.part)}>
           <legend className="visually-hidden">Укладання договору</legend>
           <div className={styles.block}>
             <div className={styles.fields}>
@@ -245,7 +245,7 @@ export function ContractForm({
       onSubmit={handleSubmit((values) => onSubmit(values, setError))}
       noValidate
     >
-      <fieldset className={formStyles.section}>
+      <fieldset className={clsx(formStyles.section, styles.part)}>
         <legend className="visually-hidden">Договір</legend>
         <div className={styles.block}>
           <div className={styles.fields}>
@@ -284,7 +284,7 @@ export function ContractForm({
         </div>
       </fieldset>
 
-      <fieldset className={formStyles.section}>
+      <fieldset className={clsx(formStyles.section, styles.part)}>
         <legend className="visually-hidden">Укладання договору</legend>
         <div className={styles.block}>
           <div className={styles.fields}>

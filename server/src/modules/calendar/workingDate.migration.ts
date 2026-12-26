@@ -47,7 +47,8 @@ const DOCUMENTS: {
   {
     model: TuPayment as unknown as Model<never>,
     kind: 'TU_PAYMENT',
-    fields: ['invoiceDate', 'contractDate', 'paidDate'],
+    // Not the payment's: the customer pays on any day (2026-12-22).
+    fields: ['invoiceDate', 'contractDate'],
     number: (row) => String(row.invoiceNumber),
   },
   {

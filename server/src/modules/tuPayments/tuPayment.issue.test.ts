@@ -181,6 +181,28 @@ describe('the bill for the technical conditions made by the registry', () => {
     expect(created.body.payment.invoiceNumber).toBe('1');
   });
 
+  it('makes the bill for a third party that pays (2026-12-23)', async () => {
+    const created = await save({ invoiceNumber: '', payer: ' ТОВ «Платник» ' });
+    const { customer } = created.body;
+    expect(created.body.payment.payer).toBe('ТОВ «Платник»');
+    const first = (await issue()).body.payment;
+    expect(first.issue.buyer).toBe('ТОВ «Платник»');
+    expect(first.issue.purpose).toContain('ТОВ «Платник»');
+
+    // The customer named is no third party: nothing of its own kept, the bill to make again.
+    const back = await save({ invoiceNumber: '1', version: first.version, payer: customer });
+    expect(back.body.payment).toMatchObject({ payer: null, issueOutdated: true });
+    expect((await issue()).body.payment.issue.buyer).toBe(customer);
+
+    // The name goes to the application's history, never to the audit.
+    const change = { field: 'payer', oldValue: 'ТОВ «Платник»', newValue: null };
+    const history = await ApplicationChange.find({ 'changes.field': 'payer' }).lean();
+    expect(history.map((row) => row.changes)).toEqual([[expect.objectContaining(change)]]);
+    const audit = await AuditLog.findOne({ action: 'TU_PAYMENT_UPDATED' }).lean();
+    expect(audit?.details).toMatchObject({ changes: [{ field: 'payer' }] });
+    expect(JSON.stringify(audit)).not.toContain('Платник');
+  });
+
   it('shares the numbering with the bills and skips numbers typed in that year', async () => {
     // The accounts department's number, typed into this payment: kept, and skipped later.
     const typed = await save({ invoiceNumber: '1' });

@@ -41,15 +41,16 @@ test('enters the payment for technical conditions over time; an admin deletes it
 
   // The invoice first.
   await payment.getByRole('button', { name: 'Додати рахунок' }).click();
-  let dialog = page.getByRole('dialog', { name: 'Інформація про рахунок' });
-  await dialog.getByLabel('№ рахунку').fill('125/Б');
-  await dialog.getByLabel('Сума, грн').fill('1 234,56');
+  // On a page of its own (2026-12-22).
+  const invoice = page.getByRole('region', { name: 'Рахунок за ТУ' });
+  await invoice.getByLabel('№ рахунку').fill('125/Б');
+  await invoice.getByLabel('Сума, грн').fill('1 234,56');
   // The contract: its number is offered at once, kept with its date and the Word document.
-  const contractNumber = dialog.getByLabel('№ договору');
+  const contractNumber = invoice.getByLabel('№ договору');
   await expect(contractNumber).toHaveValue(/^\d+$/);
   const offered = await contractNumber.inputValue();
-  await dialog.getByLabel('Дата договору').fill(today);
-  await dialog
+  await invoice.getByLabel('Дата договору').fill(today);
+  await invoice
     .getByRole('region', { name: 'Договір (DOCX)' })
     .getByLabel('Файл DOCX')
     .setInputFiles({
@@ -57,7 +58,7 @@ test('enters the payment for technical conditions over time; an admin deletes it
       mimeType: 'application/octet-stream',
       buffer: docx('д'),
     });
-  await dialog.getByRole('button', { name: 'Зберегти' }).click();
+  await invoice.getByRole('button', { name: 'Зберегти' }).click();
   await expect(page.getByText('Рахунок № 125/Б збережено')).toBeVisible();
   await expect(payment.getByText(/^1\s234,56 грн$/)).toBeVisible();
   await expect(payment.getByText(new RegExp(`^№ ${offered} від `))).toBeVisible();
@@ -67,7 +68,7 @@ test('enters the payment for technical conditions over time; an admin deletes it
   // Then the payment with its receipt, and the act handed to accounting: each its own action
   // (decision 90).
   await payment.getByRole('button', { name: 'Внести оплату' }).click();
-  dialog = page.getByRole('dialog', { name: 'Оплата за рахунком № 125/Б' });
+  let dialog = page.getByRole('dialog', { name: 'Оплата за рахунком № 125/Б' });
   await dialog.getByLabel('Дата оплати').fill(today);
   await dialog
     .getByRole('region', { name: 'Скан квитанції' })

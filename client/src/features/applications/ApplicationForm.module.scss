@@ -146,14 +146,25 @@
   --af-pad: var(--space-8);
   --af-label-line: 20px;
 
-  gap: var(--space-4);
+  // One card for the whole form, its parts divided by dotted lines (2026-12-23; a card each
+  // before).
+  gap: 0;
   width: 100%;
   max-width: 930px;
   // In the middle of the page, as in the mock-up.
   margin-inline: auto;
+  padding-block: var(--af-pad);
+  background: var(--color-sheet);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
   color: var(--color-text);
 
-  // A wide screen (Figma mock-up of 2026-12-11): three cards in a row, so the whole form fits a
+  // A message over the parts.
+  > :not(.section, dialog) {
+    margin: 0 var(--af-pad) var(--af-pad);
+  }
+
+  // A wide screen (Figma mock-up of 2026-12-11): three parts in a row, so the whole form fits a
   // laptop's screen without scrolling: the customer and the address; the kind of application and
   // who does what; the registration, the comment, the scan and the buttons.
   @include up(xl) {
@@ -181,18 +192,36 @@
 
   @media (width < 768px) {
     --af-pad: var(--space-4);
-
-    gap: var(--space-4);
   }
 
-  // A card like those of the application's page.
   .section {
+    position: relative;
     gap: var(--af-gap);
-    padding: var(--af-pad);
-    background: var(--color-sheet);
+    min-width: 0;
+    padding: 0 var(--af-pad);
+    background: none;
     border: 0;
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow-card);
+    border-radius: 0;
+  }
+
+  .section + .section {
+    @media (width < 1280px) {
+      margin-top: var(--af-pad);
+      padding-top: var(--af-pad);
+
+      &::before {
+        @include tear-line(horizontal);
+
+        right: var(--af-pad);
+        left: var(--af-pad);
+      }
+    }
+
+    @include up(xl) {
+      &::before {
+        @include tear-line;
+      }
+    }
   }
 
   .grid {
@@ -552,8 +581,7 @@
     gap: var(--space-3) var(--af-gap);
     padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6);
     background: var(--color-info-bg);
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow-card);
+    border-radius: var(--radius-md);
     color: var(--color-text);
     font-weight: 500;
   }

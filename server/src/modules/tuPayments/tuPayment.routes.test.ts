@@ -138,6 +138,27 @@ describe('payment for technical conditions', () => {
     expect((await save()).status).toBe(200);
   });
 
+  it('is entered, made and deleted by a registrar or an admin, not the ВТВ’s head (2026-12-22)', async () => {
+    const head = await signedInWithAuth(app, { login: 'head', role: 'VTV_HEAD' });
+    expect((await save({}, head)).status).toBe(403);
+    await save();
+    expect((await save({ version: 1, invoiceNumber: '126' }, head)).status).toBe(403);
+    expect((await request(app).post(url('/issue')).set(head.auth)).status).toBe(403);
+    expect((await upload('invoice', 'рахунок', head)).status).toBe(403);
+    expect((await remove(1, head)).status).toBe(403);
+    // The payment itself stays open to the head, as before.
+    expect((await save({ version: 1, paidDate: '2026-11-18', paidAmount: 100 }, head)).status).toBe(
+      200,
+    );
+  });
+
+  it('is deleted by a registrar while unpaid; its number may be entered again', async () => {
+    await save();
+    expect((await remove(1, elsewhere)).status).toBe(404);
+    expect((await remove(1, owner)).status).toBe(200);
+    expect((await save()).body.payment).toMatchObject({ invoiceNumber: '125/Б', version: 1 });
+  });
+
   it('is not entered for a standard connection; one entered before stays changeable (2026-11-29)', async () => {
     const toStandard = (version: number) =>
       request(app)
@@ -169,6 +190,16 @@ describe('payment for technical conditions', () => {
     });
     expect((await save({ actTransferMonth: '2026-11' })).status).toBe(400);
     expect(await TuPayment.countDocuments()).toBe(0);
+  });
+
+  it('takes a payment made on a day off, but not an invoice dated on one (2026-12-22)', async () => {
+    // 2026-11-15 is a Sunday.
+    expect((await save({ invoiceDate: '2026-11-15' })).body.error.details.fieldErrors).toEqual({
+      invoiceDate: ['Неробочий день!'],
+    });
+    const paid = await save({ invoiceDate: '2026-11-13', paidDate: '2026-11-15', paidAmount: 100 });
+    expect(paid.status, JSON.stringify(paid.body)).toBe(200);
+    expect(paid.body.payment.paidDate).toBe('2026-11-15');
   });
 
   it('takes a coming month for handing the act to accounting', async () => {
@@ -268,8 +299,8 @@ describe('payment for technical conditions', () => {
     ]);
   });
 
-  it('is deleted by an admin only, with its files', async () => {
-    await save();
+  it('is deleted once paid by an admin only, with its files', async () => {
+    await save({ paidDate: '2026-11-18', paidAmount: 100 });
     await upload('receipt', 'квитанція');
     await upload('invoice', 'рахунок');
     const stored = (await TuPayment.findOne().lean())!;

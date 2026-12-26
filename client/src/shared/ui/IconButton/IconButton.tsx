@@ -9,8 +9,11 @@ type Common = {
   icon: IconName;
   /** The action's name: read by screen readers and shown on hover. */
   label: string;
-  /** Danger: actions that annul, cancel or delete (they still ask for confirmation). */
-  tone?: 'default' | 'danger';
+  /**
+   * Danger: actions that annul, cancel or delete (they still ask for confirmation). Primary:
+   * the step to do next (2026-12-22).
+   */
+  tone?: 'default' | 'danger' | 'primary';
 };
 
 type ButtonProps = Common &

@@ -3,7 +3,6 @@ import {
   kyivCalendarDate,
   priceItemRef,
   type TechnicalConditionsDto,
-  type TuPriceDto,
 } from '@tu-registry/shared';
 import clsx from 'clsx';
 import { useState } from 'react';
@@ -40,7 +39,7 @@ type Props = {
   applicationId: string;
   tu: TechnicalConditionsDto;
   onClose: () => void;
-  onSaved: (price: TuPriceDto) => void;
+  onSaved: (saved: TechnicalConditionsDto) => void;
 };
 
 /**
@@ -60,7 +59,7 @@ export function TuPriceDialog({ applicationId, tu, onClose, onSaved }: Props) {
   const submit = async () => {
     try {
       const saved = await save.mutateAsync({ version: tu.version, priceItem: chosen });
-      onSaved(saved.price!);
+      onSaved(saved);
     } catch (error) {
       notifyError(toApiError(error).message);
     }

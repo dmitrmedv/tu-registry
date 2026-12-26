@@ -210,10 +210,11 @@ test('the invoice for the technical conditions: numbered by the registry, its bi
 
   // No number: the registry gives it on «Зберегти».
   await payment.getByRole('button', { name: 'Додати рахунок' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Інформація про рахунок' });
-  await expect(dialog.getByText('Порожнім — № видасть реєстр')).toBeVisible();
-  await dialog.getByLabel('Сума, грн').fill('1 200');
-  await dialog.getByRole('button', { name: 'Зберегти' }).click();
+  // On a page of its own (2026-12-22).
+  const form = page.getByRole('region', { name: 'Рахунок за ТУ' });
+  await expect(form.getByText('Порожній № видасть реєстр.')).toBeVisible();
+  await form.getByLabel('Сума, грн').fill('1 200');
+  await form.getByRole('button', { name: 'Зберегти' }).click();
   await expect(page.getByText(/^Рахунок № \d+ збережено$/)).toBeVisible();
 
   const invoice = payment.getByRole('region', { name: 'Рахунок' });
@@ -233,12 +234,9 @@ test('the invoice for the technical conditions: numbered by the registry, its bi
 
   // A change after it: «Сформувати рахунок» again, the same number, the new sum.
   await invoice.getByRole('button', { name: 'Редагувати рахунок' }).click();
-  const editing = page.getByRole('dialog', {
-    name: `Рахунок № ${stored!.payment.invoiceNumber}`,
-  });
-  await editing.getByLabel('Сума, грн').fill('1 500');
-  await editing.getByRole('button', { name: 'Зберегти' }).click();
-  await expect(editing).toBeHidden();
+  await form.getByLabel('Сума, грн').fill('1 500');
+  await form.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(form).toBeHidden();
   await expect(invoice).toContainText('Дані змінились після формування рахунку');
   const again = page.waitForEvent('popup');
   await invoice.getByRole('button', { name: 'Сформувати рахунок' }).click();

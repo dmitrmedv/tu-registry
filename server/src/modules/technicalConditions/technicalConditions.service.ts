@@ -9,14 +9,19 @@ import type {
   TechnicalConditionsDto,
   UpdateTechnicalConditionsData,
 } from '@tu-registry/shared';
-import { fullAddress, missingConnectionDetails, numberingProblem } from '@tu-registry/shared';
+import {
+  fullAddress,
+  missingConnectionDetails,
+  numberingProblem,
+  setsTuPrice,
+} from '@tu-registry/shared';
 import { ApiError } from '../../utils/ApiError';
 import { isDuplicateKey } from '../../utils/db';
 import { fromIsoDate, toIsoDate } from '../../utils/kyivDate';
 import type { Actor } from '../applications/application.access';
 import type { ApplicationDocument } from '../applications/application.dto';
 import { loadApplication, loadEditableApplication } from '../applications/application.edit.service';
-import type { RequestContext } from '../audit/audit.service';
+import { recordAccessDenied, type RequestContext } from '../audit/audit.service';
 import { loadExceptions } from '../calendar/calendar.service';
 import { countWorkingDays } from '../calendar/workingDays';
 import { type DocumentRecord, documentDtoParts, documentFileIds } from '../documents/document.dto';
@@ -478,7 +483,7 @@ export async function nextTechnicalConditionsNumber(
 /**
  * «Вартість ТУ» (2026-12-21): the item of the price protocol in force on the set's date (today's,
  * not dated yet), chosen in its own window. Its price is the sum of the payment for the
- * conditions: an entered payment follows it. Not once the payment is made, nor for a standard
+ * conditions: an entered payment follows it. Set by the ВТВ or an admin (2026-12-22). Not once the payment is made, nor for a standard
  * connection, whose conditions are not paid for.
  */
 export async function setTechnicalConditionsPrice(
@@ -489,6 +494,10 @@ export async function setTechnicalConditionsPrice(
   context: RequestContext,
 ) {
   const app = await loadEditableApplication(applicationId, actor);
+  if (!setsTuPrice(actor.role)) {
+    await recordAccessDenied(actor.id, { applicationId, required: 'TU_PRICE' }, context);
+    throw ApiError.forbidden('Вартість ТУ визначає інженер');
+  }
   const current = await loadChangeable(TECHNICAL_CONDITIONS, app, id, input.version);
   if (current.connectionType === 'STANDARD') {
     throw new ApiError(

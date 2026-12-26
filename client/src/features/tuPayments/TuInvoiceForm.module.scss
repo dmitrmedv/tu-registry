@@ -1,0 +1,111 @@
+@use '@/styles/mixins' as *;
+
+// The invoice for the conditions (Figma 301:839): the invoice and the contract on
+// one card with a dotted line between (2026-12-23); one under the other on a narrow screen.
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 449px;
+  margin-inline: auto;
+  padding: var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+
+  @media (width < 640px) {
+    padding: var(--space-4);
+  }
+
+  @include up(lg) {
+    grid-template-columns: minmax(0, 363fr) minmax(0, 425fr);
+    max-width: 860px;
+  }
+}
+
+.part {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+
+  & + & {
+    @media (width < 1024px) {
+      padding-top: var(--space-6);
+
+      &::before {
+        @include tear-line(horizontal);
+      }
+    }
+
+    @include up(lg) {
+      padding-left: var(--space-6);
+
+      &::before {
+        @include tear-line;
+      }
+    }
+  }
+
+  // One height, as in the mock-up: the browser's date field is higher than a text one.
+  input:not([type='file']) {
+    height: 38px;
+    min-height: 0;
+  }
+
+  // The payer: a line at first, grows with a long name.
+  textarea {
+    min-height: 38px;
+    padding-block: 6px;
+  }
+}
+
+// The number narrower than its date, as in the mock-up.
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 153fr) minmax(0, 202fr);
+  gap: var(--space-2);
+  align-items: start;
+}
+
+// The sum, 266 px, and the pencil at its field's height.
+.sum {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-end;
+
+  > :first-child {
+    flex: 0 1 266px;
+    min-width: 0;
+  }
+}
+
+// What the sum is by: the protocol's item and its name.
+.basis {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 700;
+
+  p {
+    margin: 0;
+  }
+}
+
+// About the number and the date over it.
+.note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  margin-top: auto;
+}

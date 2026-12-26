@@ -236,6 +236,7 @@ export const PAYMENT_FIELD_LABELS: Record<string, string> = {
   actScan: 'скан акта',
   contractNumber: '№ договору',
   contractDate: 'дата договору',
+  payer: 'платник',
   contractScan: 'скан договору',
   contractDocument: 'договір (DOCX)',
   // «Сформувати рахунок» (2026-12-20).

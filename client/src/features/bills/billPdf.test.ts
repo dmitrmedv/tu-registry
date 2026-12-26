@@ -48,7 +48,9 @@ describe('billPdfDefinition', () => {
     expect(text).toContain('№ ДОГ.6615');
     expect(text).toMatch(/1\s959,71/);
     expect(text).toContain("Одна тисяча дев'ятсот п'ятдесят дев'ять гривень 71 копійка");
-    expect(text).toContain('Поліщук Т.С.');
+    // Not who made it: the line «Виписав(ла)» is taken off the bill (2026-12-22).
+    expect(text).not.toContain('Виписав(ла)');
+    expect(text).not.toContain('Поліщук Т.С.');
     expect(text).toContain(issue.purpose);
   });
 

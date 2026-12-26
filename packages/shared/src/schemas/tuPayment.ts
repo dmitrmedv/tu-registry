@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MONTH_PATTERN } from '../dates';
+import { oneLine } from './application';
 import { AMOUNT_MAX, amountField } from '../money';
 import type { ScanDto } from '../scan';
 import type { BillIssueDto } from './bill';
@@ -11,6 +12,8 @@ import type { BillIssueDto } from './bill';
  * Filled over time in one form.
  */
 export const TU_INVOICE_NUMBER_MAX = 50;
+/** As long as the customer of the conditions, who pays by default. */
+export const TU_PAYER_MAX = 300;
 /** Hryvnias; far above any real invoice, a guard against typos (the shared limit). */
 export const TU_PAYMENT_AMOUNT_MAX = AMOUNT_MAX;
 
@@ -79,6 +82,13 @@ export const saveTuPaymentSchema = z
       }, z.number('Вкажіть номер договору числом').int('Вкажіть номер договору цілим числом').min(1, 'Номер договору — від 1').max(TU_PAYMENT_CONTRACT_NUMBER_MAX, 'Перевірте номер договору: він завеликий').nullable())
       .default(null),
     contractDate: optionalDate.default(null),
+    /** Who pays when not the customer of the conditions (2026-12-23); empty — the customer. */
+    payer: z
+      .preprocess(
+        (value) => (typeof value === 'string' ? oneLine(value.trim()) || null : emptyToNull(value)),
+        z.string().max(TU_PAYER_MAX, `Не більше ${TU_PAYER_MAX} символів`).nullable(),
+      )
+      .default(null),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -147,6 +157,8 @@ export type TuPaymentDto = {
   /** The contract for the payment: its number and date, or null for both. */
   contractNumber: number | null;
   contractDate: string | null;
+  /** A third party that pays; null — the customer of the conditions. */
+  payer: string | null;
   /** The signed contract's scan. */
   contractScan: ScanDto | null;
   /** The contract as a Word document. */

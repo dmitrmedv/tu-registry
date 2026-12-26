@@ -25,6 +25,7 @@ export type TuPaymentRecord = {
   actTransferMonth: string | null;
   contractNumber?: number | null;
   contractDate?: Date | null;
+  payer?: string | null;
   contractScan?: ScanRecord | null;
   contractDocument?: ScanRecord | null;
   issue?: BillIssueRecord | null;
@@ -103,6 +104,7 @@ export async function paymentDtos(app: ApplicationDocument, tus: TechnicalCondit
         actScan: scanDto(row.actScan),
         contractNumber: row.contractNumber ?? null,
         contractDate: row.contractDate ? toIsoDate(row.contractDate) : null,
+        payer: row.payer ?? null,
         contractScan: scanDto(row.contractScan),
         contractDocument: scanDto(row.contractDocument),
         issue: row.issue

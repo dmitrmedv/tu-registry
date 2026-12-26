@@ -14,6 +14,13 @@
   }
 }
 
+// Without the invoice's: the payment and the act (2026-12-22).
+.blocksTwo {
+  @include up(lg) {
+    grid-template-rows: repeat(2, minmax(min-content, 1fr));
+  }
+}
+
 .block {
   position: relative;
   display: flex;
@@ -53,6 +60,18 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+// The bill's button, why to make it again, and the price's ✏️ (2026-12-22).
+.priceFooter {
+  align-items: center;
+}
+
+.hint {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-sm);
 }
 
 // Alone in the frame (the ВТВ engineer's): its ✏️ at the bottom, as in the conditions' frame.

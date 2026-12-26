@@ -1,8 +1,34 @@
 @use '@/styles/mixins' as *;
 
-// The contract's page (mock-up 2026-11-20): the form as wide as the page's centred block.
+// The contract's page (mock-up 2026-11-20): the form as wide as the page's centred block, one
+// card with its parts divided by dotted lines (2026-12-23).
 .form {
   max-width: none;
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+
+  @media (width < 640px) {
+    padding: var(--space-4);
+  }
+
+  .part {
+    position: relative;
+    min-width: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  > .part:not(:first-child) {
+    padding-top: var(--space-6);
+
+    &::before {
+      @include tear-line(horizontal);
+    }
+  }
 }
 
 // The fields on the left, the department and the file zone on the right.
@@ -39,20 +65,39 @@
   gap: var(--space-4);
 }
 
-// A non-standard connection's contract (Figma 2026-12-16, 225:284): two cards side by side.
-.cards {
+// A non-standard connection's contract (Figma 2026-12-16, 225:284): two parts side by side.
+.columns {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
   align-items: stretch;
 
   @include up(lg) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    // The right one holds its space beside the line: the fields come out equally wide.
+    grid-template-columns: minmax(0, 1fr) 50%;
   }
-}
 
-.card {
-  gap: var(--space-2);
+  .part {
+    gap: var(--space-2);
+  }
+
+  .part + .part {
+    @media (width < 1024px) {
+      padding-top: var(--space-6);
+
+      &::before {
+        @include tear-line(horizontal);
+      }
+    }
+
+    @include up(lg) {
+      padding-left: var(--space-6);
+
+      &::before {
+        @include tear-line;
+      }
+    }
+  }
 }
 
 // «№ договору» narrower than its date, as in the mock-up.

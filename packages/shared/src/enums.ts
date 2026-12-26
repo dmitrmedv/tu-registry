@@ -21,8 +21,14 @@ export const canAssignEngineers = (role: Role) => role === 'ADMIN' || role === '
  */
 export const canRegisterApplications = (role: Role) => role === 'USER' || role === 'ADMIN';
 
-/** The invoice for technical conditions is entered by others, not a ВТВ engineer (2026-12-21). */
-export const entersTuInvoices = (role: Role) => role !== 'ENGINEER';
+/**
+ * Who enters, makes and deletes the invoice for technical conditions (2026-12-22): registrars and
+ * admins; never the ВТВ's engineers or head.
+ */
+export const entersTuInvoices = (role: Role) => role === 'USER' || role === 'ADMIN';
+
+/** Who sets the price of technical conditions (2026-12-22): the ВТВ and admins, not registrars. */
+export const setsTuPrice = (role: Role) => role !== 'USER';
 
 export const OBJECT_TYPES = ['DOMESTIC', 'NON_DOMESTIC'] as const;
 export type ObjectType = (typeof OBJECT_TYPES)[number];

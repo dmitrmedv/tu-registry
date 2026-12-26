@@ -58,6 +58,17 @@ const contractNumberTaken = (contractNumber: number | null) => {
 const isContractNumberTaken = (error: unknown) =>
   isDuplicateKey(error) && 'contractNumber' in (error.keyPattern ?? {});
 
+/** The invoice, its contract and their files are the registrar's or an admin's (2026-12-22). */
+export async function assertEntersInvoices(
+  applicationId: string,
+  actor: Actor,
+  context: RequestContext,
+) {
+  if (entersTuInvoices(actor.role)) return;
+  await recordAccessDenied(actor.id, { applicationId, required: 'TU_INVOICE' }, context);
+  throw ApiError.forbidden('Рахунок за ТУ вносить і формує користувач або адміністратор');
+}
+
 /** The application and its valid technical conditions, both open to changes by `actor`. */
 export async function loadPaymentTarget(applicationId: string, tuId: string, actor: Actor) {
   const app = await loadEditableApplication(applicationId, actor);
@@ -70,7 +81,7 @@ export function findPayment(tu: TechnicalConditionsRecord) {
 
 /**
  * Journals a change of the payment in the application's «Історія змін» and in the audit (our
- * own numbers only: the invoice belongs to the TU, not to the customer's data).
+ * own numbers only: the payer's name goes to the history, never to the audit).
  */
 export async function auditPayment(
   action: AuditAction,
@@ -104,12 +115,27 @@ export async function auditPayment(
         tuNumber: tu.tuNumber,
         invoiceNumber: payment.invoiceNumber,
         ...extra,
+        ...(extra.changes && {
+          changes: extra.changes.map((change) =>
+            change.field === 'payer' ? { field: change.field } : change,
+          ),
+        }),
       },
     },
     context,
     session,
   );
 }
+
+/** What the invoice's own step holds; the payment and the act are entered after it. */
+const INVOICE_FIELDS = [
+  'invoiceNumber',
+  'invoiceDate',
+  'amount',
+  'contractNumber',
+  'contractDate',
+  'payer',
+];
 
 const DATE_FIELDS = [
   ['invoiceDate', 'Дата рахунку'],
@@ -165,9 +191,14 @@ export async function saveTuPayment(
   // The sum is the price of the conditions by the price protocol (2026-12-21), whatever is sent;
   // older sets without one keep the sum typed.
   if (tu.price) input = { ...input, amount: fromKopecks(tu.price.amountKopecks) };
+  // The customer named as the payer is no third party: the bill follows the conditions.
+  if (input.payer === tu.customer) input = { ...input, payer: null };
   for (const [field, label] of DATE_FIELDS) {
     const value = input[field];
-    if (value) await assertDocumentDate(app, field, value, label);
+    // The customer pays on any day, a day off too (2026-12-22), as for the connection's bills.
+    if (value) {
+      await assertDocumentDate(app, field, value, label, { anyDay: field === 'paidDate' });
+    }
   }
   if (input.actTransferMonth) assertTransferMonth(app, input.actTransferMonth);
   const values = {
@@ -178,16 +209,14 @@ export async function saveTuPayment(
     actTransferMonth: input.actTransferMonth,
     contractNumber: input.contractNumber,
     contractDate: input.contractDate ? fromIsoDate(input.contractDate) : null,
+    payer: input.payer,
   };
   const current = await findPayment(tu);
 
   if (input.version === undefined) {
     if (current) throw new ApiError(409, 'PAYMENT_EXISTS', ALREADY_ENTERED);
-    // The engineer sets the price; the invoice is someone else's (2026-12-21).
-    if (!entersTuInvoices(actor.role)) {
-      await recordAccessDenied(actor.id, { applicationId, required: 'TU_INVOICE' }, context);
-      throw ApiError.forbidden('Рахунок за ТУ вносить не інженер');
-    }
+    // The ВТВ sets the price; the invoice is someone else's (2026-12-21).
+    await assertEntersInvoices(applicationId, actor, context);
     if (tu.connectionType === 'STANDARD') {
       throw new ApiError(409, 'STANDARD_CONNECTION', STANDARD_HAS_NO_PAYMENT);
     }
@@ -196,7 +225,7 @@ export async function saveTuPayment(
       throw new ApiError(
         409,
         'NO_TU_PRICE',
-        'Спершу визначте вартість ТУ: оберіть пункт протоколу цін («Вартість ТУ»).',
+        'Вартість ТУ ще не визначено: пункт протоколу цін обирає інженер («Вартість ТУ»).',
       );
     }
     let created;
@@ -258,6 +287,7 @@ export async function saveTuPayment(
     actTransferMonth: current.actTransferMonth,
     contractNumber: current.contractNumber ?? null,
     contractDate: current.contractDate ? toIsoDate(current.contractDate) : null,
+    payer: current.payer ?? null,
   };
   const wanted = {
     ...input,
@@ -269,6 +299,9 @@ export async function saveTuPayment(
     .filter((field) => shown[field] !== wanted[field])
     .map((field) => ({ field, from: shown[field], to: wanted[field] }));
   if (changes.length === 0) return technicalConditionsDto(app, tuId);
+  if (changes.some(({ field }) => INVOICE_FIELDS.includes(field))) {
+    await assertEntersInvoices(applicationId, actor, context);
+  }
 
   try {
     const { matchedCount } = await TuPayment.updateOne(
@@ -307,6 +340,7 @@ export async function issueTuPayment(
   context: RequestContext,
 ) {
   const { app, tu } = await loadPaymentTarget(applicationId, tuId, actor);
+  await assertEntersInvoices(applicationId, actor, context);
   const current = await findPayment(tu);
   if (!current) throw paymentNotFound();
   const input = tuIssueInput(current, tu, app);
@@ -346,8 +380,10 @@ export async function issueTuPayment(
 }
 
 /**
- * Admin only (enforced by the route): removes the payment with both scans for good, also of
- * cancelled technical conditions (a mistake is a mistake). The audit keeps the invoice number.
+ * Removes the payment with its files for good; the audit keeps the invoice number. An admin —
+ * any, also of cancelled technical conditions (a mistake is a mistake); a registrar — one not
+ * paid yet, of valid conditions: an invoice made with a wrong number or date is deleted and made
+ * anew (2026-12-22).
  */
 export async function deleteTuPayment(
   applicationId: string,
@@ -357,10 +393,18 @@ export async function deleteTuPayment(
   context: RequestContext,
 ) {
   const app = await loadEditableApplication(applicationId, actor);
-  const tu = await loadDocument(TECHNICAL_CONDITIONS, app, tuId);
+  await assertEntersInvoices(applicationId, actor, context);
+  const isAdmin = actor.role === 'ADMIN';
+  const tu = isAdmin
+    ? await loadDocument(TECHNICAL_CONDITIONS, app, tuId)
+    : await loadChangeable(TECHNICAL_CONDITIONS, app, tuId);
   const current = await findPayment(tu);
   if (!current) throw paymentNotFound();
   if (version !== current.version) throw paymentConflict();
+  if (!isAdmin && (current.paidDate || current.paidAmountKopecks)) {
+    await recordAccessDenied(actor.id, { applicationId, required: 'ADMIN' }, context);
+    throw ApiError.forbidden('Сплачений рахунок видаляє лише адміністратор');
+  }
   await inTransaction(async (session) => {
     const { deletedCount } = await TuPayment.deleteOne({ _id: current._id, version }, { session });
     if (deletedCount === 0) throw paymentConflict();

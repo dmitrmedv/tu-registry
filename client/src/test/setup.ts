@@ -1,8 +1,12 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { tokenStore } from '@/shared/api/tokenStore';
 import { server } from './server';
+
+// The first card page of a file takes over a second to appear on a busy machine: findBy… and
+// waitFor wait longer than the default 1 s (2026-12-22). Below testTimeout in vite.config.ts.
+configure({ asyncUtilTimeout: 5000 });
 
 // jsdom does not implement modal dialogs; emulate the parts our Dialog relies on.
 if (!HTMLDialogElement.prototype.showModal) {

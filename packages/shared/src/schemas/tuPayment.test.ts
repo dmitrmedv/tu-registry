@@ -19,6 +19,7 @@ describe('saveTuPaymentSchema', () => {
       actTransferMonth: null,
       contractNumber: null,
       contractDate: null,
+      payer: null,
     });
     expect(
       saveTuPaymentSchema.parse({ ...invoice, paidDate: '', paidAmount: '', version: 2 }),
@@ -55,6 +56,16 @@ describe('saveTuPaymentSchema', () => {
     expect(
       errorsOf({ ...invoice, contractNumber: '7,5', contractDate: '2026-11-02' }).contractNumber,
     ).toHaveLength(1);
+  });
+
+  it('takes a third party as the payer; empty — the customer', () => {
+    const payer = (value: unknown) => saveTuPaymentSchema.parse({ ...invoice, payer: value }).payer;
+    expect(payer(' ТОВ «Платник» ')).toBe('ТОВ «Платник»');
+    expect(payer('ТОВ\n«Платник»')).toBe('ТОВ «Платник»');
+    expect(payer('  ')).toBe(null);
+    expect(errorsOf({ ...invoice, payer: 'я'.repeat(301) }).payer).toEqual([
+      'Не більше 300 символів',
+    ]);
   });
 
   it('reads the amount as people type it: spaces, a comma, at most kopecks', () => {

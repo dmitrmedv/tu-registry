@@ -157,10 +157,11 @@ describe('price protocols', () => {
         .set(owner.auth)
         .send({ ...TU, ...body });
     const ref = (index: number) => `${protocol.id}:${protocol.items[index]!.id}`;
-    const setPrice = (tuId: string, version: number, priceItem: string) =>
+    // The ВТВ's or an admin's to set, not the registrar's (2026-12-22).
+    const setPrice = (tuId: string, version: number, priceItem: string, who = admin) =>
       request(app)
         .put(`${tuUrl}${applicationId}/technical-conditions/${tuId}/price`)
-        .set(owner.auth)
+        .set(who.auth)
         .send({ version, priceItem });
     const paymentUrl = (tuId: string) =>
       `${tuUrl}${applicationId}/technical-conditions/${tuId}/payment`;
@@ -192,7 +193,12 @@ describe('price protocols', () => {
       expect(early.status).toBe(409);
       expect(early.body.error.code).toBe('NO_TU_PRICE');
 
-      const priced = await setPrice(tuId, 1, ref(0));
+      expect((await setPrice(tuId, 1, ref(0), owner)).status).toBe(403);
+      expect(
+        await AuditLog.exists({ action: 'ACCESS_DENIED', 'details.required': 'TU_PRICE' }),
+      ).toBeTruthy();
+      const head = await signedInWithAuth(app, { login: 'head', role: 'VTV_HEAD' });
+      const priced = await setPrice(tuId, 1, ref(0), head);
       expect(priced.status, JSON.stringify(priced.body)).toBe(200);
       expect(priced.body.price).toEqual({
         protocolId: protocol.id,

@@ -245,21 +245,21 @@ export function billPdfDefinition(issue: BillIssueDto): TDocumentDefinitions {
         canvas: [{ type: 'line', x1: 0, y1: 2, x2: 507, y2: 2, lineWidth: 1.5 }],
         margin: [0, 8, 0, 16],
       },
-      {
-        columns: [
-          { width: '*', text: '' },
-          { width: 70, text: 'Виписав(ла):', bold: true },
-          {
-            width: 200,
-            stack: [
-              {
-                canvas: [{ type: 'line', x1: 0, y1: 10, x2: 200, y2: 10, lineWidth: 0.5 }],
-              },
-              { text: issue.issuedBy, fontSize: 8, alignment: 'right', margin: [0, 2, 0, 0] },
-            ],
-          },
-        ],
-      },
+      // {
+      //   columns: [
+      //     { width: '*', text: '' },
+      //     { width: 70, text: 'Виписав(ла):', bold: true },
+      //     {
+      //       width: 200,
+      //       stack: [
+      //         {
+      //           canvas: [{ type: 'line', x1: 0, y1: 10, x2: 200, y2: 10, lineWidth: 0.5 }],
+      //         },
+      //         { text: issue.issuedBy, fontSize: 8, alignment: 'right', margin: [0, 2, 0, 0] },
+      //       ],
+      //     },
+      //   ],
+      // },
       // { text: 'М.П.', color: MUTED, margin: [300, 24, 0, 0] },
     ],
   };

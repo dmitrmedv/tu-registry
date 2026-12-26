@@ -9,6 +9,26 @@ import { apiLogin, chooseSetting, createApplication, signIn, uniqueName } from '
  */
 test('the price protocol prices the technical conditions and their invoice', async ({ page }) => {
   const headers = await apiLogin(page.request, ADMIN);
+  // The bill needs the supplier's details.
+  const supplier = (await (await page.request.get('/api/v1/supplier', { headers })).json()) as {
+    details: unknown;
+    version: number;
+  };
+  if (!supplier.details) {
+    const put = await page.request.put('/api/v1/supplier', {
+      headers,
+      data: {
+        name: 'АКЦІОНЕРНЕ ТОВАРИСТВО "ОДЕСАГАЗ"',
+        iban: 'UA943281680000000026008121614',
+        bank: 'ПАТ "МТБ БАНК"',
+        edrpou: '03351208',
+        taxNumber: '033512015015',
+        address: 'Одеська обл., м. Одеса, вул. Одарія, будинок № 1',
+        version: supplier.version,
+      },
+    });
+    expect(put.ok(), await put.text()).toBe(true);
+  }
   const engineer = (await (
     await page.request.post('/api/v1/engineers', {
       headers,
@@ -53,7 +73,7 @@ test('the price protocol prices the technical conditions and their invoice', asy
     await expect(page.getByText(/^Протокол цін № 20 від .+ додано$/)).toBeVisible();
     await expect(page.getByRole('table', { name: 'Протоколи цін' })).toContainText('Чинний');
 
-    // «Вартість ТУ» on the TU tab: an item of the protocol, chosen in its window.
+    // «Вартість ТУ» on the TU tab: an item of the protocol, chosen in its dialog.
     await page.goto(`/applications/${id}?tab=tu`);
     const payment = page.getByRole('region', { name: 'Оплата за технічні умови' });
     await payment.getByRole('button', { name: 'Вартість ТУ' }).click();
@@ -67,13 +87,39 @@ test('the price protocol prices the technical conditions and their invoice', asy
     await expect(price).toContainText(/№ 20 від \d{2}\.\d{2}\.\d{4}/);
     await expect(price).toContainText('п. 1.2');
 
-    // The invoice's sum is the price: not typed.
-    await payment.getByRole('button', { name: 'Додати рахунок' }).click();
-    const invoice = page.getByRole('dialog', { name: 'Інформація про рахунок' });
+    // The bill is made by the button next to the price, its number and date entered on the page
+    // (2026-12-22); the sum is the price: not typed.
+    await price.getByRole('button', { name: 'Сформувати рахунок за ТУ' }).click();
+    const invoice = page.getByRole('region', { name: 'Рахунок за ТУ' });
     await expect(invoice.getByLabel('Сума, грн')).toHaveValue(/^2\s732,64$/);
     await expect(invoice.getByLabel('Сума, грн')).toHaveAttribute('readonly', '');
-    await invoice.getByRole('button', { name: 'Зберегти' }).click();
-    await expect(page.getByText(/^Рахунок № \d+ збережено$/)).toBeVisible();
+    const form = async (number: string) => {
+      await invoice.getByLabel('№ рахунку').fill(number);
+      const popup = page.waitForEvent('popup');
+      await invoice.getByRole('button', { name: 'Сформувати рахунок' }).click();
+      await popup;
+      await expect(invoice).toBeHidden();
+      await expect(price.getByRole('button', { name: 'Відкрити рахунок за ТУ' })).toBeVisible();
+    };
+    await expect(invoice).toContainText('Згідно з протоколом цін №20 п. 1.2');
+    await expect(invoice.getByLabel('Платник')).not.toHaveValue('');
+    // A third party pays.
+    await invoice.getByLabel('Платник').fill('ТОВ «Платник»');
+    await form('77/Б');
+    const [paidBy] = (await (
+      await page.request.get(`/api/v1/applications/${id}/technical-conditions`, { headers })
+    ).json()) as { payment: { issue: { buyer: string } } }[];
+    expect(paidBy!.payment.issue.buyer).toBe('ТОВ «Платник»');
+
+    // A wrong number: the unpaid bill is deleted and made anew.
+    await price.getByRole('button', { name: 'Видалити рахунок за ТУ' }).click();
+    await page
+      .getByRole('dialog', { name: 'Видалити рахунок?' })
+      .getByRole('button', { name: 'Видалити' })
+      .click();
+    await expect(page.getByText('Рахунок № 77/Б видалено')).toBeVisible();
+    await price.getByRole('button', { name: 'Сформувати рахунок за ТУ' }).click();
+    await form('');
 
     // The protocol changed: not paid yet, the price and the invoice follow.
     const [protocol] = (await (
@@ -100,6 +146,13 @@ test('the price protocol prices the technical conditions and their invoice', asy
     ).json()) as { price: { amount: number }; payment: { amount: number } }[];
     expect(stored!.price.amount).toBe(2900);
     expect(stored!.payment.amount).toBe(2900);
+    // The bill made says the old price: a hint to make it again.
+    await page.reload();
+    await expect(price.getByRole('status')).toContainText('Сформуйте рахунок заново');
+    const again = page.waitForEvent('popup');
+    await price.getByRole('button', { name: 'Сформувати рахунок за ТУ заново' }).click();
+    await again;
+    await expect(price.getByRole('status')).toBeHidden();
   } finally {
     const [current] = (await (
       await page.request.get(`/api/v1/applications/${id}/technical-conditions`, { headers })

@@ -21,6 +21,7 @@ import {
   technicalConditionsDto,
 } from '../technicalConditions/technicalConditions.service';
 import {
+  assertEntersInvoices,
   auditPayment,
   findPayment,
   loadPaymentTarget,
@@ -55,8 +56,17 @@ async function assertFileType(kind: TuPaymentScanKind, file: string) {
 }
 
 /** A payment open to changes: of valid technical conditions of an editable application. */
-async function loadScanEditable(applicationId: string, tuId: string, actor: Actor) {
+async function loadScanEditable(
+  applicationId: string,
+  tuId: string,
+  kind: TuPaymentScanKind,
+  actor: Actor,
+  context: RequestContext,
+) {
   const { app, tu } = await loadPaymentTarget(applicationId, tuId, actor);
+  if (kind !== 'receipt' && kind !== 'act') {
+    await assertEntersInvoices(applicationId, actor, context);
+  }
   const payment = await findPayment(tu);
   // The scans belong to an invoice: it is entered first.
   if (!payment) throw paymentNotFound();
@@ -64,8 +74,14 @@ async function loadScanEditable(applicationId: string, tuId: string, actor: Acto
 }
 
 /** Checked before the file is read (a refusal costs no upload), and again when it is stored. */
-export async function assertScanEditable(applicationId: string, tuId: string, actor: Actor) {
-  await loadScanEditable(applicationId, tuId, actor);
+export async function assertScanEditable(
+  applicationId: string,
+  tuId: string,
+  kind: TuPaymentScanKind,
+  actor: Actor,
+  context: RequestContext,
+) {
+  await loadScanEditable(applicationId, tuId, kind, actor, context);
 }
 
 /**
@@ -81,7 +97,7 @@ export async function attachPaymentScan(
   context: RequestContext,
 ) {
   try {
-    const { app, tu, payment } = await loadScanEditable(applicationId, tuId, actor);
+    const { app, tu, payment } = await loadScanEditable(applicationId, tuId, kind, actor, context);
     await assertFileType(kind, file.path);
     const field = FIELD[kind];
     const previous = payment[field];
@@ -124,7 +140,7 @@ export async function removePaymentScan(
   actor: Actor,
   context: RequestContext,
 ) {
-  const { app, tu, payment } = await loadScanEditable(applicationId, tuId, actor);
+  const { app, tu, payment } = await loadScanEditable(applicationId, tuId, kind, actor, context);
   const field = FIELD[kind];
   const current = payment[field];
   if (!current) throw ApiError.notFound('Скан не знайдено');

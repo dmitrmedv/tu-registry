@@ -570,6 +570,7 @@ describe('technical conditions in the application card', () => {
         actScan: null,
         contractNumber: null,
         contractDate: null,
+        payer: null,
         contractScan: null,
         contractDocument: null,
         issue: null,

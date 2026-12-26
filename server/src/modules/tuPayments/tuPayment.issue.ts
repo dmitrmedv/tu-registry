@@ -13,13 +13,13 @@ const ddmmyy = (iso: string) => {
 
 /**
  * What the bill for the technical conditions is made of (2026-12-20): the payment's number,
- * date, sum and contract, the customer and address as in the conditions. Also what a bill made
+ * date, sum, contract and payer (the customer by default), the address as in the conditions. Also what a bill made
  * is checked against: when it says other, it is made again.
  */
 export function tuIssueInput(
   payment: Pick<
     TuPaymentRecord,
-    'invoiceNumber' | 'invoiceDate' | 'amountKopecks' | 'contractNumber'
+    'invoiceNumber' | 'invoiceDate' | 'amountKopecks' | 'contractNumber' | 'payer'
   >,
   tu: Pick<TechnicalConditionsRecord, 'tuNumber' | 'preparedDate' | 'customer' | 'address'>,
   app: Pick<ApplicationDocument, 'settlement' | 'objectAddress'>,
@@ -29,7 +29,8 @@ export function tuIssueInput(
     date: payment.invoiceDate,
     amount: fromKopecks(payment.amountKopecks),
     subject: `видачу технічних умов${tu.tuNumber ? ` № ${tu.tuNumber}` : ''} на приєднання до газових мереж`,
-    buyer: tu.customer,
+    // A third party may pay for the customer (2026-12-23).
+    buyer: payment.payer || tu.customer,
     address: tu.address || fullAddress(app.settlement ?? null, app.objectAddress),
     contractNumber: payment.contractNumber ? String(payment.contractNumber) : null,
     // As the accounts department writes it, short — a bank takes 255 characters (2026-12-20):

@@ -26,7 +26,7 @@ type Props = {
   changed?: boolean;
 };
 
-/** One date of a later event (decision 90): «Документи надійшли» and the like. */
+/** One date of a later event (decision 90): «Здача акта» and the like. */
 export function DateEventDialog({
   title,
   label,

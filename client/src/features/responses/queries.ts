@@ -1,6 +1,7 @@
 import type {
   CancelDocumentInput,
   CreateResponseInput,
+  ResponseDto,
   UpdateResponseInput,
 } from '@tu-registry/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +13,8 @@ export const responseKeys = {
   list: (applicationId: string) => ['applications', applicationId, 'responses'] as const,
   nextNumber: (applicationId: string, year: string) =>
     ['applications', applicationId, 'next-response-number', year] as const,
+  clarificationDue: (applicationId: string, id: string, date: string) =>
+    ['applications', applicationId, 'responses', id, 'clarification-due', date] as const,
 };
 
 export function useResponses(applicationId: string) {
@@ -33,6 +36,15 @@ export function useNextResponseNumber(applicationId: string, date: string | null
   });
 }
 
+/** The end of the TU term if the customer clarified on `date` (2026-12-27); null — not asked. */
+export function useClarificationDue({ applicationId, id }: ResponseDto, date: string | null) {
+  return useQuery({
+    queryKey: responseKeys.clarificationDue(applicationId, id, date ?? ''),
+    queryFn: () => responsesApi.clarificationDue(applicationId, id, date!),
+    enabled: date !== null,
+  });
+}
+
 function useResponseMutation<TVariables, TResult>(fn: (v: TVariables) => Promise<TResult>) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -48,6 +60,11 @@ export const useCreateResponse = (applicationId: string) =>
 export const useUpdateResponse = (applicationId: string) =>
   useResponseMutation(({ id, input }: { id: string; input: UpdateResponseInput }) =>
     responsesApi.update(applicationId, id, input),
+  );
+
+export const useCancelClarification = (applicationId: string) =>
+  useResponseMutation(({ id, input }: { id: string; input: CancelDocumentInput }) =>
+    responsesApi.cancelClarification(applicationId, id, input),
   );
 
 export const useCancelResponse = (applicationId: string) =>

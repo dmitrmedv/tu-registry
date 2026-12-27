@@ -103,7 +103,10 @@ test('a back-dated application through a response to technical conditions, by th
   expect(scan.ok(), await scan.text()).toBe(true);
   const received = await page.request.patch(`${responses}/${answer.id}`, {
     headers,
-    data: { version: 1, documentsReceivedAt: '2025-11-10' },
+    data: {
+      version: 1,
+      clarification: { method: 'LETTER', incomingNumber: '77/05', date: '2025-11-10' },
+    },
   });
   expect(received.ok(), await received.text()).toBe(true);
 
@@ -133,7 +136,7 @@ test('a back-dated application through a response to technical conditions, by th
   const events = history.getByRole('listitem', { name: /, \d\d\.\d\d\.\d{4}$/ });
   await expect(events).toHaveCount(4);
   await expect(events.nth(0)).toContainText('від 03.11.2025');
-  await expect(events.nth(2)).toContainText('Документи надійшли');
+  await expect(events.nth(2)).toContainText('Уточнення № 77/05');
   await expect(events.nth(3)).toContainText('Технічні умови № 34');
 
   // The deadlines are counted by the server (the card does not show them for now): the first

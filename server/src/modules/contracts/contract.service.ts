@@ -6,6 +6,8 @@ import {
   type ContractDraftDto,
   formatContractNumber,
   isNonStandardContract,
+  type MarkHandoverInput,
+  marksResponseDelivery,
   missingContractTerms,
   NON_STANDARD_CONTRACT_FIELDS,
   parseContractNumber,
@@ -16,19 +18,22 @@ import { ApiError } from '../../utils/ApiError';
 import { clock } from '../../utils/clock';
 import { inTransaction, isDuplicateKey } from '../../utils/db';
 import { Agreement } from '../agreements/agreement.model';
+import { handoverState } from '../processing/handover';
 import { recomputeProcessing } from '../processing/processing.summary';
 import { fromIsoDate, toIsoDate } from '../../utils/kyivDate';
 import type { Actor } from '../applications/application.access';
 import type { ApplicationDocument } from '../applications/application.dto';
 import { loadApplication, loadEditableApplication } from '../applications/application.edit.service';
 import { type FieldChange, recordDocumentChange } from '../applications/applicationChange.service';
-import { type RequestContext, recordAudit } from '../audit/audit.service';
+import { type RequestContext, recordAccessDenied, recordAudit } from '../audit/audit.service';
 import { assertUsableDepartment } from '../departments/department.service';
-import { assertDocumentDate, regNumberOf } from '../documents/document.rules';
+import { assertDocumentDate, fieldError, regNumberOf } from '../documents/document.rules';
 import { deleteStoredFile } from '../scans/scan.storage';
 import { defaultSigner, signerFields } from '../signers/signer.service';
 import type { TechnicalConditionsRecord } from '../technicalConditions/technicalConditions.service';
 import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
+import type { TuPaymentRecord } from '../tuPayments/tuPayment.dto';
+import { TuPayment } from '../tuPayments/tuPayment.model';
 import { type ContractRecord, contractDtos, contractFiles } from './contract.dto';
 import { Contract } from './contract.model';
 
@@ -61,6 +66,7 @@ const CUSTOMER_FIELDS = new Set([
   'comment',
   'customerPerson',
   'customerBasis',
+  'handoverEmail',
 ]);
 
 /**
@@ -346,14 +352,99 @@ export async function updateContract(
     context,
     { changes },
   );
-  // Its number, customer and address are searched (2026-11-22, 2026-11-27).
+  // Its number, customer and address are searched (2026-11-22, 2026-11-27); its signing date
+  // makes the contract concluded (2026-12-27).
   if (
+    input.signedDate !== shown.signedDate ||
     input.contractNumber !== contract.contractNumber ||
     input.customer !== contract.customer ||
     input.address !== contract.address
   ) {
     await recomputeProcessing(app._id);
   }
+  return contractDto(app, id);
+}
+
+/**
+ * «Передано замовнику на ознайомлення» (2026-12-27): marked by the registrar once the contract
+ * and the invoice for the TU are ready, corrected or taken away (null) until it is concluded.
+ */
+export async function markHandover(
+  applicationId: string,
+  id: string,
+  { version, handover }: MarkHandoverInput,
+  actor: Actor,
+  context: RequestContext,
+) {
+  const { app, contract } = await loadChangeableContract(applicationId, id, actor);
+  if (!marksResponseDelivery(actor.role)) {
+    await recordAccessDenied(actor.id, { applicationId, required: 'USER' }, context);
+    throw ApiError.forbidden('Передачу документів замовнику відмічає реєстратор');
+  }
+  if (version !== contract.version) throw contractConflict();
+  const [contracts, payments, tu] = await Promise.all([
+    Contract.find({ applicationId: app._id }).lean<ContractRecord[]>(),
+    TuPayment.find({ applicationId: app._id }).lean<TuPaymentRecord[]>(),
+    validTechnicalConditions(app),
+  ]);
+  const state = handoverState(contracts, payments, tu);
+  if (state?.dto.contractId !== id) {
+    throw new ApiError(
+      409,
+      'NOTHING_TO_HAND_OVER',
+      'Передачу відмічають, коли сформовано рахунок за ТУ і договір, який ще не укладено.',
+    );
+  }
+  if (handover) {
+    await assertDocumentDate(app, 'date', handover.date, 'Дата передачі');
+    if (handover.date < state.dto.earliest) {
+      throw fieldError('date', 'Дата передачі не може бути раніше дати договору чи рахунку');
+    }
+    // Only to an address the application has at the time.
+    const addresses = [app.email, ...(app.extraEmails ?? [])].filter(Boolean);
+    if (
+      handover.email &&
+      handover.email !== contract.handover?.email &&
+      !addresses.includes(handover.email)
+    ) {
+      throw fieldError('email', 'Цієї адреси немає в заяві');
+    }
+  }
+  const { matchedCount } = await Contract.updateOne(
+    { _id: contract._id, version },
+    {
+      ...(handover
+        ? {
+            $set: {
+              handover: {
+                date: fromIsoDate(handover.date),
+                email: handover.email,
+                ...state.invoice,
+              },
+              updatedBy: actor.id,
+            },
+          }
+        : { $set: { updatedBy: actor.id }, $unset: { handover: 1 } }),
+      $inc: { version: 1 },
+    },
+  );
+  if (matchedCount === 0) throw contractConflict();
+  const was = contract.handover;
+  const changes = [
+    {
+      field: 'handoverDate',
+      from: was ? toIsoDate(was.date) : null,
+      to: handover?.date ?? null,
+    },
+    { field: 'handoverEmail', from: was?.email ?? null, to: handover?.email ?? null },
+  ].filter((change) => change.from !== change.to);
+  // The same mark for a remade invoice changes no value: the date is told again.
+  await auditContract('CONTRACT_UPDATED', actor, app, contract, context, {
+    changes:
+      changes.length > 0
+        ? changes
+        : [{ field: 'handoverDate', from: null, to: handover?.date ?? null }],
+  });
   return contractDto(app, id);
 }
 

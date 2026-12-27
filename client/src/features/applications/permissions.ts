@@ -2,6 +2,7 @@ import {
   type ApplicationDto,
   canAssignEngineers,
   canCreateResponses,
+  marksResponseDelivery,
   canRegisterApplications,
   seesAllDepartments,
   type UserDto,
@@ -52,6 +53,10 @@ export const canManageDocuments = (app: Application, user: User) =>
 /** A new response (2026-12-26): by the ВТВ or an admin, never a registrar. */
 export const canAddResponse = (app: Application, user: User) =>
   canManageDocuments(app, user) && canCreateResponses(user.role);
+
+/** How a response reached the customer (2026-12-27): not by an engineer. */
+export const canMarkDelivery = (app: Application, user: User) =>
+  canManageDocuments(app, user) && marksResponseDelivery(user.role);
 
 /** A cancelled response or technical conditions come back by an admin's decision. */
 export const canRestoreDocument = (app: Application, user: User) => isActive(app) && isAdmin(user);

@@ -1,5 +1,6 @@
 import {
   cancelDocumentSchema,
+  clarificationDueQuerySchema,
   createResponseSchema,
   deleteDocumentQuerySchema,
   documentScanQuerySchema,
@@ -51,6 +52,30 @@ export const update: RequestHandler = async (req, res) => {
   });
   res.json(
     await responseService.updateResponse(
+      params.id,
+      params.rid,
+      body,
+      req.user!,
+      requestContext(req),
+    ),
+  );
+};
+
+export const clarificationDue: RequestHandler = async (req, res) => {
+  const { params, query } = parseRequest(req, {
+    params: responseParamsSchema,
+    query: clarificationDueQuerySchema,
+  });
+  res.json(await responseService.clarificationDue(params.id, params.rid, query.date, req.user!));
+};
+
+export const cancelClarification: RequestHandler = async (req, res) => {
+  const { params, body } = parseRequest(req, {
+    params: responseParamsSchema,
+    body: cancelDocumentSchema,
+  });
+  res.json(
+    await responseService.cancelClarification(
       params.id,
       params.rid,
       body,

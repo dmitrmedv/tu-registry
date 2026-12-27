@@ -53,6 +53,20 @@ export type TimelineEventDto = {
   overdueReason: string | null;
 };
 
+/** The contract, with the invoice for the TU, ready for the customer to read (2026-12-27). */
+export type HandoverDto = {
+  contractId: string;
+  contractVersion: number;
+  /** False for a standard connection: it has no invoice for the TU. */
+  withInvoice: boolean;
+  /** Not handed over before the documents were made. */
+  earliest: string;
+  /** When it was handed over; null — not yet. */
+  date: string | null;
+  /** The address it was sent to; null when received in person. */
+  email: string | null;
+};
+
 export type ProcessingDto = {
   stage: ProcessingStage;
   /**
@@ -67,5 +81,7 @@ export type ProcessingDto = {
     response: DeadlineDto | null;
     tu: DeadlineDto;
   };
+  /** Null when nothing waits: not ready yet, or the contract is concluded. */
+  handover: HandoverDto | null;
   events: TimelineEventDto[];
 };

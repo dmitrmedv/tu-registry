@@ -1,6 +1,7 @@
 import type {
   AgreementKind,
   AreaType,
+  ClarificationMethod,
   SubmissionMethod,
   ConnectionPoint,
   ConnectionType,
@@ -52,6 +53,11 @@ export const RESPONSIBILITY_FIELD_LABELS: Record<ResponsibilityField, string> = 
 export const SUBMISSION_METHOD_LABELS: Record<SubmissionMethod, string> = {
   IN_PERSON: 'Особисто',
   SERVICE: 'Через сервіс',
+};
+
+export const CLARIFICATION_METHOD_LABELS: Record<ClarificationMethod, string> = {
+  LETTER: 'Лист',
+  ORAL: 'Усно',
 };
 
 export const AREA_TYPE_LABELS: Record<AreaType, string> = {

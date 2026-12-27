@@ -77,6 +77,28 @@ test('responses: added with a Word document and a status, cancelled, another in 
   await expect(status).toContainText(`Отримано особисто${kyivTodayText()}`);
   await expect(status.getByRole('button', { name: 'Змінити статус' })).toBeVisible();
 
+  // What the customer clarified has its own button (2026-12-27): the term goes on from its date.
+  const state = page.getByRole('group', { name: 'Стан заяви' });
+  await expect(state).toContainText('Уточнення даних');
+  await status.getByRole('button', { name: 'Внести уточнення' }).click();
+  const clarification = page.getByRole('dialog', { name: `Уточнення до відповіді № ${first}` });
+  await expect(clarification.getByText(/^Строк ТУ — до \d\d\.\d\d\.\d{4}$/)).toBeVisible();
+  await clarification.getByRole('radio', { name: 'Усно' }).click();
+  await clarification.getByLabel('Зміст уточнення').fill('Огляд домовлено');
+  await clarification.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(page.getByText(`Уточнення до відповіді № ${first} збережено`)).toBeVisible();
+  await expect(status).toContainText(`Дата уточнення${kyivTodayText()}`);
+  await expect(state).toContainText('ТУ в розробці');
+  // Cancelled with a reason: kept struck through, the term waits again.
+  await status.getByRole('button', { name: 'Скасувати уточнення' }).click();
+  const undo = page.getByRole('dialog', { name: `Скасувати уточнення до відповіді № ${first}?` });
+  await undo.getByLabel('Причина скасування').fill('Інша заява');
+  await undo.getByRole('button', { name: 'Скасувати уточнення' }).click();
+  await expect(status.getByRole('list', { name: 'Скасовані уточнення' })).toContainText(
+    'Інша заява',
+  );
+  await expect(state).toContainText('Уточнення даних');
+
   // One valid response (2026-12-26): no ＋ until it is cancelled.
   const add = page.getByRole('button', { name: 'Додати відповідь' });
   await expect(add).toHaveCount(0);

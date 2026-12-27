@@ -36,6 +36,12 @@ export type ContractRecord = {
   signer?: Partial<AgreementSigner> | null;
   document?: ScanRecord | null;
   scan?: ScanRecord | null;
+  handover?: {
+    date: Date;
+    email: string | null;
+    paymentId: Types.ObjectId | null;
+    issuedAt: Date | null;
+  } | null;
   cancellation?: { reason: string; at: Date; by: Types.ObjectId } | null;
   createdBy: Types.ObjectId;
   createdAt: Date;

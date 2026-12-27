@@ -8,6 +8,7 @@ import {
   registerApplication,
   signedInWithAuth,
   RESPONSE_REMARKS,
+  clarifiedOn,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -75,7 +76,7 @@ describe('processing of an application: stage, deadlines, timeline', () => {
     request(app)
       .patch(at(`/responses/${response.id}`))
       .set(owner.auth)
-      .send({ version, documentsReceivedAt: date });
+      .send({ version, ...clarifiedOn(date) });
   const prepareTu = async (body: Record<string, unknown> = {}) =>
     (
       await request(app)

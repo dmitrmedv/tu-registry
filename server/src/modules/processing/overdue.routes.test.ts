@@ -7,6 +7,7 @@ import {
   registerApplication,
   signedInWithAuth,
   RESPONSE_REMARKS,
+  clarifiedOn,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -121,11 +122,18 @@ describe('documents past their term', () => {
     expect(response.status).toBe(201);
     expect(response.body.overdueReason).toBeNull();
 
+    // The registrar tells the customer, not the engineer (2026-12-27).
+    const delivered = await request(app)
+      .patch(at(`/responses/${response.body.id}`))
+      .set(engineer.auth)
+      .send({ version: 1, handedOverAt: '2026-11-05' });
+    expect(delivered.status).toBe(403);
+
     // Paused since: Friday 27.11 would be day 19 without the pause.
     const received = await request(app)
       .patch(at(`/responses/${response.body.id}`))
       .set(engineer.auth)
-      .send({ version: 1, documentsReceivedAt: '2026-11-20' });
+      .send({ version: 1, ...clarifiedOn('2026-11-20') });
     expect(received.status).toBe(200);
     // 03, 04 + 23–27.11: 7 working days of 10.
     const tu = await prepare({ preparedDate: '2026-11-27' }, engineer);

@@ -10,7 +10,6 @@ type Values = {
   emailSentAt: string;
   emailSentTo: string;
   handedOverAt: string;
-  documentsReceivedAt: string;
 };
 type ServerErrorDetails = { fieldErrors?: Record<string, string[] | undefined> };
 
@@ -25,9 +24,9 @@ type Props = {
 
 /**
  * «Статус відповіді» (2026-12-11): how the response reached the customer — sent by email to one
- * of the application's addresses, received in person, or both — and when the missing documents
- * came; each a date, an emptied date takes its mark away. Marked by hand: the letter itself goes
- * from the user's own mail for now.
+ * of the application's addresses, received in person, or both; each a date, an emptied date takes
+ * its mark away. Marked by hand: the letter itself goes from the user's own mail for now. What
+ * the customer clarified has its own window (2026-12-27).
  */
 export function DeliveryDialog({ app, response, onClose, onSaved }: Props) {
   const update = useUpdateResponse(app.id);
@@ -45,7 +44,6 @@ export function DeliveryDialog({ app, response, onClose, onSaved }: Props) {
       emailSentAt: response.emailSentAt ?? '',
       emailSentTo: response.emailSentTo ?? addresses[0] ?? '',
       handedOverAt: response.handedOverAt ?? '',
-      documentsReceivedAt: response.documentsReceivedAt ?? '',
     },
   });
 
@@ -61,10 +59,6 @@ export function DeliveryDialog({ app, response, onClose, onSaved }: Props) {
     }
     const handedOverAt = values.handedOverAt || null;
     if (handedOverAt !== response.handedOverAt) input.handedOverAt = handedOverAt;
-    const documentsReceivedAt = values.documentsReceivedAt || null;
-    if (documentsReceivedAt !== response.documentsReceivedAt) {
-      input.documentsReceivedAt = documentsReceivedAt;
-    }
     if (Object.keys(input).length === 0) return onSaved(response);
     try {
       onSaved(
@@ -127,15 +121,6 @@ export function DeliveryDialog({ app, response, onClose, onSaved }: Props) {
           hint="Дата, коли замовник забрав відповідь"
           error={errors.handedOverAt?.message}
           {...register('handedOverAt')}
-        />
-        <TextField
-          label="Документи надійшли"
-          type="date"
-          min={response.responseDate}
-          max={today}
-          hint="Коли замовник доніс документи, яких бракувало"
-          error={errors.documentsReceivedAt?.message}
-          {...register('documentsReceivedAt')}
         />
       </form>
     </Dialog>

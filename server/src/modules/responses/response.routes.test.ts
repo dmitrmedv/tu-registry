@@ -8,6 +8,7 @@ import {
   registerApplication,
   signedInWithAuth,
   RESPONSE_REMARKS,
+  clarifiedOn,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -84,7 +85,8 @@ describe('responses to an application', () => {
       outgoingNumber: '125',
       responseDate: '2026-11-06',
       engineer: { id: engineerId, fullName: 'Бойко Андрій' },
-      documentsReceivedAt: null,
+      clarification: null,
+      cancelledClarifications: [],
       emailSentAt: null,
       emailSentTo: null,
       handedOverAt: null,
@@ -423,27 +425,112 @@ describe('responses to an application', () => {
     expect(await AuditLog.countDocuments({ action: 'RESPONSE_UPDATED' })).toBe(1);
   });
 
-  it('records when the documents came, not before the response nor in the future; clears it', async () => {
+  it('records what the customer clarified, by a letter or orally (2026-12-27)', async () => {
     const { body: response } = await add();
+    const clarify = (version: number, clarification: unknown) =>
+      patch(response.id, { version, clarification });
 
-    const before = await patch(response.id, { version: 1, documentsReceivedAt: '2026-11-05' });
-    expect(before.body.error.details.fieldErrors.documentsReceivedAt).toEqual([
-      'Документи не можуть надійти раніше дати відповіді',
+    // A letter has its incoming number, a talk — what was said.
+    expect((await clarify(1, { method: 'LETTER', date: '2026-11-10' })).status).toBe(400);
+    expect((await clarify(1, { method: 'ORAL', date: '2026-11-10' })).status).toBe(400);
+    expect((await clarify(1, { date: '2026-11-10', note: 'Уточнено' })).status).toBe(400);
+    // Not before the response nor in the future.
+    const before = await patch(response.id, { version: 1, ...clarifiedOn('2026-11-05') });
+    expect(before.body.error.details.fieldErrors.date).toEqual([
+      'Уточнення не може бути раніше дати відповіді',
     ]);
-    const future = await patch(response.id, { version: 1, documentsReceivedAt: '2026-11-21' });
+    const future = await patch(response.id, { version: 1, ...clarifiedOn('2026-11-21') });
     expect(future.status).toBe(400);
 
-    const received = await patch(response.id, { version: 1, documentsReceivedAt: '2026-11-10' });
-    expect(received.body.documentsReceivedAt).toBe('2026-11-10');
-    // Moving the response after the documents is refused against the response date.
+    const letter = await clarify(1, {
+      method: 'LETTER',
+      incomingNumber: ' 123/05 ',
+      date: '2026-11-10',
+      note: ' ',
+    });
+    expect(letter.body.clarification).toEqual({
+      method: 'LETTER',
+      incomingNumber: '123/05',
+      date: '2026-11-10',
+      note: null,
+      // Entered later than it came: seen beside the date.
+      enteredAt: '2026-11-20T09:00:00.000Z',
+    });
+    // Moving the response after the clarification is refused against the response date.
     const moved = await patch(response.id, { version: 2, responseDate: '2026-11-12' });
     expect(moved.body.error.details.fieldErrors.responseDate).toBeDefined();
 
-    const cleared = await patch(response.id, { version: 2, documentsReceivedAt: null });
-    expect(cleared.body.documentsReceivedAt).toBeNull();
-    expect(
-      (await ApplicationResponse.findById(response.id).lean())!.documentsReceivedAt,
-    ).toBeUndefined();
+    // Corrected to a talk, on a Saturday: no number is left; the text stays out of the audit.
+    const oral = await clarify(2, {
+      method: 'ORAL',
+      incomingNumber: '123/05',
+      date: '2026-11-14',
+      note: 'Зателефонував',
+    });
+    expect(oral.body.clarification).toMatchObject({
+      method: 'ORAL',
+      incomingNumber: null,
+      date: '2026-11-14',
+      note: 'Зателефонував',
+    });
+    const journal = await AuditLog.find({ action: 'RESPONSE_UPDATED' }).lean();
+    expect(JSON.stringify(journal)).toContain('clarificationNote');
+    expect(JSON.stringify(journal)).not.toContain('Зателефонував');
+
+    // Cancelled with a reason: kept, the application waits for another (2026-12-27).
+    const cancel = (version: number, reason: string) =>
+      request(app)
+        .post(`${APPLICATIONS}/${applicationId}/responses/${response.id}/clarification/cancel`)
+        .set(owner.auth)
+        .send({ version, reason });
+    expect((await cancel(3, '')).status).toBe(400);
+    const cancelled = await cancel(3, 'Інший замовник');
+    expect(cancelled.body.clarification).toBeNull();
+    expect(cancelled.body.cancelledClarifications).toMatchObject([
+      {
+        method: 'ORAL',
+        date: '2026-11-14',
+        note: 'Зателефонував',
+        cancellation: { reason: 'Інший замовник', by: { id: String(owner.user._id) } },
+      },
+    ]);
+    const stored = (await ApplicationResponse.findById(response.id).lean())!;
+    expect(stored.documentsReceivedAt).toBeUndefined();
+    expect(stored.clarificationNote).toBeUndefined();
+    expect(JSON.stringify(await AuditLog.find().lean())).not.toContain('Інший замовник');
+    expect((await cancel(4, 'Ще раз')).body.error.code).toBe('NO_CLARIFICATION');
+
+    // Deleted for good by an admin only.
+    await patch(response.id, { version: 4, ...clarifiedOn('2026-11-12') });
+    expect((await clarify(5, null)).status).toBe(403);
+    const deleted = await request(app)
+      .patch(`${APPLICATIONS}/${applicationId}/responses/${response.id}`)
+      .set(admin.auth)
+      .send({ version: 5, clarification: null });
+    expect(deleted.body.clarification).toBeNull();
+    expect(deleted.body.cancelledClarifications).toHaveLength(1);
+  });
+
+  it('tells the end of the TU term by the day of the clarification (2026-12-27)', async () => {
+    const { body: response } = await add();
+    const due = async (date: string) =>
+      (
+        await request(app)
+          .get(`${APPLICATIONS}/${applicationId}/responses/${response.id}/clarification-due`)
+          .query({ date })
+          .set(owner.auth)
+      ).body as { dueDate: string | null };
+    const first = await due('2026-11-10');
+    // One working day later, and so is the end; a weekend counts as the Friday before it.
+    const second = await due('2026-11-11');
+    expect(first.dueDate! < second.dueDate!).toBe(true);
+    expect(await due('2026-11-14')).toEqual(await due('2026-11-13'));
+    // The same day the card shows once it is saved.
+    await patch(response.id, { version: 1, ...clarifiedOn('2026-11-10') });
+    const card = await request(app)
+      .get(`${APPLICATIONS}/${applicationId}/processing`)
+      .set(owner.auth);
+    expect(card.body.deadlines.tu.dueDate).toBe(first.dueDate);
   });
 
   it('marks how the customer got it: by email, then in person (2026-12-11)', async () => {

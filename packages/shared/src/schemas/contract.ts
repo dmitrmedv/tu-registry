@@ -3,6 +3,7 @@ import { departmentField } from '../departments';
 import { type ConnectionType, RESPONSIBLE_PARTIES, type ResponsibleParty } from '../enums';
 import type { ScanDto } from '../scan';
 import { oneLine } from './application';
+import { deliveryEmailField } from './response';
 import type { AgreementSigner } from './signer';
 import { TU_ADDRESS_MAX } from './technicalConditions';
 
@@ -186,6 +187,25 @@ export function contractFormSchema(connectionType: ConnectionType) {
   }
   return schema;
 }
+
+/**
+ * «Передано замовнику на ознайомлення» (2026-12-27): when the contract, with the invoice for the
+ * TU, reached the customer — to an email of the application, or in person (null). `handover: null`
+ * takes the mark away.
+ */
+export const markHandoverSchema = z
+  .object({
+    version: z.number('Відсутня версія документа').int().min(1),
+    handover: z
+      .object({
+        date: z.iso.date('Вкажіть дату передачі'),
+        email: deliveryEmailField.nullable(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type MarkHandoverInput = z.output<typeof markHandoverSchema>;
 
 export type SaveContractInput = z.input<typeof saveContractSchema>;
 export type SaveContractData = z.output<typeof saveContractSchema>;

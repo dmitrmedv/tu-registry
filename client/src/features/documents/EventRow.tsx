@@ -6,7 +6,7 @@ type Props = {
   label: string;
   /** What was entered; nothing — the action in its place. */
   children?: ReactNode;
-  /** The event as a verb: «Внести оплату», «Документи надійшли». */
+  /** The event as a verb: «Внести оплату», «Здача акта». */
   action: string;
   /** Absent for those who may not change the document: the value only, or no row. */
   onAction?: () => void;

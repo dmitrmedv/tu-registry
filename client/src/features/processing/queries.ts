@@ -1,4 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import type { MarkHandoverInput } from '@tu-registry/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refresh } from '@/shared/api/refresh';
 import { processingApi } from './api';
 
 /** Under the application's key: any change of the application or its documents refreshes it. */
@@ -13,6 +15,16 @@ export function useProcessing(applicationId: string) {
   return useQuery({
     queryKey: processingKeys.detail(applicationId),
     queryFn: () => processingApi.get(applicationId),
+  });
+}
+
+export function useMarkHandover(applicationId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ contractId, input }: { contractId: string; input: MarkHandoverInput }) =>
+      processingApi.markHandover(applicationId, contractId, input),
+    // A refusal too: the documents may have changed since the state was shown.
+    onSettled: () => refresh(queryClient, ['applications']),
   });
 }
 

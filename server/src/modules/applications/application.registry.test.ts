@@ -8,6 +8,7 @@ import {
   registerApplication,
   signedInWithAuth,
   RESPONSE_REMARKS,
+  clarifiedOn,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -60,7 +61,7 @@ describe('registry: stage, documents, engineers', () => {
     await request(app)
       .patch(`${APPLICATIONS}/${ids.resumed}/responses/${resumed.body.id}`)
       .set(owner.auth)
-      .send({ version: 1, documentsReceivedAt: '2026-11-06' });
+      .send({ version: 1, ...clarifiedOn('2026-11-06') });
     await prepareTu(ids.prepared, '3217', '2026-11-12', 2.5, 'STANDARD');
     await request(app)
       .post(`${APPLICATIONS}/${ids.annulled}/annul`)

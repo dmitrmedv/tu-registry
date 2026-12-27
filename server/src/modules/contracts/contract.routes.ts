@@ -12,6 +12,7 @@ contractRouter.get('/', controller.list);
 contractRouter.get('/draft', controller.draft);
 contractRouter.post('/', controller.create);
 contractRouter.patch('/:cid', controller.update);
+contractRouter.put('/:cid/handover', controller.markHandover);
 contractRouter.post('/:cid/cancel', controller.cancel);
 contractRouter.delete('/:cid', requireRole('ADMIN'), controller.remove);
 // Access is checked before the file is read, so a refusal costs no upload.

@@ -4,6 +4,7 @@ import {
   canAddResponse,
   canDeleteDocument,
   canManageDocuments,
+  canMarkDelivery,
   canRestoreDocument,
 } from '@/features/applications';
 import { useCurrentUser } from '@/features/auth';
@@ -30,16 +31,19 @@ import {
 } from '@/shared/ui';
 import { responsesApi } from './api';
 import {
+  useCancelClarification,
   useCancelResponse,
   useDeleteResponse,
   useResponses,
   useRestoreResponse,
   useUpdateResponse,
 } from './queries';
+import { ClarificationDialog } from './ClarificationDialog';
 import { DeliveryDialog } from './DeliveryDialog';
 import { ResponseDialog } from './ResponseDialog';
 import { hasStatus, titleOf } from './responseTitle';
-import { ResponseInfo, ResponseStatus } from './ResponseView';
+import { CancelledClarifications, ResponseInfo, ResponseStatus } from './ResponseView';
+import viewStyles from './ResponseView.module.scss';
 
 type DialogState =
   | { kind: 'none' }
@@ -47,6 +51,9 @@ type DialogState =
   | { kind: 'edit'; response: ResponseDto }
   | { kind: 'status'; response: ResponseDto }
   | { kind: 'clearStatus'; response: ResponseDto }
+  | { kind: 'clarify'; response: ResponseDto }
+  | { kind: 'cancelClarification'; response: ResponseDto }
+  | { kind: 'removeClarification'; response: ResponseDto }
   | { kind: 'cancel'; response: ResponseDto }
   | { kind: 'delete'; response: ResponseDto };
 
@@ -61,6 +68,7 @@ export function ResponsesTab({ app }: { app: ApplicationDto }) {
   const user = useCurrentUser();
   const responses = useResponses(app.id);
   const cancel = useCancelResponse(app.id);
+  const cancelClarification = useCancelClarification(app.id);
   const restore = useRestoreResponse(app.id);
   const remove = useDeleteResponse(app.id);
   const update = useUpdateResponse(app.id);
@@ -97,7 +105,28 @@ export function ResponsesTab({ app }: { app: ApplicationDto }) {
       onClick={() => setDialog({ kind: 'create' })}
     />
   );
-  const changeStatus = manage && shown && !shown.cancellation;
+  const clarify = manage && shown && !shown.cancellation;
+  // The registrar tells the customer about the response (2026-12-27), not the engineer.
+  const changeStatus = clarify && canMarkDelivery(app, user);
+  const addStatus = changeStatus && !hasStatus(shown);
+  const addClarification = clarify && !shown.clarification;
+  const editStatus = changeStatus && hasStatus(shown);
+  const editClarification = clarify && Boolean(shown.clarification);
+  // What is still to come after the response: each a button until it is entered.
+  const statusActions = (addStatus || addClarification) && (
+    <>
+      {addStatus && (
+        <Button onClick={() => setDialog({ kind: 'status', response: shown })}>
+          Додати статус відповіді
+        </Button>
+      )}
+      {addClarification && (
+        <Button onClick={() => setDialog({ kind: 'clarify', response: shown })}>
+          Внести уточнення
+        </Button>
+      )}
+    </>
+  );
 
   return (
     <>
@@ -198,35 +227,65 @@ export function ResponsesTab({ app }: { app: ApplicationDto }) {
             hideTitle
             label={`Статус відповіді № ${shown.outgoingNumber}`}
             footer={
-              changeStatus &&
-              hasStatus(shown) && (
-                <div className={styles.frameActions}>
-                  <IconButton
-                    icon="pencil"
-                    label="Змінити статус"
-                    onClick={() => setDialog({ kind: 'status', response: shown })}
-                  />
-                  <IconButton
-                    icon="trash"
-                    label="Очистити статус"
-                    tone="danger"
-                    onClick={() => setDialog({ kind: 'clearStatus', response: shown })}
-                  />
+              (editStatus || editClarification) && (
+                <div className={viewStyles.actions}>
+                  {editStatus && (
+                    <div className={viewStyles.actionGroup}>
+                      {editClarification && (
+                        <span className={viewStyles.actionCaption}>Статус</span>
+                      )}
+                      <IconButton
+                        icon="pencil"
+                        label="Змінити статус"
+                        onClick={() => setDialog({ kind: 'status', response: shown })}
+                      />
+                      <IconButton
+                        icon="trash"
+                        label="Очистити статус"
+                        tone="danger"
+                        onClick={() => setDialog({ kind: 'clearStatus', response: shown })}
+                      />
+                    </div>
+                  )}
+                  {editClarification && (
+                    <div className={viewStyles.actionGroup}>
+                      {editStatus && <span className={viewStyles.actionCaption}>Уточнення</span>}
+                      <IconButton
+                        icon="pencil"
+                        label="Змінити уточнення"
+                        onClick={() => setDialog({ kind: 'clarify', response: shown })}
+                      />
+                      <IconButton
+                        icon="ban"
+                        label="Скасувати уточнення"
+                        tone="danger"
+                        onClick={() => setDialog({ kind: 'cancelClarification', response: shown })}
+                      />
+                      {canDeleteDocument(app, user) && (
+                        <IconButton
+                          icon="trash"
+                          label="Видалити уточнення"
+                          tone="danger"
+                          onClick={() =>
+                            setDialog({ kind: 'removeClarification', response: shown })
+                          }
+                        />
+                      )}
+                    </div>
+                  )}
                 </div>
               )
             }
           >
-            {hasStatus(shown) ? (
-              <ResponseStatus response={shown} />
+            {hasStatus(shown) || shown.clarification || shown.cancelledClarifications.length > 0 ? (
+              <>
+                <ResponseStatus response={shown} />
+                <CancelledClarifications response={shown} />
+                {statusActions && <div className={viewStyles.nextStep}>{statusActions}</div>}
+              </>
             ) : (
               <div className={styles.frameEmpty}>
-                {changeStatus ? (
-                  <Button onClick={() => setDialog({ kind: 'status', response: shown })}>
-                    Додати статус відповіді
-                  </Button>
-                ) : (
-                  <p className={styles.muted}>Дані про передачу не внесено.</p>
-                )}
+                {statusActions || <p className={styles.muted}>Дані про передачу не внесено.</p>}
               </div>
             )}
           </DocumentFrame>
@@ -277,7 +336,6 @@ export function ResponsesTab({ app }: { app: ApplicationDto }) {
                   version: response.version,
                   ...(response.emailSentAt && { emailSentAt: null }),
                   ...(response.handedOverAt && { handedOverAt: null }),
-                  ...(response.documentsReceivedAt && { documentsReceivedAt: null }),
                 },
               });
               close();
@@ -287,7 +345,59 @@ export function ResponsesTab({ app }: { app: ApplicationDto }) {
             }
           }}
         >
-          <p>Дати передачі відповіді й надходження документів буде прибрано.</p>
+          <p>Дати передачі відповіді замовнику буде прибрано.</p>
+        </ConfirmDialog>
+      )}
+      {dialog.kind === 'clarify' && (
+        <ClarificationDialog
+          response={dialog.response}
+          onClose={close}
+          onSaved={(saved) => {
+            notifySuccess(`Уточнення до відповіді № ${saved.outgoingNumber} збережено`);
+            close();
+          }}
+        />
+      )}
+      {dialog.kind === 'cancelClarification' && (
+        <CancelDocumentDialog
+          title={`Скасувати уточнення до відповіді № ${dialog.response.outgoingNumber}?`}
+          confirmLabel="Скасувати уточнення"
+          note="Уточнення лишиться в картці закресленим, з причиною. Якщо ТУ ще не видано, їх строк знову призупиниться, доки не внесуть нове."
+          onClose={close}
+          onConfirm={(reason) =>
+            cancelClarification.mutateAsync({
+              id: dialog.response.id,
+              input: { reason, version: dialog.response.version },
+            })
+          }
+        />
+      )}
+      {dialog.kind === 'removeClarification' && (
+        <ConfirmDialog
+          open
+          danger
+          title={`Видалити уточнення до відповіді № ${dialog.response.outgoingNumber}?`}
+          confirmLabel="Видалити"
+          loading={update.isPending}
+          onCancel={close}
+          onConfirm={async () => {
+            const { response } = dialog;
+            try {
+              await update.mutateAsync({
+                id: response.id,
+                input: { version: response.version, clarification: null },
+              });
+              close();
+              notifySuccess(`Уточнення до відповіді № ${response.outgoingNumber} видалено`);
+            } catch (e) {
+              notifyError(toApiError(e).message);
+            }
+          }}
+        >
+          <p>
+            Уточнення буде видалено назавжди. Якщо ТУ ще не видано, їх строк знову призупиниться,
+            доки не внесуть нове.
+          </p>
         </ConfirmDialog>
       )}
       {dialog.kind === 'cancel' && (

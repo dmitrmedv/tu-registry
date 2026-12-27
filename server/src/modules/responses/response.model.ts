@@ -1,4 +1,7 @@
 import {
+  CLARIFICATION_METHODS,
+  CLARIFICATION_NOTE_MAX,
+  INCOMING_NUMBER_MAX,
   OUTGOING_NUMBER_MAX,
   OVERDUE_REASON_MAX,
   RESPONSE_DESCRIPTION_MAX,
@@ -30,8 +33,41 @@ const responseSchema = new Schema(
       maxlength: RESPONSE_DESCRIPTION_MAX,
       default: undefined,
     },
-    // The customer brought the missing documents: processing goes on.
+    // The day the customer clarified the data: processing goes on. Since 2026-12-27 with how it
+    // was done (a letter or orally), the letter's incoming number, what was said and when the
+    // day was entered here.
     documentsReceivedAt: { type: Date, default: undefined },
+    clarificationMethod: { type: String, enum: CLARIFICATION_METHODS, default: undefined },
+    incomingNumber: {
+      type: String,
+      trim: true,
+      maxlength: INCOMING_NUMBER_MAX,
+      default: undefined,
+    },
+    clarificationNote: {
+      type: String,
+      trim: true,
+      maxlength: CLARIFICATION_NOTE_MAX,
+      default: undefined,
+    },
+    clarificationEnteredAt: { type: Date, default: undefined },
+    // Entered by mistake and cancelled with a reason (2026-12-27): kept, no part of the clock.
+    cancelledClarifications: {
+      type: [
+        new Schema(
+          {
+            method: { type: String, enum: CLARIFICATION_METHODS, default: undefined },
+            incomingNumber: { type: String, default: undefined },
+            date: { type: Date, required: true },
+            note: { type: String, default: undefined },
+            enteredAt: { type: Date, default: undefined },
+            cancellation: { type: cancellationSchema, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     // How it reached the customer (2026-12-11): sent by email (the date and the address), received
     // in person, or both. Marked by hand for now; sending from here may set them later.
     emailSentAt: { type: Date, default: undefined },

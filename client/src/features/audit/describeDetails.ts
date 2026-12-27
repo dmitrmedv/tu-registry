@@ -39,6 +39,15 @@ const SUPPLIER_FIELD_LABELS: Record<string, string> = {
   address: 'адреса',
 };
 
+/** Fields of the documents whose values stay out of the audit. */
+const UNJOURNALLED_FIELDS = new Set([
+  'customer',
+  'address',
+  'emailSentTo',
+  'description',
+  'clarificationNote',
+]);
+
 const text = (value: unknown) => (value === null || value === undefined ? '' : String(value));
 
 /** A short, human-readable summary of an entry's details for the journal table. */
@@ -148,7 +157,7 @@ export function describeDetails(entry: AuditLogDto): string {
               ? 'замінено скан'
               : 'додано скан'
             : // Customer data is not journalled: only that it changed.
-              c.field === 'customer' || c.field === 'address' || c.field === 'emailSentTo'
+              UNJOURNALLED_FIELDS.has(c.field)
               ? `${DOCUMENT_FIELD_LABELS[c.field]}: змінено`
               : `${DOCUMENT_FIELD_LABELS[c.field] ?? c.field}: ${show(c.field, c.from)} → ${show(c.field, c.to)}`,
         )

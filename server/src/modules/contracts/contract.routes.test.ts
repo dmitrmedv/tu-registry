@@ -12,7 +12,9 @@ import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
 import { ApplicationChange } from '../applications/applicationChange.model';
 import { AuditLog } from '../audit/auditLog.model';
+import { ensureInitialSupplier } from '../supplier/supplier.service';
 import { Engineer } from '../engineers/engineer.model';
+import { recomputeProcessing } from '../processing/processing.summary';
 import { scanPath } from '../scans/scan.storage';
 import { Signer } from '../signers/signer.model';
 import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
@@ -151,6 +153,120 @@ describe('contracts', () => {
     expect(await ApplicationChange.findOne({ 'document.kind': 'CONTRACT' }).lean()).toMatchObject({
       action: 'CREATED',
       document: { number: '1' },
+    });
+  });
+
+  describe('handed to the customer to read (2026-12-27)', () => {
+    const processing = async () =>
+      (await request(app).get(`${APPLICATIONS}/${applicationId}/processing`).set(owner.auth))
+        .body as { status: string; handover: Record<string, unknown> | null };
+    const mark = (id: string, version: number, handover: unknown, who = owner) =>
+      request(app)
+        .put(url(`/${id}/handover`))
+        .set(who.auth)
+        .send({ version, handover });
+    const inPerson = { date: '2026-11-19', email: null };
+
+    it('waits for the invoice for the TU and the contract; the registrar marks it', async () => {
+      await ensureInitialSupplier();
+      const tuId = (await addTu()).body.id as string;
+      const { id } = (await create()).body as { id: string };
+      const payment = `${APPLICATIONS}/${applicationId}/technical-conditions/${tuId}/payment`;
+      const pay = (body: Record<string, unknown>) =>
+        request(app)
+          .put(payment)
+          .set(owner.auth)
+          .send({ invoiceDate: '2026-11-18', amount: '1 200', ...body });
+      const issue = () => request(app).post(`${payment}/issue`).set(owner.auth);
+
+      // Made up is not concluded; an invoice entered but not formed is not ready.
+      const paid = await pay({ invoiceNumber: '' });
+      expect(paid.status, JSON.stringify(paid.body)).toBe(200);
+      expect(await processing()).toMatchObject({ status: 'TU_PREPARED', handover: null });
+      expect((await mark(id, 1, inPerson)).body.error.code).toBe('NOTHING_TO_HAND_OVER');
+
+      const formed = (await issue()).body.payment;
+      expect((await processing()).handover).toEqual({
+        contractId: id,
+        contractVersion: 1,
+        withInvoice: true,
+        earliest: '2026-11-18',
+        date: null,
+        email: null,
+      });
+
+      const engineer = await signedInWithAuth(app, { login: 'engineer', role: 'ENGINEER' });
+      // Theirs: the application is assigned to them, so it is refused, not hidden.
+      await Engineer.updateOne({ _id: engineerId }, { $set: { userId: engineer.user._id } });
+      const { version } = (
+        await request(app).get(`${APPLICATIONS}/${applicationId}`).set(owner.auth)
+      ).body as { version: number };
+      await request(app)
+        .put(`${APPLICATIONS}/${applicationId}/assignment`)
+        .set(admin.auth)
+        .send({ engineerId, version })
+        .expect(200);
+      expect((await mark(id, 1, inPerson, engineer)).status).toBe(403);
+      expect((await mark(id, 1, inPerson, elsewhere)).status).toBe(404);
+      const early = await mark(id, 1, { date: '2026-11-17', email: null });
+      expect(early.body.error.details.fieldErrors.date).toBeDefined();
+      const strange = await mark(id, 1, { date: '2026-11-19', email: 'other@example.com' });
+      expect(strange.body.error.details.fieldErrors.email).toBeDefined();
+
+      expect((await mark(id, 1, inPerson)).status).toBe(200);
+      expect((await processing()).handover).toMatchObject({ date: '2026-11-19', email: null });
+      expect((await mark(id, 1, null)).body.error.code).toBe('VERSION_CONFLICT');
+      const entry = await ApplicationChange.findOne({
+        'changes.field': 'handoverDate',
+      }).lean();
+      expect(entry?.changes).toEqual([
+        expect.objectContaining({ field: 'handoverDate', oldValue: null, newValue: '2026-11-19' }),
+      ]);
+
+      // The invoice remade: the customer has the old one, so the mark no longer counts.
+      vi.mocked(clock.now).mockReturnValue(new Date('2026-11-20T10:00:00Z'));
+      await pay({ amount: '1 500', invoiceNumber: formed.invoiceNumber, version: formed.version });
+      expect((await processing()).handover).toMatchObject({ date: '2026-11-19' });
+      await issue();
+      expect((await processing()).handover).toMatchObject({ date: null });
+
+      // Marked again, taken away.
+      expect((await mark(id, 2, { ...inPerson, date: '2026-11-20' })).status).toBe(200);
+      expect((await mark(id, 3, null)).status).toBe(200);
+      expect((await processing()).handover).toMatchObject({ date: null });
+
+      // Concluded once its signing date is entered.
+      const signed = await request(app)
+        .patch(url(`/${id}`))
+        .set(owner.auth)
+        .send({ ...contract, signedDate: '2026-11-20', version: 4 });
+      expect(signed.status).toBe(200);
+      expect(await processing()).toMatchObject({ status: 'CONTRACT_SIGNED', handover: null });
+      expect((await mark(id, 5, inPerson)).status).toBe(409);
+    });
+
+    it('needs the contract alone for a standard connection; annulled, the mark goes', async () => {
+      await addTu('STANDARD');
+      const { id } = (await create()).body as { id: string };
+      expect((await processing()).handover).toMatchObject({ withInvoice: false, date: null });
+      await mark(id, 1, inPerson);
+      expect((await processing()).handover).toMatchObject({ date: '2026-11-19' });
+      await request(app)
+        .post(url(`/${id}/cancel`))
+        .set(owner.auth)
+        .send({ version: 2, reason: 'Помилка' });
+      expect((await processing()).handover).toBeNull();
+    });
+
+    it('counts a contract from before the rule as concluded without a date', async () => {
+      await addTu('STANDARD');
+      const { id } = (await create()).body as { id: string };
+      await Contract.collection.updateOne(
+        { _id: (await Contract.findById(id))!._id },
+        { $set: { createdAt: new Date('2026-12-26T21:59:00Z') } },
+      );
+      await recomputeProcessing((await Contract.findById(id))!.applicationId);
+      expect(await processing()).toMatchObject({ status: 'CONTRACT_SIGNED', handover: null });
     });
   });
 

@@ -80,3 +80,8 @@ export const NON_STANDARD_CONTRACT_TERMS = {
 export const RESPONSE_REMARKS = {
   description: 'Уточнити площу будинку',
 };
+
+/** What the customer clarified after a response, by phone on `date` (2026-12-27). */
+export const clarifiedOn = (date: string) => ({
+  clarification: { method: 'ORAL', date, note: 'Замовник уточнив площу телефоном' },
+});

@@ -67,6 +67,15 @@ function openCard(rows: ResponseDto[], user: UserDto = owner, app: ApplicationDt
   return { ...renderApp(`/applications/${app.id}?tab=response`), current };
 }
 
+/** Entered before 2026-12-27: a date only. */
+const OLD_CLARIFICATION = {
+  method: null,
+  incomingNumber: null,
+  date: '2026-03-20',
+  note: null,
+  enteredAt: null,
+};
+
 const section = () => screen.findByRole('tabpanel', { name: 'Відповідь' });
 /** The response shown (2026-12-11): its left part, named after it, and its status. */
 const onlyFrame = () => screen.findByRole('region', { name: /^Відповідь №/ });
@@ -126,7 +135,7 @@ describe('responses in the application card', () => {
 
   it('shows one response at a time, the latest first, paging with ‹ › in the header', async () => {
     const { user } = openCard([
-      makeResponse({ workingDays: 4, documentsReceivedAt: '2026-03-20' }),
+      makeResponse({ workingDays: 4, clarification: OLD_CLARIFICATION }),
       makeResponse({
         id: 'resp0000000000000000003',
         outgoingNumber: 'помилкова',
@@ -188,10 +197,14 @@ describe('responses in the application card', () => {
     expect(await onlyFrame()).toHaveAccessibleName('Відповідь № 125 від 16.03.2026');
     expect(screen.getByRole('button', { name: 'Попередня відповідь' })).toBeDisabled();
     const firstStatus = await statusPart();
-    expect(firstStatus).toHaveTextContent('Документи надійшли20.03.2026');
+    expect(firstStatus).toHaveTextContent('Дата уточнення20.03.2026');
     expect(firstStatus).not.toHaveTextContent('Отримано особисто');
-    expect(within(firstStatus).getByRole('button', { name: 'Змінити статус' })).toBeVisible();
-    expect(within(firstStatus).getByRole('button', { name: 'Очистити статус' })).toBeVisible();
+    // Its delivery is still to be marked; the clarification is corrected in its row (2026-12-27).
+    expect(
+      within(firstStatus).getByRole('button', { name: 'Додати статус відповіді' }),
+    ).toBeVisible();
+    expect(within(firstStatus).getByRole('button', { name: 'Змінити уточнення' })).toBeVisible();
+    expect(within(firstStatus).getByRole('button', { name: 'Скасувати уточнення' })).toBeVisible();
   });
 
   it('has no tab until there is a response, and offers it in «Додати модуль»', async () => {
@@ -621,7 +634,7 @@ describe('responses in the application card', () => {
     const status = await statusPart();
     expect(status).toHaveTextContent('Дата відправки17.03.2026office@example.ua');
     expect(status).toHaveTextContent('Отримано особисто19.03.2026');
-    expect(status).not.toHaveTextContent('Документи надійшли');
+    expect(status).not.toHaveTextContent('Уточнення');
     expect(within(status).queryByRole('button', { name: 'Додати статус відповіді' })).toBeNull();
     expect(within(status).getByRole('button', { name: 'Змінити статус' })).toBeVisible();
   });
@@ -708,31 +721,184 @@ describe('responses in the application card', () => {
     ).toBeVisible();
   });
 
-  it('enters the date the documents came in the status dialog', async () => {
+  /** Opens the window with PATCH and the term answered; what was sent is collected. */
+  async function openClarification(response: ResponseDto, saved: ResponseDto, button: string) {
     const patched: unknown[] = [];
-    const { user } = openCard([makeResponse()]);
+    const { user } = openCard([response]);
+    server.use(
+      mock.get(`${RESPONSES}/${response.id}/clarification-due`, () =>
+        HttpResponse.json({ dueDate: '2099-01-15' }),
+      ),
+      mock.patch(`${RESPONSES}/${response.id}`, async ({ request }) => {
+        patched.push(await request.json());
+        return HttpResponse.json(saved);
+      }),
+    );
+    await user.click(within(await statusPart()).getByRole('button', { name: button }));
+    const dialog = screen.queryByRole('dialog', { name: 'Уточнення до відповіді № 125' })!;
+    return { user, patched, dialog };
+  }
+
+  it('enters a clarifying letter: its number and date, with the new term (2026-12-27)', async () => {
+    const { user, patched, dialog } = await openClarification(
+      makeResponse(),
+      makeResponse({ version: 2 }),
+      'Внести уточнення',
+    );
+    // The remarks to check against; the number is asked for.
+    expect(within(dialog).getByRole('region', { name: 'Перелік зауважень' })).toHaveTextContent(
+      'Уточнити площу',
+    );
+    const date = within(dialog).getByLabelText('Дата надходження');
+    await user.clear(date);
+    await user.type(date, '2026-03-20');
+    expect(await within(dialog).findByText('Строк ТУ — до 15.01.2099')).toBeVisible();
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    expect(await within(dialog).findByText('Вкажіть вхідний номер листа')).toBeVisible();
+    expect(patched).toEqual([]);
+
+    await user.type(within(dialog).getByLabelText('Вхідний №'), '123/05');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    expect(await screen.findByText('Уточнення до відповіді № 125 збережено')).toBeVisible();
+    expect(patched).toEqual([
+      {
+        version: 1,
+        clarification: { method: 'LETTER', incomingNumber: '123/05', date: '2026-03-20' },
+      },
+    ]);
+  });
+
+  it('leaves the delivery to the registrar: an engineer enters the clarification only (2026-12-27)', async () => {
+    const engineer = makeUser({ id: 'eng00000000000000000001', role: 'ENGINEER' });
+    const { user, current } = openCard([makeResponse()], engineer);
+    const status = await statusPart();
+    expect(within(status).queryByRole('button', { name: 'Додати статус відповіді' })).toBeNull();
+    expect(within(status).getByRole('button', { name: 'Внести уточнення' })).toBeVisible();
+
+    // Marked by the registrar: seen, not changed.
+    current.rows = [
+      makeResponse({ handedOverAt: '2026-03-18', clarification: OLD_CLARIFICATION, version: 2 }),
+    ];
+    server.use(
+      mock.patch(`${RESPONSES}/resp0000000000000000001`, () => HttpResponse.json(current.rows[0])),
+    );
+    await user.click(within(status).getByRole('button', { name: 'Внести уточнення' }));
+    const dialog = screen.getByRole('dialog', { name: 'Уточнення до відповіді № 125' });
+    await user.type(within(dialog).getByLabelText('Вхідний №'), '5');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    await waitFor(async () =>
+      expect(await statusPart()).toHaveTextContent('Отримано особисто18.03.2026'),
+    );
+    const marked = await statusPart();
+    expect(within(marked).queryByRole('button', { name: 'Змінити статус' })).toBeNull();
+    expect(within(marked).queryByRole('button', { name: 'Очистити статус' })).toBeNull();
+    expect(within(marked).getByRole('button', { name: 'Змінити уточнення' })).toBeVisible();
+  });
+
+  it('enters an oral clarification: no number, what was said is required', async () => {
+    const { user, patched, dialog } = await openClarification(
+      makeResponse(),
+      makeResponse({ version: 2 }),
+      'Внести уточнення',
+    );
+    await user.click(within(dialog).getByRole('radio', { name: 'Усно' }));
+    expect(within(dialog).queryByLabelText('Вхідний №')).toBeNull();
+    const date = within(dialog).getByLabelText('Дата розмови');
+    await user.clear(date);
+    await user.type(date, '2026-03-20');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    expect(await within(dialog).findByText('Вкажіть, що уточнив замовник')).toBeVisible();
+
+    await user.type(within(dialog).getByLabelText('Зміст уточнення'), 'Огляд 29.03');
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+    await waitFor(() =>
+      expect(patched).toEqual([
+        {
+          version: 1,
+          clarification: { method: 'ORAL', date: '2026-03-20', note: 'Огляд 29.03' },
+        },
+      ]),
+    );
+  });
+
+  const LETTER = {
+    method: 'LETTER',
+    incomingNumber: '123/05',
+    date: '2026-03-20',
+    note: 'Додано план БТІ',
+    enteredAt: '2026-03-23T09:00:00.000Z',
+  } as const;
+
+  it('shows the clarification row by row, its actions at the bottom; cancels it with a reason', async () => {
+    const engineer = makeUser({ id: 'eng00000000000000000001', role: 'ENGINEER' });
+    const { user, current } = openCard([makeResponse({ clarification: LETTER })], engineer);
+    const sent: unknown[] = [];
+    server.use(
+      mock.post(`${RESPONSES}/:id/clarification/cancel`, async ({ request }) => {
+        sent.push(await request.json());
+        current.rows = [
+          makeResponse({
+            version: 2,
+            cancelledClarifications: [
+              {
+                ...LETTER,
+                cancellation: {
+                  reason: 'Лист до іншої заяви',
+                  at: '2026-03-24T09:00:00.000Z',
+                  by: { id: engineer.id, fullName: 'Бойко Андрій Іванович' },
+                },
+              },
+            ],
+          }),
+        ];
+        return HttpResponse.json(current.rows[0]);
+      }),
+    );
+    const status = await statusPart();
+    expect(status).toHaveTextContent('Уточнення' + 'Лист № 123/05');
+    expect(status).toHaveTextContent('Дата уточнення' + '20.03.2026');
+    expect(status).toHaveTextContent('Зміст уточнення' + 'Додано план БТІ');
+    expect(status).toHaveTextContent('Уточнення внесено' + '23.03.2026');
+    expect(within(status).queryByRole('button', { name: 'Внести уточнення' })).toBeNull();
+    // Deleting is for an admin.
+    expect(within(status).queryByRole('button', { name: 'Видалити уточнення' })).toBeNull();
+
+    await user.click(within(status).getByRole('button', { name: 'Скасувати уточнення' }));
+    const dialog = screen.getByRole('dialog', { name: 'Скасувати уточнення до відповіді № 125?' });
+    await user.type(within(dialog).getByLabelText('Причина скасування'), 'Лист до іншої заяви');
+    await user.click(within(dialog).getByRole('button', { name: 'Скасувати уточнення' }));
+
+    const cancelled = await screen.findByRole('list', { name: 'Скасовані уточнення' });
+    expect(cancelled).toHaveTextContent('Лист № 123/05, 20.03.2026');
+    expect(cancelled).toHaveTextContent('Бойко А.І.: Лист до іншої заяви');
+    expect(sent).toEqual([{ version: 1, reason: 'Лист до іншої заяви' }]);
+    // Another may be entered.
+    expect(
+      within(await statusPart()).getByRole('button', { name: 'Внести уточнення' }),
+    ).toBeVisible();
+  });
+
+  it('lets an admin delete the clarification, after confirming', async () => {
+    const patched: unknown[] = [];
+    const { user } = openCard([makeResponse({ clarification: LETTER })], admin);
     server.use(
       mock.patch(`${RESPONSES}/resp0000000000000000001`, async ({ request }) => {
         patched.push(await request.json());
-        return HttpResponse.json(makeResponse({ documentsReceivedAt: '2026-03-20', version: 2 }));
+        return HttpResponse.json(makeResponse({ version: 2 }));
       }),
     );
-
     await user.click(
-      within(await statusPart()).getByRole('button', { name: 'Додати статус відповіді' }),
+      within(await statusPart()).getByRole('button', { name: 'Видалити уточнення' }),
     );
-    const dialog = screen.getByRole('dialog', { name: 'Статус відповіді № 125' });
-    await user.type(within(dialog).getByLabelText('Документи надійшли'), '2026-03-20');
-    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
-
-    expect(await screen.findByText('Статус відповіді № 125 збережено')).toBeVisible();
-    expect(patched).toEqual([{ version: 1, documentsReceivedAt: '2026-03-20' }]);
+    const confirm = screen.getByRole('dialog', { name: 'Видалити уточнення до відповіді № 125?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Видалити' }));
+    await waitFor(() => expect(patched).toEqual([{ version: 1, clarification: null }]));
   });
 
-  it('clears the status, after confirming', async () => {
+  it('clears the status, after confirming; the clarification stays', async () => {
     const patched: unknown[] = [];
     const { user } = openCard([
-      makeResponse({ handedOverAt: '2026-03-18', documentsReceivedAt: '2026-03-20' }),
+      makeResponse({ handedOverAt: '2026-03-18', clarification: OLD_CLARIFICATION }),
     ]);
     server.use(
       mock.patch(`${RESPONSES}/resp0000000000000000001`, async ({ request }) => {
@@ -746,6 +912,6 @@ describe('responses in the application card', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Очистити' }));
 
     expect(await screen.findByText('Статус відповіді № 125 очищено')).toBeVisible();
-    expect(patched).toEqual([{ version: 1, handedOverAt: null, documentsReceivedAt: null }]);
+    expect(patched).toEqual([{ version: 1, handedOverAt: null }]);
   });
 });

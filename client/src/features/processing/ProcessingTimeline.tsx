@@ -7,7 +7,7 @@ import styles from './processing.module.scss';
 const TITLES: Record<TimelineEventDto['type'], string> = {
   REGISTERED: 'Заява',
   RESPONSE: 'Відповідь',
-  DOCUMENTS_RECEIVED: 'Документи надійшли',
+  DOCUMENTS_RECEIVED: 'Уточнення',
   TECHNICAL_CONDITIONS: 'Технічні умови',
   TU_INVOICE: 'Рахунок за ТУ',
   TU_PAID: 'Оплата за ТУ',

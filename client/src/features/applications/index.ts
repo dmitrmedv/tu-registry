@@ -23,6 +23,7 @@ export {
   canEditRegistration,
   canAddResponse,
   canManageDocuments,
+  canMarkDelivery,
   canRestore,
   canRestoreDocument,
   canDeleteDocument,

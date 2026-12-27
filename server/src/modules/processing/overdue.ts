@@ -1,13 +1,14 @@
 import { RESPONSE_DEADLINE_DAYS, TU_DEADLINE_DAYS } from '@tu-registry/shared';
 import mongoose from 'mongoose';
 import { ApiError } from '../../utils/ApiError';
-import { kyivToday, toIsoDate } from '../../utils/kyivDate';
+import { fromIsoDate, kyivToday, toIsoDate } from '../../utils/kyivDate';
 import type { Actor } from '../applications/application.access';
 import type { ApplicationDocument } from '../applications/application.dto';
 import { loadExceptions } from '../calendar/calendar.service';
 import { addWorkingDays, clockPauses, countWorkingDays, tuClock } from '../calendar/workingDays';
 import { fieldError } from '../documents/document.rules';
 import { ApplicationResponse } from '../responses/response.model';
+import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
 import { deadlinesTracked } from './deadlinesTracked';
 
 const formatDate = (iso: string) => iso.split('-').reverse().join('.');
@@ -52,6 +53,40 @@ async function overdueSince(
     exceptions,
   );
   return clock.overdueBy > 0 ? clock.dueDate : null;
+}
+
+/**
+ * The last day of the TU term if the customer clarified the data of this response on `date`
+ * (2026-12-27); null when it is not counted: TU prepared, an application from before the terms,
+ * another response still waiting.
+ */
+export async function tuDueIfClarified(app: ApplicationDocument, responseId: string, date: string) {
+  if (!deadlinesTracked(app.regDate)) return null;
+  const inForce = {
+    applicationId: app._id,
+    cancellation: mongoose.trusted({ $exists: false }),
+  };
+  const prepared = { ...inForce, preparedDate: mongoose.trusted({ $ne: null }) };
+  if (await TechnicalConditions.exists(prepared)) return null;
+  const responses = await ApplicationResponse.find(inForce, {
+    responseDate: 1,
+    documentsReceivedAt: 1,
+  }).lean();
+  const regDate = toIsoDate(app.regDate);
+  return tuClock(
+    {
+      regDate,
+      responses: clockPauses(
+        responses.map((r) =>
+          String(r._id) === responseId ? { ...r, documentsReceivedAt: fromIsoDate(date) } : r,
+        ),
+      ),
+      doneOn: null,
+      norm: TU_DEADLINE_DAYS,
+      today: kyivToday().iso,
+    },
+    await loadExceptions(regDate),
+  ).dueDate;
 }
 
 /**

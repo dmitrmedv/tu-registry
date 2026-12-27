@@ -9,6 +9,7 @@ import {
   registerApplication,
   signedInWithAuth,
   RESPONSE_REMARKS,
+  clarifiedOn,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -441,7 +442,7 @@ describe('technical conditions of an application', () => {
     await request(app)
       .patch(`${APPLICATIONS}/${applicationId}/responses/${response.body.id}`)
       .set(owner.auth)
-      .send({ version: 1, documentsReceivedAt: '2026-11-10' });
+      .send({ version: 1, ...clarifiedOn('2026-11-10') });
 
     const res = await add({ preparedDate: '2026-11-17' });
     expect(res.body.workingDays).toBe(11);

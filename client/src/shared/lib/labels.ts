@@ -9,6 +9,7 @@ import {
   CONNECTION_POINT_LABELS,
   INSTALLATION_KIND_LABELS,
   type InstallationKind,
+  CLARIFICATION_METHOD_LABELS,
   CONNECTION_TYPE_LABELS,
   CONNECTION_TYPE_TITLES,
   GAS_PRESSURE_LABELS,
@@ -263,6 +264,8 @@ export const CONTRACT_FIELD_LABELS: Record<string, string> = {
   meterInstaller: 'облаштування ВОГ',
   document: 'документ договору',
   scan: 'скан укладеного договору',
+  handoverDate: 'передано замовнику на ознайомлення',
+  handoverEmail: 'адреса надсилання договору',
 };
 
 /**
@@ -381,7 +384,11 @@ export const DOCUMENT_FIELD_LABELS: Record<string, string> = {
   outgoingNumber: 'номер',
   responseDate: 'дата',
   engineer: 'інженер',
-  documentsReceivedAt: 'документи надійшли',
+  // The clarification (2026-12-27).
+  documentsReceivedAt: 'дата уточнення',
+  clarificationMethod: 'спосіб уточнення',
+  incomingNumber: 'вхідний № уточнення',
+  clarificationNote: 'зміст уточнення',
   emailSentAt: 'Дата відправки',
   emailSentTo: 'адреса надсилання',
   handedOverAt: 'отримано особисто',
@@ -422,6 +429,7 @@ export const TU_VALUE_LABELS: Record<string, Record<string, string>> = {
   projectDeveloper: RESPONSIBLE_PARTY_LABELS,
   meterInstaller: RESPONSIBLE_PARTY_LABELS,
   kind: INSTALLATION_KIND_LABELS,
+  clarificationMethod: CLARIFICATION_METHOD_LABELS,
 };
 
 /** The documents in «Історія змін» (with their number after «№»). */

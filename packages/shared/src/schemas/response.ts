@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CLARIFICATION_METHODS, type ClarificationMethod } from '../enums';
 import type { ScanDto } from '../scan';
 
 /**
@@ -73,13 +74,62 @@ export const createResponseSchema = z
  * How the response reached the customer (2026-12-11): sent by email on a date to one of the
  * application's addresses, received in person on a date, or both (sent, then collected).
  */
-const deliveryEmailField = z
+export const deliveryEmailField = z
   .string('Оберіть адресу')
   .trim()
   .toLowerCase()
   .pipe(z.email('Оберіть адресу'));
 
-/** `documentsReceivedAt: null` (and the delivery dates) clears a date entered by mistake. */
+/**
+ * The customer clarified what the response asked for (2026-12-27): the TU term goes on from the
+ * day after `date`. By a letter — its incoming number, given by the office, and the day it came;
+ * orally — the day of the talk (not of a meeting agreed in it) and what was said, the only trace.
+ */
+export const INCOMING_NUMBER_MAX = 50;
+export const CLARIFICATION_NOTE_MAX = 1000;
+const blankToUndefined = (value: unknown) =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
+export const clarificationSchema = z
+  .object({
+    method: z.enum(CLARIFICATION_METHODS, { error: 'Оберіть спосіб' }),
+    incomingNumber: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .trim()
+        .max(INCOMING_NUMBER_MAX, `Номер: не більше ${INCOMING_NUMBER_MAX} символів`)
+        .optional(),
+    ),
+    date: documentDateField,
+    note: z.preprocess(
+      blankToUndefined,
+      z
+        .string()
+        .trim()
+        .max(CLARIFICATION_NOTE_MAX, `Зміст: не більше ${CLARIFICATION_NOTE_MAX} символів`)
+        .optional(),
+    ),
+  })
+  .strict()
+  .refine((data) => data.method !== 'LETTER' || data.incomingNumber, {
+    message: 'Вкажіть вхідний номер листа',
+    path: ['incomingNumber'],
+  })
+  .refine((data) => data.method !== 'ORAL' || data.note, {
+    message: 'Вкажіть, що уточнив замовник',
+    path: ['note'],
+  })
+  // A talk has no number.
+  .transform((data) => (data.method === 'ORAL' ? { ...data, incomingNumber: undefined } : data));
+
+/** The end of the TU term if the customer clarified on `date`; null — unknown or not counted. */
+export const clarificationDueQuerySchema = z.object({ date: documentDateField });
+export type ClarificationDueDto = { dueDate: string | null };
+
+/**
+ * A delivery date of null clears it. `clarification: null` deletes the clarification: by an admin
+ * only, others cancel it with a reason.
+ */
 export const updateResponseSchema = z
   .object({
     version: versionField,
@@ -87,7 +137,7 @@ export const updateResponseSchema = z
     responseDate: documentDateField.optional(),
     engineer: engineerField.optional(),
     description: descriptionField.optional(),
-    documentsReceivedAt: documentDateField.nullable().optional(),
+    clarification: clarificationSchema.nullable().optional(),
     emailSentAt: documentDateField.nullable().optional(),
     /** Given with `emailSentAt`; cleared with it. */
     emailSentTo: deliveryEmailField.optional(),
@@ -154,12 +204,22 @@ export type NextResponseNumberDto = { outgoingNumber: string };
 
 export type CreateResponseInput = z.input<typeof createResponseSchema>;
 export type UpdateResponseInput = z.input<typeof updateResponseSchema>;
+export type ClarificationInput = z.input<typeof clarificationSchema>;
 export type CancelDocumentInput = z.input<typeof cancelDocumentSchema>;
 
 type Person = { id: string; fullName: string };
 
 /** A replaced scan, kept: `id` opens it through GET …/scan?file=<id>. */
 export type PreviousScanDto = ScanDto & { id: string };
+
+/** Entered before 2026-12-27 as a date only: no method, number, text or time of entering. */
+export type ClarificationDto = {
+  method: ClarificationMethod | null;
+  incomingNumber: string | null;
+  date: string;
+  note: string | null;
+  enteredAt: string | null;
+};
 
 export type ResponseDto = {
   id: string;
@@ -170,8 +230,12 @@ export type ResponseDto = {
   engineer: Person;
   /** The list of remarks (2026-12-26); null in responses from before. */
   description: string | null;
-  /** When the customer brought the missing documents after this response. */
-  documentsReceivedAt: string | null;
+  /** What the customer clarified after this response (2026-12-27). */
+  clarification: ClarificationDto | null;
+  /** Clarifications entered by mistake and cancelled (2026-12-27), in the order cancelled. */
+  cancelledClarifications: (ClarificationDto & {
+    cancellation: { reason: string; at: string; by: Person };
+  })[];
   /** Sent to the customer by email (2026-12-11): the date and the address. */
   emailSentAt: string | null;
   emailSentTo: string | null;

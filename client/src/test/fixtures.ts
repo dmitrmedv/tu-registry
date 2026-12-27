@@ -88,7 +88,8 @@ export function makeResponse(overrides: Partial<ResponseDto> = {}): ResponseDto 
     engineer: { id: 'e00000000000000000000001', fullName: 'Бойко Андрій' },
     description: 'Уточнити площу',
     document: null,
-    documentsReceivedAt: null,
+    clarification: null,
+    cancelledClarifications: [],
     emailSentAt: null,
     emailSentTo: null,
     handedOverAt: null,
@@ -173,6 +174,7 @@ export function makeProcessing(overrides: Partial<ProcessingDto> = {}): Processi
         paused: false,
       },
     },
+    handover: null,
     events: [
       {
         type: 'REGISTERED',

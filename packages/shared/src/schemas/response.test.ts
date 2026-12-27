@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cancelDocumentSchema,
+  clarificationSchema,
   createResponseSchema,
   documentScanQuerySchema,
   responseFormSchema,
@@ -53,10 +54,10 @@ describe('response schemas', () => {
     expect([valid('', '7'), valid('125/01-15', '125/01-15')]).toEqual([false, true]);
   });
 
-  it('edits any field with the version seen; the documents date may be cleared', () => {
-    expect(updateResponseSchema.parse({ version: 2, documentsReceivedAt: null })).toEqual({
+  it('edits any field with the version seen; the clarification may be cleared', () => {
+    expect(updateResponseSchema.parse({ version: 2, clarification: null })).toEqual({
       version: 2,
-      documentsReceivedAt: null,
+      clarification: null,
     });
     expect(updateResponseSchema.safeParse({ version: 2 }).success).toBe(false);
     // The remarks may not be emptied (2026-12-26).
@@ -64,6 +65,16 @@ describe('response schemas', () => {
       expect(updateResponseSchema.safeParse({ version: 2, ...input }).success).toBe(false);
     }
     expect(updateResponseSchema.safeParse({ outgoingNumber: '1' }).success).toBe(false);
+  });
+
+  it('takes a letter with its number, a talk with what was said (2026-12-27)', () => {
+    const valid = (input: Record<string, unknown>) =>
+      clarificationSchema.safeParse({ date: '2026-12-27', ...input }).success;
+    expect(valid({ method: 'LETTER', incomingNumber: '123' })).toBe(true);
+    expect(valid({ method: 'LETTER', incomingNumber: ' ' })).toBe(false);
+    expect(valid({ method: 'ORAL', note: 'Зателефонував' })).toBe(true);
+    expect(valid({ method: 'ORAL', note: '' })).toBe(false);
+    expect(valid({ incomingNumber: '123', note: 'Зателефонував' })).toBe(false);
   });
 
   it('marks how the customer got it: by email with the address, in person (2026-12-11)', () => {

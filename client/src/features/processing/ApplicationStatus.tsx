@@ -5,9 +5,14 @@ import {
   tuWarningLevel,
 } from '@tu-registry/shared';
 import clsx from 'clsx';
+import { useState } from 'react';
+import { canMarkDelivery } from '@/features/applications';
+import { useCurrentUser } from '@/features/auth';
 import { formatCalendarDate } from '@/shared/lib/format';
 import { REGISTRY_STAGE_LABELS } from '@/shared/lib/labels';
+import { Button, IconButton } from '@/shared/ui';
 import styles from './ApplicationStatus.module.scss';
+import { HandoverDialog } from './HandoverDialog';
 import { useProcessing } from './queries';
 
 type Status = ProcessingDto['status'];
@@ -61,12 +66,15 @@ function toneOf(status: Status, tu: DeadlineDto, tracked: boolean) {
 
 /**
  * The application's state on the right of the card's title (agreed 2026-12-26), always there:
- * before the TU with its term in working days, then the furthest stage. None for an annulled application: its badge says so.
+ * before the TU with its term in working days, then the furthest stage. With the contract and the
+ * invoice for the TU ready — whether the customer has them; the registrar marks it (2026-12-27). None for an annulled application: its badge says so.
  */
 export function ApplicationStatus({ app }: { app: ApplicationDto }) {
   const processing = useProcessing(app.id);
+  const user = useCurrentUser();
+  const [marking, setMarking] = useState(false);
   if (!processing.data || app.status !== 'ACTIVE') return null;
-  const { status, deadlines } = processing.data;
+  const { status, deadlines, handover } = processing.data;
   const term = deadlines.tracked ? termLines(deadlines.tu) : [];
   return (
     <div
@@ -79,6 +87,38 @@ export function ApplicationStatus({ app }: { app: ApplicationDto }) {
       {term.map((line) => (
         <p key={line}>{line}</p>
       ))}
+      {handover &&
+        (handover.date ? (
+          <div className={styles.handover}>
+            <p>
+              Передано замовнику на ознайомлення{' '}
+              <span className={styles.date}>{formatCalendarDate(handover.date)}</span>
+            </p>
+            {canMarkDelivery(app, user) && (
+              <IconButton
+                icon="pencil"
+                label="Змінити відмітку про передачу"
+                onClick={() => setMarking(true)}
+              />
+            )}
+          </div>
+        ) : (
+          <>
+            <p>
+              {handover.withInvoice
+                ? 'Договір і рахунок готові до передачі'
+                : 'Договір готовий до передачі'}
+            </p>
+            {canMarkDelivery(app, user) && (
+              <Button size="sm" onClick={() => setMarking(true)}>
+                Передано замовнику
+              </Button>
+            )}
+          </>
+        ))}
+      {marking && handover && (
+        <HandoverDialog app={app} handover={handover} onClose={() => setMarking(false)} />
+      )}
     </div>
   );
 }

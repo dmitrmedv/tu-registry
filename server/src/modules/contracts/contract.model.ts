@@ -73,6 +73,19 @@ const contractSchema = new Schema(
     // The Word document of the contract; the scan of the signed one.
     document: { type: scanRecordSchema, default: undefined },
     scan: { type: scanRecordSchema, default: undefined },
+    // Handed to the customer to read (2026-12-27), with the invoice for the TU as it was then.
+    handover: {
+      type: new Schema(
+        {
+          date: { type: Date, required: true },
+          email: { type: String, default: null },
+          paymentId: { type: Schema.Types.ObjectId, ref: 'TuPayment', default: null },
+          issuedAt: { type: Date, default: null },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     cancellation: { type: cancellationSchema, default: undefined },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },

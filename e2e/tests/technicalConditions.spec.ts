@@ -39,7 +39,7 @@ test('technical conditions after a response: one valid set, replaced only after 
   ).json()) as { id: string; outgoingNumber: string };
   await page.request.patch(`/api/v1/applications/${id}/responses/${response.id}`, {
     headers,
-    data: { version: 1, documentsReceivedAt: today },
+    data: { version: 1, clarification: { method: 'ORAL', date: today, note: 'Уточнено' } },
   });
   // The conditions are written to the executor (2026-12-19).
   await assignEngineer(page.request, headers, id, engineer.id);
@@ -132,7 +132,7 @@ test('technical conditions after a response: one valid set, replaced only after 
   // The response stays in its tab, with its documents.
   await page.getByRole('tab', { name: 'Відповідь' }).click();
   await expect(page.getByRole('tabpanel', { name: 'Відповідь' })).toContainText(
-    `Документи надійшли${kyivTodayText()}`,
+    `УточненняУсноДата уточнення${kyivTodayText()}`,
   );
   await page.getByRole('tab', { name: 'ТУ' }).click();
 
@@ -183,7 +183,7 @@ test('technical conditions after a response: one valid set, replaced only after 
   await expect(events).toHaveCount(5);
   await expect(events.nth(0)).toContainText(`Заява № ${regNumber}`);
   await expect(events.nth(1)).toContainText(`Відповідь № ${response.outgoingNumber}`);
-  await expect(events.nth(2)).toContainText('Документи надійшли');
+  await expect(events.nth(2)).toContainText('Уточнення');
   await expect(events.nth(3)).toContainText('скасовано');
   await expect(events.nth(4)).toContainText(new RegExp(`Технічні умови № ${second}(\\D|$)`));
 

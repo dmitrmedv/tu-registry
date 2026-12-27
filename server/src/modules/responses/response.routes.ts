@@ -13,6 +13,8 @@ responseRouter.get('/', controller.list);
 responseRouter.get('/next-number', controller.nextNumber);
 responseRouter.post('/', controller.create);
 responseRouter.patch('/:rid', controller.update);
+responseRouter.get('/:rid/clarification-due', controller.clarificationDue);
+responseRouter.post('/:rid/clarification/cancel', controller.cancelClarification);
 responseRouter.post('/:rid/cancel', controller.cancel);
 responseRouter.post('/:rid/restore', requireRole('ADMIN'), controller.restore);
 responseRouter.delete('/:rid', requireRole('ADMIN'), controller.remove);

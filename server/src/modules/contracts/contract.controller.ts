@@ -3,6 +3,7 @@ import {
   CONTRACT_FILE_KINDS,
   deleteDocumentQuerySchema,
   departmentField,
+  markHandoverSchema,
   saveContractSchema,
 } from '@tu-registry/shared';
 import type { RequestHandler } from 'express';
@@ -49,6 +50,11 @@ export const update: RequestHandler = async (req, res) => {
   res.json(
     await service.updateContract(params.id, params.cid, body, req.user!, requestContext(req)),
   );
+};
+
+export const markHandover: RequestHandler = async (req, res) => {
+  const { params, body } = parseRequest(req, { params: paramsSchema, body: markHandoverSchema });
+  res.json(await service.markHandover(params.id, params.cid, body, req.user!, requestContext(req)));
 };
 
 export const cancel: RequestHandler = async (req, res) => {

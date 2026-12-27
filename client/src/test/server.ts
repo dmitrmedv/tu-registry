@@ -30,6 +30,10 @@ export const server = setupServer(
   http.get('*/api/v1/applications/:id/responses/next-number', () =>
     HttpResponse.json({ outgoingNumber: '1' }),
   ),
+  // The TU term by the day of a clarification (2026-12-27): not counted.
+  http.get('*/api/v1/applications/:id/responses/:rid/clarification-due', () =>
+    HttpResponse.json({ dueDate: null }),
+  ),
   http.get('*/api/v1/users/options', () => HttpResponse.json([])),
   http.get('*/api/v1/engineers', () => HttpResponse.json([])),
   http.get('*/api/v1/departments', () => HttpResponse.json(departmentsList())),

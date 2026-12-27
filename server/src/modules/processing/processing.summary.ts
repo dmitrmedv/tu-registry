@@ -14,6 +14,7 @@ import { Installation } from '../installations/installation.model';
 import { TieIn } from '../tieIns/tieIn.model';
 import { Invoice } from '../invoices/invoice.model';
 import { Project } from '../projects/project.model';
+import { isContractSigned } from './handover';
 import { ApplicationResponse } from '../responses/response.model';
 import { TechnicalConditions } from '../technicalConditions/technicalConditions.model';
 
@@ -47,6 +48,7 @@ export const byResponseOrder = <R extends Pick<ResponseFacts, 'responseDate' | '
 
 /** What the documents after the TU in force reached (2026-11-26). */
 export type LaterFacts = {
+  /** A contract in force is concluded: its signing date is entered (2026-12-27). */
   contract?: boolean;
   project?: boolean;
   /** A bill in force. */
@@ -90,7 +92,7 @@ export function summarize(
   responses: ResponseFacts[],
   tu: TechnicalConditionsFacts | null,
   contractNumbers: string[] = [],
-  later: Omit<LaterFacts, 'contract'> = {},
+  later: LaterFacts = {},
 ) {
   const ordered = [...responses].sort(byResponseOrder);
   const last = ordered.at(-1);
@@ -102,7 +104,7 @@ export function summarize(
   // Prepared once dated (2026-12-19); the number may come with the date or before it.
   const prepared = tu?.preparedDate ? tu : null;
   return {
-    stage: stageOf(ordered, prepared, { ...later, contract: contractNumbers.length > 0 }),
+    stage: stageOf(ordered, prepared, later),
     lastResponseDate: last?.responseDate,
     lastResponseNumber: last?.outgoingNumber,
     tuDate: prepared?.preparedDate ?? undefined,
@@ -213,17 +215,28 @@ export async function recomputeProcessing(applicationId: Types.ObjectId, session
       .session(session ?? null)
       .lean<TechnicalConditionsFacts>(),
     Contract.find(notCancelled)
-      .select('contractNumber customer address')
+      .select('contractNumber customer address signedDate createdAt')
       .sort({ contractDate: 1, createdAt: 1 })
       .session(session ?? null)
-      .lean<{ contractNumber: string; customer: string; address: string }[]>(),
+      .lean<
+        {
+          contractNumber: string;
+          customer: string;
+          address: string;
+          signedDate: Date | null;
+          createdAt: Date;
+        }[]
+      >(),
   ]);
   const summary = {
     ...summarize(
       responses,
       tu,
       contracts.map((contract) => contract.contractNumber),
-      await laterFacts(applicationId, session),
+      {
+        ...(await laterFacts(applicationId, session)),
+        contract: contracts.some(isContractSigned),
+      },
     ),
     // The customer and the address as the TU and the contracts name them: they may differ
     // from the application's, and the search box finds them too (2026-11-27).

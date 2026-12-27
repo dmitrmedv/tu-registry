@@ -9,6 +9,7 @@ import {
   registerApplication,
   signedInWithAuth,
   RESPONSE_REMARKS,
+  clarifiedOn,
 } from '../../test/applications';
 import { useTestDb } from '../../test/db';
 import { clock } from '../../utils/clock';
@@ -77,7 +78,7 @@ describe('GET /applications/workload', () => {
     await request(app)
       .patch(`${APPLICATIONS}/${ids.soon}/responses/${answered.id}`)
       .set(owner.auth)
-      .send({ version: 1, documentsReceivedAt: '2026-11-12' })
+      .send({ version: 1, ...clarifiedOn('2026-11-12') })
       .expect(200);
     await request(app)
       .post(`${APPLICATIONS}/${ids.prepared}/technical-conditions`)

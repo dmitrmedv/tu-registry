@@ -68,6 +68,8 @@ describe('installations (2026-12-02)', () => {
       .send({
         contractNumber: '1',
         contractDate: '2026-11-16',
+        // Concluded: the stage the application goes back to.
+        signedDate: '2026-11-17',
         department: 'ODESA',
         customer: 'Франко Іван Якович',
         address: 'м. Одеса, вул. Лесі Українки, 34',

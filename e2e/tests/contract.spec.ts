@@ -99,27 +99,29 @@ test('a non-standard connection’s contract: the mock-up’s fields, its Word d
   const { id } = await createApplication(page.request, headers, { department: 'ODESA' });
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' });
   const customer = uniqueName('Козлова Тетяна');
-  await page.request.post(`/api/v1/applications/${id}/technical-conditions`, {
-    headers,
-    data: {
-      tuNumber: '1342',
-      objectName: 'Житловий будинок',
-      functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
-      capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
-      objectConnectionPoint: 'Вузол обліку на фасаді будинку',
-      meteringPoint: 'Лічильник на фасаді будинку',
-      preparedDate: today,
-      engineer: engineer.id,
-      gasFlow: '5,2',
-      connectionType: 'NON_STANDARD',
-      gasPressure: 'LOW',
-      connectionPoint: 'UNDERGROUND',
-      customer,
-      address: 'м. Одеса, вул. Докова, 14, кв. 1',
-      projectDeveloper: 'CUSTOMER',
-      meterInstaller: 'GRM_OPERATOR',
-    },
-  });
+  const tu = (await (
+    await page.request.post(`/api/v1/applications/${id}/technical-conditions`, {
+      headers,
+      data: {
+        tuNumber: '1342',
+        objectName: 'Житловий будинок',
+        functionalPurpose: 'Опалення, гаряче водопостачання, приготування їжі',
+        capacityLocation: 'Газопровід низького тиску по вул. Прикладній',
+        objectConnectionPoint: 'Вузол обліку на фасаді будинку',
+        meteringPoint: 'Лічильник на фасаді будинку',
+        preparedDate: today,
+        engineer: engineer.id,
+        gasFlow: '5,2',
+        connectionType: 'NON_STANDARD',
+        gasPressure: 'LOW',
+        connectionPoint: 'UNDERGROUND',
+        customer,
+        address: 'м. Одеса, вул. Докова, 14, кв. 1',
+        projectDeveloper: 'CUSTOMER',
+        meterInstaller: 'GRM_OPERATOR',
+      },
+    })
+  ).json()) as { id: string };
   await signIn(page, ADMIN, `/applications/${id}`);
 
   await addModule(page, 'Договір');
@@ -156,6 +158,42 @@ test('a non-standard connection’s contract: the mock-up’s fields, its Word d
   expect(file.suggestedFilename()).toBe(`Договір № ${contractNumber}.docx`);
   const frame = page.getByRole('region', { name: `Договір № ${contractNumber}` });
   await expect(frame.getByRole('button', { name: 'Завантажити документ договору' })).toBeVisible();
+
+  // The invoice for the TU formed too, the customer gets both to read (2026-12-27).
+  const state = page.getByRole('group', { name: 'Стан заяви' });
+  await expect(state).toHaveText('ТУ підготовлені');
+  const payment = `/api/v1/applications/${id}/technical-conditions/${tu.id}/payment`;
+  // The bill needs the supplier's details.
+  const supplier = (await (await page.request.get('/api/v1/supplier', { headers })).json()) as {
+    details: unknown;
+    version: number;
+  };
+  if (!supplier.details) {
+    const put = await page.request.put('/api/v1/supplier', {
+      headers,
+      data: {
+        name: 'АКЦІОНЕРНЕ ТОВАРИСТВО "ОДЕСАГАЗ"',
+        iban: 'UA943281680000000026008121614',
+        bank: 'ПАТ "МТБ БАНК"',
+        edrpou: '03351208',
+        taxNumber: '033512015015',
+        address: 'Одеська обл., м. Одеса, вул. Одарія, будинок № 1',
+        version: supplier.version,
+      },
+    });
+    expect(put.ok(), await put.text()).toBe(true);
+  }
+  const invoice = { invoiceNumber: '', invoiceDate: today, amount: 1200 };
+  expect((await page.request.put(payment, { headers, data: invoice })).ok()).toBe(true);
+  expect((await page.request.post(`${payment}/issue`, { headers })).ok()).toBe(true);
+  await page.reload();
+  await expect(state).toContainText('Договір і рахунок готові до передачі');
+  await state.getByRole('button', { name: 'Передано замовнику' }).click();
+  const handover = page.getByRole('dialog', { name: 'Передано замовнику на ознайомлення' });
+  await handover.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(state).toContainText(
+    `Передано замовнику на ознайомлення ${today.split('-').reverse().join('.')}`,
+  );
 
   // The server keeps the fields and the document it was given.
   const [saved] = (await (

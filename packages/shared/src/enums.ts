@@ -18,9 +18,15 @@ export const canAssignEngineers = (role: Role) => role === 'ADMIN' || role === '
 /**
  * Who gives a response (2026-12-26): the engineer the application is assigned to — an engineer
  * sees no others — and the head of the ВТВ or an admin, who alone may give one past its term;
- * never a registrar, who still marks how it was delivered and when the documents came.
+ * never a registrar, who still marks how it was delivered and enters what the customer clarified.
  */
 export const canCreateResponses = (role: Role) => role !== 'USER';
+
+/**
+ * Who marks how a response reached the customer (2026-12-27): the registrar tells the customer
+ * about it, so never an engineer.
+ */
+export const marksResponseDelivery = (role: Role) => role !== 'ENGINEER';
 
 /**
  * Who registers applications and so edits and annuls them, sees «Фактично внесено» (2026-12-19):
@@ -47,6 +53,10 @@ export type AreaType = (typeof AREA_TYPES)[number];
 /** How the application came in: in person or through the online service (2026-12-17). */
 export const SUBMISSION_METHODS = ['IN_PERSON', 'SERVICE'] as const;
 export type SubmissionMethod = (typeof SUBMISSION_METHODS)[number];
+
+/** How the customer clarified the data a response asked for (2026-12-27). */
+export const CLARIFICATION_METHODS = ['LETTER', 'ORAL'] as const;
+export type ClarificationMethod = (typeof CLARIFICATION_METHODS)[number];
 
 /** New gasification, or reconstruction of a connection that exists (agreed 2026-11-18). */
 export const GASIFICATION_TYPES = ['NEW', 'RECONSTRUCTION'] as const;

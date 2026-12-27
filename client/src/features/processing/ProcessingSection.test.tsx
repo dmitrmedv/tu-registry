@@ -34,10 +34,10 @@ const event = (overrides: Partial<TimelineEventDto>): TimelineEventDto => ({
 });
 
 /** The card; `processing` answers GET …/processing; returns how many times it was asked. */
-function openCard(processing: ProcessingDto, app: ApplicationDto = APP) {
+function openCard(processing: ProcessingDto, app: ApplicationDto = APP, user = owner) {
   const asked = { count: 0 };
   server.use(
-    signedInAs(owner),
+    signedInAs(user),
     mock.get('*/api/v1/engineers', () => HttpResponse.json([])),
     mock.get(`*/api/v1/applications/${app.id}`, () => HttpResponse.json(app)),
     mock.get(`*/api/v1/applications/${app.id}/processing`, () => {
@@ -153,6 +153,62 @@ describe('processing in the application card', () => {
     expect((await state()).textContent).toBe('Рахунок виставлено');
   });
 
+  const READY = {
+    contractId: 'contract0000000000000001',
+    contractVersion: 3,
+    withInvoice: true,
+    earliest: '2026-03-10',
+    date: null,
+    email: null,
+  };
+  const prepared = (handover: ProcessingDto['handover']) => ({
+    ...withTu({ done: true }),
+    status: 'TU_PREPARED' as const,
+    handover,
+  });
+
+  it('lets the registrar mark the contract and the invoice as handed over (2026-12-27)', async () => {
+    const app = makeApplication({ email: 'main@example.com' });
+    const registrar = makeUser({ role: 'USER' });
+    const { user } = openCard(prepared(READY), app, registrar);
+    const sent: unknown[] = [];
+    server.use(
+      mock.put(
+        `*/api/v1/applications/${app.id}/contracts/${READY.contractId}/handover`,
+        async ({ request }) => {
+          sent.push(await request.json());
+          server.use(
+            mock.get(`*/api/v1/applications/${app.id}/processing`, () =>
+              HttpResponse.json(prepared({ ...READY, date: '2026-03-12' })),
+            ),
+          );
+          return HttpResponse.json({});
+        },
+      ),
+    );
+    expect(await state()).toHaveTextContent('Договір і рахунок готові до передачі');
+    await user.click(within(await state()).getByRole('button', { name: 'Передано замовнику' }));
+    const dialog = screen.getByRole('dialog', { name: 'Передано замовнику на ознайомлення' });
+    expect(within(dialog).getByLabelText('Адреса')).toHaveValue('main@example.com');
+    await user.clear(within(dialog).getByLabelText('Дата передачі'));
+    await user.type(within(dialog).getByLabelText('Дата передачі'), '2026-03-12');
+    await user.click(within(dialog).getByRole('radio', { name: 'Отримано особисто' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Зберегти' }));
+
+    expect(
+      await within(await state()).findByRole('button', { name: 'Змінити відмітку про передачу' }),
+    ).toBeVisible();
+    expect(await state()).toHaveTextContent('Передано замовнику на ознайомлення 12.03.2026');
+    expect(sent).toEqual([{ version: 3, handover: { date: '2026-03-12', email: null } }]);
+  });
+
+  it('only tells an engineer about the handover', async () => {
+    const engineer = makeUser({ role: 'ENGINEER' });
+    openCard(prepared({ ...READY, withInvoice: false }), APP, engineer);
+    expect((await state()).textContent).toBe('ТУ підготовленіДоговір готовий до передачі');
+    expect(within(await state()).queryByRole('button')).toBeNull();
+  });
+
   it('shows no term for an application from before the terms were tracked', async () => {
     const processing = makeProcessing({ status: 'IN_WORK' });
     openCard({ ...processing, deadlines: { ...processing.deadlines, tracked: false } });
@@ -197,7 +253,7 @@ describe('processing in the application card', () => {
       'Заява № 14т/26-8, 12.03.2026',
       'Відповідь № 125, 16.03.2026',
       'Відповідь № помилкова, 16.03.2026',
-      'Документи надійшли, 18.03.2026',
+      'Уточнення, 18.03.2026',
       'Технічні умови № 32, 27.03.2026',
       'Договір № 125-8, 30.03.2026',
       'Договір укладено № 125-8, 02.04.2026',

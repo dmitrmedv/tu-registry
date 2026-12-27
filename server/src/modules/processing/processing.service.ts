@@ -40,6 +40,7 @@ import type { TuPaymentRecord } from '../tuPayments/tuPayment.dto';
 import { TuPayment } from '../tuPayments/tuPayment.model';
 import { findUserSummaries } from '../users/user.service';
 import { deadlinesTracked } from './deadlinesTracked';
+import { handoverState } from './handover';
 import { preTuStatusOf } from './preTuStatus';
 import { byResponseOrder, stageOf } from './processing.summary';
 
@@ -171,6 +172,8 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
       ...(r.documentsReceivedAt
         ? [
             event('DOCUMENTS_RECEIVED', r.documentsReceivedAt, {
+              // The letter's (2026-12-27).
+              number: r.incomingNumber ?? null,
               documentId: String(r._id),
               cancelled: !!r.cancellation,
               createdAt: r.createdAt,
@@ -364,6 +367,9 @@ export async function getProcessing(applicationId: string, actor: Actor): Promis
             ),
       tu: tuDeadline,
     },
+    // Told next to «ТУ підготовлені» only: a later document says more (2026-12-27).
+    handover:
+      reached === 'TU_PREPARED' ? (handoverState(contracts, payments, validTu)?.dto ?? null) : null,
     events,
   };
 }
